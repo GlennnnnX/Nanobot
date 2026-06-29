@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from hybrid_benchmark.validation import merge_tasks, validate_task
+from hybrid_benchmark.validation import merge_tasks, validate_task, validate_tasks
 
 
 def canonical_task(tmp_path: Path) -> dict:
@@ -44,11 +44,47 @@ def test_validate_rejects_unknown_track(tmp_path: Path) -> None:
     assert "track must be one of" in errors[0]
 
 
+def test_validate_rejects_non_string_track(tmp_path: Path) -> None:
+    task = canonical_task(tmp_path)
+    task["track"] = ["bad"]
+    errors = validate_task(task, base_dir=tmp_path)
+    assert "track must be a string" in errors[0]
+
+
+def test_validate_rejects_non_string_answer_contract(tmp_path: Path) -> None:
+    task = canonical_task(tmp_path)
+    task["answer_contract"] = ["bad"]
+    errors = validate_task(task, base_dir=tmp_path)
+    assert "answer_contract must be a string" in errors[0]
+
+
 def test_validate_rejects_missing_input_file(tmp_path: Path) -> None:
     task = canonical_task(tmp_path)
     task["input_files"] = [str(tmp_path / "missing.csv")]
     errors = validate_task(task, base_dir=tmp_path)
     assert "input file does not exist" in errors[0]
+
+
+def test_validate_rejects_non_pathlike_input_file(tmp_path: Path) -> None:
+    task = canonical_task(tmp_path)
+    task["input_files"] = [{"path": "x.csv"}]
+    errors = validate_task(task, base_dir=tmp_path)
+    assert "input file path must be a string or Path: {'path': 'x.csv'}" in errors[0]
+
+
+def test_validate_tasks_aggregates_errors_by_task_id(tmp_path: Path) -> None:
+    bad_track = canonical_task(tmp_path)
+    bad_track["task_id"] = "bad-track"
+    bad_track["track"] = ["bad"]
+    bad_file = canonical_task(tmp_path)
+    bad_file["task_id"] = "bad-file"
+    bad_file["input_files"] = [tmp_path / "missing.csv"]
+
+    failures = validate_tasks([bad_track, bad_file], base_dir=tmp_path)
+
+    assert set(failures) == {"bad-track", "bad-file"}
+    assert "track must be a string" in failures["bad-track"][0]
+    assert "input file does not exist" in failures["bad-file"][0]
 
 
 def test_merge_rejects_duplicate_task_id(tmp_path: Path) -> None:

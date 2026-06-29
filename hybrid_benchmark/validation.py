@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from os import fspath
 from pathlib import Path
 from typing import Any
 
@@ -13,18 +14,33 @@ def validate_task(task: dict[str, Any], base_dir: Path | None = None) -> list[st
         errors.append(f"missing required fields: {', '.join(missing)}")
         return errors
 
-    if task["track"] not in TRACKS:
-        errors.append(f"track must be one of {sorted(TRACKS)}, got {task['track']!r}")
-    if task["answer_contract"] not in ANSWER_CONTRACTS:
+    track = task["track"]
+    if not isinstance(track, str):
+        errors.append("track must be a string")
+    elif track not in TRACKS:
+        errors.append(f"track must be one of {sorted(TRACKS)}, got {track!r}")
+
+    answer_contract = task["answer_contract"]
+    if not isinstance(answer_contract, str):
+        errors.append("answer_contract must be a string")
+    elif answer_contract not in ANSWER_CONTRACTS:
         errors.append(
             f"answer_contract must be one of {sorted(ANSWER_CONTRACTS)}, "
-            f"got {task['answer_contract']!r}"
+            f"got {answer_contract!r}"
         )
     if not isinstance(task["input_files"], list):
         errors.append("input_files must be a list")
     else:
         for raw_path in task["input_files"]:
-            candidate = Path(raw_path)
+            try:
+                path_value = fspath(raw_path)
+            except TypeError:
+                errors.append(f"input file path must be a string or Path: {raw_path!r}")
+                continue
+            if not isinstance(path_value, str):
+                errors.append(f"input file path must be a string or Path: {raw_path!r}")
+                continue
+            candidate = Path(path_value)
             if not candidate.is_absolute() and base_dir is not None:
                 candidate = base_dir / candidate
             if not candidate.exists():
