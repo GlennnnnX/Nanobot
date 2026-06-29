@@ -16,13 +16,29 @@ def test_summary_includes_counts_and_private_waiting_note() -> None:
                 "skill_tags": ["SK1"],
                 "failure_modes": ["F2_temporal_collapse"],
                 "answer_contract": "numeric",
-                "validation": {},
+                "validation": {"external_evaluator_pending": True},
             }
         ],
         canonical_paths={"ts_skill": "data/canonical/ts_skill.jsonl"},
         pool_path="data/pool/benchmark_pool.jsonl",
     )
+    assert "- external_evaluator_pending: `1`" in markdown
     assert "| ts_skill | 1 |" in markdown
     assert PRIVATE_TELECOM_WAITING_NOTE in markdown
     assert "| controlled_ts_skill | 1 |" in markdown
     assert "| SK1 | 1 |" in markdown
+    assert "| F2_temporal_collapse | 1 |" in markdown
+    assert "| numeric | 1 |" in markdown
+    assert "- `ts_skill`: `data/canonical/ts_skill.jsonl`" in markdown
+
+
+def test_summary_marks_empty_skipped_sources_and_canonical_files() -> None:
+    markdown = build_summary_markdown(
+        source_counts={},
+        skipped_sources={},
+        tasks=[],
+        canonical_paths={},
+        pool_path="data/pool/benchmark_pool.jsonl",
+    )
+    assert "## Skipped Sources\n\n- none\n" in markdown
+    assert "## Canonical Files\n\n- none\n" in markdown

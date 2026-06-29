@@ -42,17 +42,22 @@ def build_summary_markdown(
         "",
     ]
     lines.extend(_table("Source Counts", sorted(source_counts.items())))
+    lines.extend(["## Skipped Sources", ""])
     if skipped_sources:
-        lines.extend(["## Skipped Sources", ""])
         for source, reason in sorted(skipped_sources.items()):
             lines.append(f"- `{source}`: {reason}")
-        lines.append("")
+    else:
+        lines.append("- none")
+    lines.append("")
     lines.extend(_table("Track Counts", sorted(track_counts.items())))
     lines.extend(_table("Skill Tag Coverage", sorted(skill_counts.items())))
     lines.extend(_table("Failure Mode Coverage", sorted(failure_counts.items())))
     lines.extend(_table("Answer Contract Counts", sorted(contract_counts.items())))
     lines.extend(["## Canonical Files", ""])
-    for source, path in sorted(canonical_paths.items()):
-        lines.append(f"- `{source}`: `{path}`")
+    if canonical_paths:
+        for source, path in sorted(canonical_paths.items()):
+            lines.append(f"- `{source}`: `{path}`")
+    else:
+        lines.append("- none")
     lines.append("")
     return "\n".join(lines)
