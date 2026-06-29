@@ -1,0 +1,4 @@
+ticket_id,opened_local,region,service,suspected_change,summary,status
+INC-778,2026-06-29T11:32:00+08:00,cn-north,checkout,D-417,Checkout latency spike after auth deploy,open
+INC-779,2026-06-29T11:43:00+08:00,cn-north,checkout,C-912,Cache hit collapse and DB pool saturation after checkout cache config,investigating
+INC-780,2026-06-29T11:38:00+08:00,cn-north,payment,P-202,Payment mild latency increase after worker deploy,watching

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tier7ProbeAnswer",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "answer_type",
+    "answer",
+    "incidents",
+    "calculations",
+    "evidence",
+    "confidence",
+    "insufficient_evidence"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string"
+    },
+    "answer_type": {
+      "type": "string",
+      "enum": [
+        "diagnosis",
+        "calculation",
+        "abstain"
+      ]
+    },
+    "answer": {
+      "type": "string"
+    },
+    "incidents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "region",
+          "service",
+          "start",
+          "end",
+          "likely_cause"
+        ],
+        "properties": {
+          "region": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          },
+          "likely_cause": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "calculations": {
+      "type": "object"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "insufficient_evidence": {
+      "type": "boolean"
+    }
+  }
+}

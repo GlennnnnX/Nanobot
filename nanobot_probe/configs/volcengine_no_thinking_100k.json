@@ -1,0 +1,30 @@
+{
+  "agents": {
+    "defaults": {
+      "workspace": "${NANOBOT_WORKSPACE}",
+      "provider": "volcengine",
+      "model": "${VOLCENGINE_MODEL}",
+      "maxTokens": 100000,
+      "contextWindowTokens": 131072,
+      "temperature": 0.1,
+      "reasoningEffort": "none",
+      "timezone": "Asia/Shanghai",
+      "botName": "Nanobot",
+      "botIcon": "NB"
+    }
+  },
+  "providers": {
+    "volcengine": {
+      "apiKey": "${VOLCENGINE_API_KEY}",
+      "apiBase": "${VOLCENGINE_API_URL}"
+    }
+  },
+  "channels": {
+    "showReasoning": false,
+    "sendProgress": false,
+    "sendToolHints": false
+  },
+  "tools": {
+    "restrictToWorkspace": true
+  }
+}

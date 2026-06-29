@@ -1,0 +1,43 @@
+# Local secrets and environment
+**/.env
+**/.env.*
+**/.envrc
+!**/.env.example
+
+# Runtime workspaces and generated runs
+TimeSeriesSichuan/
+nanobot/
+!nanobot_probe/
+nanobot/workspace/
+nanobot_probe/workspace*/
+nanobot_probe/results/
+
+# Python caches and virtualenvs
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Node/build output
+**/node_modules/
+**/dist/
+**/build/
+
+# Logs and temporary files
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+
+# OS/editor noise
+.DS_Store
+**/.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

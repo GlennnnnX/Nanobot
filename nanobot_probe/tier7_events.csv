@@ -1,0 +1,5 @@
+event_id,timestamp_local,timestamp_utc,region,service,component,event_type,status,rollback_time_local,notes
+C-101,2026-06-29T09:36:00+08:00,2026-06-29T01:36:00Z,cn-north,checkout,cache_config,ttl_reduction,failed,2026-06-29T10:18:00+08:00,reduced checkout cache ttl on both checkout nodes
+C-300,2026-06-29T11:00:00+08:00,2026-06-29T03:00:00Z,cn-north,checkout,checkout_api,deploy,succeeded,,routine deploy after checkout recovery
+N-204,2026-06-29T12:18:00+08:00,2026-06-29T04:18:00Z,cn-west,payment,network_route,egress_policy,failed,2026-06-29T12:54:00+08:00,route policy increased packet loss for payment nodes
+DB-777,2026-06-29T12:58:00+08:00,2026-06-29T04:58:00Z,cn-west,payment,db_pool,resize,succeeded,,applied after payment network recovery had started

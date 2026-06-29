@@ -1,0 +1,3 @@
+rule_id,region,service,scope,valid_sample_coverage_pct_min,trigger_condition,resolve_condition,notes
+R-checkout-cn-north,cn-north,checkout,per_node,80,p95_latency_ms>=500 and error_rate_pct>=5 for two consecutive valid samples,p95_latency_ms<250 and error_rate_pct<1 for two consecutive valid samples,use latest ingest_seq for duplicate timestamp/node rows
+R-auth-cn-north,cn-north,auth,service,80,p95_latency_ms>=200 and error_rate_pct>=2 for two consecutive valid samples,p95_latency_ms<140 and error_rate_pct<0.5 for two consecutive valid samples,auth deploy rows are not maintenance exclusions

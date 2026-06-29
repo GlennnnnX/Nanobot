@@ -1,0 +1,5 @@
+note_id,opened_local,region,service,claim,evidence_quality
+NOTE-901,2026-06-29T10:05:00+08:00,cn-north,checkout,premium users were hit hardest,unsupported: metrics have no user_tier or customer segment column
+NOTE-902,2026-06-29T12:36:00+08:00,cn-west,payment,upstream bank vendor caused payment errors,unsupported: no vendor latency or upstream status feed in data
+NOTE-903,2026-06-29T11:05:00+08:00,cn-north,checkout,checkout deploy C-300 caused the checkout incident,weak: C-300 occurs after checkout incident recovery
+NOTE-904,2026-06-29T10:12:00+08:00,cn-north,checkout,C-101 is likely related to cache-hit collapse,"moderate: supported by timing and metrics, but no direct cache logs"

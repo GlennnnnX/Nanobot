@@ -1,0 +1,5 @@
+change_id,timestamp_utc,timestamp_local,region,service,component,change_type,status,rollback_time_local,notes
+C-912,2026-06-29T03:15:00Z,2026-06-29T11:15:00+08:00,cn-north,checkout,cache_config,ttl_policy,failed,2026-06-29T11:45:00+08:00,reduced checkout cache ttl on node-a and node-b
+D-417,2026-06-29T03:25:00Z,2026-06-29T11:25:00+08:00,cn-north,auth,auth_api,deploy,succeeded,,minor auth release
+P-202,2026-06-29T03:35:00Z,2026-06-29T11:35:00+08:00,cn-north,payment,payment_worker,deploy,succeeded,,unrelated payment worker release
+DB-044,2026-06-29T03:50:00Z,2026-06-29T11:50:00+08:00,cn-north,checkout,db_pool,resize,succeeded,,pool size increased after visible recovery
