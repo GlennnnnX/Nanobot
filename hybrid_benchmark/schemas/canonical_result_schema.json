@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hybrid Benchmark Runner Result",
+  "type": "object",
+  "required": ["task_id", "source", "track", "returncode", "duration_s", "stdout", "stderr", "runner_backend"],
+  "properties": {
+    "task_id": {"type": "string"},
+    "source": {"type": "string"},
+    "track": {"type": "string"},
+    "returncode": {"type": "integer"},
+    "duration_s": {"type": "number"},
+    "stdout": {"type": "string"},
+    "stderr": {"type": "string"},
+    "runner_backend": {"type": "string"},
+    "prompt_metadata": {"type": "object"}
+  },
+  "additionalProperties": true
+}

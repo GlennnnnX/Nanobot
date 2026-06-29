@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hybrid Benchmark Canonical Task",
+  "type": "object",
+  "required": [
+    "task_id",
+    "source",
+    "source_item_id",
+    "split",
+    "track",
+    "question",
+    "input_files",
+    "input_context",
+    "gold_answer",
+    "gold_evidence",
+    "gold_program",
+    "skill_tags",
+    "failure_modes",
+    "metrics",
+    "answer_contract",
+    "validation",
+    "provenance"
+  ],
+  "properties": {
+    "task_id": {"type": "string"},
+    "source": {"type": "string"},
+    "source_item_id": {"type": "string"},
+    "split": {"type": "string"},
+    "track": {
+      "type": "string",
+      "enum": ["controlled_ts_skill", "ts_exam", "table_protocol", "interactive_db", "industrial_diagnosis", "private_telecom"]
+    },
+    "question": {"type": "string"},
+    "input_files": {"type": "array", "items": {"type": "string"}},
+    "input_context": {"type": "object"},
+    "gold_answer": {},
+    "gold_evidence": {"type": "array"},
+    "gold_program": {},
+    "skill_tags": {"type": "array", "items": {"type": "string"}},
+    "failure_modes": {"type": "array", "items": {"type": "string"}},
+    "metrics": {"type": "array", "items": {"type": "string"}},
+    "answer_contract": {
+      "type": "string",
+      "enum": ["free_form", "numeric", "sql", "interval", "ranked_list", "raw_json"]
+    },
+    "validation": {"type": "object"},
+    "provenance": {"type": "object"}
+  },
+  "additionalProperties": true
+}
