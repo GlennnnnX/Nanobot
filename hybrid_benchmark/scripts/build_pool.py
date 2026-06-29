@@ -5,6 +5,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+if __package__ in {None, ""}:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from hybrid_benchmark.adapters.bird_interact_adapter import BirdInteractAdapter
 from hybrid_benchmark.adapters.exathlon_adapter import ExathlonAdapter
 from hybrid_benchmark.adapters.petshop_adapter import PetShopAdapter
@@ -75,15 +80,26 @@ def build_pool(*, root: Path, registry_path: Path, strict_sources: bool = False)
     summary_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.write_text(summary, encoding="utf-8")
     validation_report_path = root / "outputs/validation_report.json"
+    validation_report = {
+        "validation_status": "ok",
+        "total_tasks": len(merged),
+        "skipped_sources": skipped_sources,
+        "canonical_paths": canonical_paths,
+        "pool_path": str(pool_path.relative_to(root)),
+        "summary_path": str(summary_path.relative_to(root)),
+        "validation_report_path": str(validation_report_path.relative_to(root)),
+    }
     validation_report_path.write_text(
-        json.dumps({"total_tasks": len(merged), "skipped_sources": skipped_sources}, ensure_ascii=False, indent=2)
-        + "\n",
+        json.dumps(validation_report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     return {
+        "validation_status": "ok",
         "total_tasks": len(merged),
         "pool_path": str(pool_path),
         "summary_path": str(summary_path),
+        "validation_report_path": str(validation_report_path),
+        "canonical_paths": canonical_paths,
         "skipped_sources": skipped_sources,
     }
 
