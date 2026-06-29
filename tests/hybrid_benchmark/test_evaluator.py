@@ -39,6 +39,20 @@ def test_raw_json_evaluator_rejects_prose() -> None:
     assert "not raw JSON" in scored["reason"]
 
 
+def test_raw_json_evaluator_accepts_parseable_json() -> None:
+    task = {
+        "task_id": "j2",
+        "answer_contract": "raw_json",
+        "gold_answer": {},
+        "validation": {},
+    }
+    result = {"stdout": '{"a": 1}'}
+
+    scored = evaluate_one(task, result)
+
+    assert scored["status"] == "pass"
+
+
 def test_ranked_list_evaluator_top1() -> None:
     task = {
         "task_id": "r1",
@@ -49,6 +63,47 @@ def test_ranked_list_evaluator_top1() -> None:
     result = {"stdout": "1. checkout\n2. db"}
 
     assert evaluate_one(task, result)["status"] == "pass"
+
+
+def test_interval_evaluator_matches_evidence_terms() -> None:
+    task = {
+        "task_id": "i1",
+        "answer_contract": "interval",
+        "gold_answer": {},
+        "gold_evidence": ["2026-01-01", "2026-01-03"],
+        "validation": {},
+    }
+    result = {"stdout": "The incident lasted from 2026-01-01 to 2026-01-03."}
+
+    assert evaluate_one(task, result)["status"] == "pass"
+
+
+def test_sql_evaluator_needs_review() -> None:
+    task = {
+        "task_id": "s1",
+        "answer_contract": "sql",
+        "gold_answer": "select 1",
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"stdout": "select 1"})
+
+    assert scored["status"] == "needs_review"
+    assert "sql execution evaluator not wired" in scored["reason"]
+
+
+def test_free_form_evaluator_needs_review() -> None:
+    task = {
+        "task_id": "f1",
+        "answer_contract": "free_form",
+        "gold_answer": "review manually",
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"stdout": "review manually"})
+
+    assert scored["status"] == "needs_review"
+    assert "free-form" in scored["reason"]
 
 
 def test_cli_writes_matching_scores(monkeypatch, tmp_path: Path, capsys) -> None:
