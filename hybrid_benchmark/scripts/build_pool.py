@@ -43,6 +43,8 @@ def build_pool(*, root: Path, registry_path: Path, strict_sources: bool = False)
         adapter_cls = ADAPTERS.get(source_name)
         if adapter_cls is None:
             skipped_sources[source_name] = "no adapter registered"
+            if strict_sources and source_name != "private_telecom":
+                raise FileNotFoundError(f"{source_name}: no adapter registered")
             continue
         result = adapter_cls().load(root=root, source_name=source_name, config=config)
         adapter_results.append(result)

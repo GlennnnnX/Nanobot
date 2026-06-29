@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from hybrid_benchmark.io_utils import write_jsonl
 from hybrid_benchmark.scripts.build_pool import build_pool
 
@@ -45,3 +47,27 @@ def test_build_pool_writes_pool_and_summary_with_private_skip(tmp_path: Path) ->
     assert summary_path.exists()
     assert result["total_tasks"] == 1
     assert "private_telecom benchmark not available yet" in summary_path.read_text(encoding="utf-8")
+
+
+def test_build_pool_strict_sources_fails_for_unknown_public_adapter(tmp_path: Path) -> None:
+    registry_path = tmp_path / "hybrid_benchmark/configs/source_registry.yaml"
+    registry_path.parent.mkdir(parents=True)
+    registry_path.write_text(
+        json.dumps(
+            {
+                "sources": {
+                    "unknown_public": {
+                        "enabled": True,
+                        "raw_path": "data/raw/unknown_public",
+                        "split": "test",
+                        "sample_limit": None,
+                        "license_note": "fixture",
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(FileNotFoundError, match="unknown_public: no adapter registered"):
+        build_pool(root=tmp_path, registry_path=registry_path, strict_sources=True)
