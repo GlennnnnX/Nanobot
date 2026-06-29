@@ -46,6 +46,13 @@ class PublicJsonlAdapter:
                 skip_reason=f"source path not found: {raw_path}",
             )
         source_file = raw_path if raw_path.is_file() else raw_path / "tasks.jsonl"
+        if not source_file.exists():
+            return AdapterResult(
+                source=source_name,
+                tasks=[],
+                skipped=True,
+                skip_reason=f"source path not found: {source_file}",
+            )
         rows = read_jsonl(source_file)
         sample_limit = config.get("sample_limit")
         if isinstance(sample_limit, int):
@@ -65,7 +72,10 @@ class PublicJsonlAdapter:
         index: int,
     ) -> dict[str, Any]:
         source_item_id = str(row.get("id") or row.get("source_item_id") or index)
-        skill_tags = _as_list(row.get("skill_tags") or row.get("skills"))
+        if "skill_tags" in row:
+            skill_tags = _as_list(row["skill_tags"])
+        else:
+            skill_tags = _as_list(row.get("skills"))
         single_skill = row.get("skill") or row.get("category") or row.get("template")
         if single_skill and single_skill not in skill_tags:
             skill_tags = [*skill_tags, str(single_skill)]

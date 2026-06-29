@@ -18,6 +18,22 @@ def write_source(root: Path, source: str, row: dict) -> dict:
     return {"raw_path": f"data/raw/{source}", "split": "test", "license_note": "fixture"}
 
 
+def write_source_rows(root: Path, source: str, rows: list[dict]) -> dict:
+    raw_dir = root / f"data/raw/{source}"
+    write_jsonl(raw_dir / "tasks.jsonl", rows)
+    return {"raw_path": f"data/raw/{source}", "split": "test", "license_note": "fixture"}
+
+
+def test_public_adapter_skips_existing_directory_without_tasks_jsonl(tmp_path: Path) -> None:
+    raw_dir = tmp_path / "data/raw/tablebench"
+    raw_dir.mkdir(parents=True)
+    config = {"raw_path": "data/raw/tablebench", "split": "test", "license_note": "fixture"}
+    result = TableBenchAdapter().load(root=tmp_path, source_name="tablebench", config=config)
+    assert result.skipped is True
+    assert result.tasks == []
+    assert result.skip_reason == f"source path not found: {raw_dir / 'tasks.jsonl'}"
+
+
 def test_ts_skill_adapter_preserves_skill_label(tmp_path: Path) -> None:
     config = write_source(
         tmp_path,
@@ -44,6 +60,33 @@ def test_timeseries_exam_adapter_maps_category(tmp_path: Path) -> None:
     result = TimeSeriesExamAdapter().load(root=tmp_path, source_name="timeseries_exam", config=config)
     assert result.tasks[0]["track"] == "ts_exam"
     assert "causality" in result.tasks[0]["skill_tags"]
+
+
+def test_public_adapter_preserves_explicit_empty_skill_tags_over_skills_alias(tmp_path: Path) -> None:
+    config = write_source_rows(
+        tmp_path,
+        "timeseries_exam",
+        [
+            {
+                "id": "001",
+                "question": "Ignore alias skills.",
+                "answer": "ok",
+                "skill_tags": [],
+                "skills": ["alias_skill"],
+            },
+            {
+                "id": "002",
+                "question": "Add canonical category.",
+                "answer": "ok",
+                "skill_tags": [],
+                "skills": ["alias_skill"],
+                "category": "causality",
+            },
+        ],
+    )
+    result = TimeSeriesExamAdapter().load(root=tmp_path, source_name="timeseries_exam", config=config)
+    assert result.tasks[0]["skill_tags"] == []
+    assert result.tasks[1]["skill_tags"] == ["causality"]
 
 
 def test_tablebench_adapter_marks_table_protocol(tmp_path: Path) -> None:
