@@ -11,7 +11,7 @@ def _as_list(value: Any) -> list[Any]:
     if value is None:
         return []
     if isinstance(value, list):
-        return value
+        return list(value)
     return [value]
 
 
@@ -80,8 +80,14 @@ class PublicJsonlAdapter:
             "gold_evidence": _as_list(row.get("gold_evidence", row.get("evidence"))),
             "gold_program": row.get("gold_program", row.get("program", row.get("gold_sql"))),
             "skill_tags": [str(tag) for tag in skill_tags],
-            "failure_modes": list(row.get("failure_modes") or self.default_failure_modes),
-            "metrics": list(row.get("metrics") or self.default_metrics),
+            "failure_modes": [
+                str(mode)
+                for mode in _as_list(row.get("failure_modes") or self.default_failure_modes)
+            ],
+            "metrics": [
+                str(metric)
+                for metric in _as_list(row.get("metrics") or self.default_metrics)
+            ],
             "answer_contract": str(row.get("answer_contract") or self.default_answer_contract),
             "validation": validation,
             "provenance": {

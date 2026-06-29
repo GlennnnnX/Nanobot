@@ -9,6 +9,7 @@ from hybrid_benchmark.adapters.tablebench_adapter import TableBenchAdapter
 from hybrid_benchmark.adapters.timeseries_exam_adapter import TimeSeriesExamAdapter
 from hybrid_benchmark.adapters.ts_skill_adapter import TsSkillAdapter
 from hybrid_benchmark.io_utils import write_jsonl
+from hybrid_benchmark.validation import validate_task
 
 
 def write_source(root: Path, source: str, row: dict) -> dict:
@@ -53,6 +54,42 @@ def test_tablebench_adapter_marks_table_protocol(tmp_path: Path) -> None:
     )
     result = TableBenchAdapter().load(root=tmp_path, source_name="tablebench", config=config)
     assert result.tasks[0]["track"] == "table_protocol"
+    assert validate_task(result.tasks[0], base_dir=tmp_path) == []
+
+
+def test_public_adapter_normalizes_scalar_metrics_and_failure_modes(tmp_path: Path) -> None:
+    config = write_source(
+        tmp_path,
+        "tablebench",
+        {
+            "id": "001",
+            "question": "Compute total.",
+            "answer": "3",
+            "metrics": "exact_match",
+            "failure_modes": "F_scalar",
+        },
+    )
+    result = TableBenchAdapter().load(root=tmp_path, source_name="tablebench", config=config)
+    assert result.tasks[0]["metrics"] == ["exact_match"]
+    assert result.tasks[0]["failure_modes"] == ["F_scalar"]
+    assert validate_task(result.tasks[0], base_dir=tmp_path) == []
+
+
+def test_public_adapter_copies_gold_evidence_list(tmp_path: Path) -> None:
+    config = write_source(
+        tmp_path,
+        "ts_skill",
+        {
+            "id": "001",
+            "question": "Find the cross-window change.",
+            "answer": "increase",
+            "evidence": [{"window": "2026-01"}],
+        },
+    )
+    result = TsSkillAdapter().load(root=tmp_path, source_name="ts_skill", config=config)
+    task = result.tasks[0]
+    task["provenance"]["original_row"]["evidence"].append({"window": "2026-02"})
+    assert task["gold_evidence"] == [{"window": "2026-01"}]
 
 
 def test_bird_interact_adapter_marks_external_evaluator(tmp_path: Path) -> None:
