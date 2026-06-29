@@ -75,6 +75,24 @@ def test_public_adapter_normalizes_scalar_metrics_and_failure_modes(tmp_path: Pa
     assert validate_task(result.tasks[0], base_dir=tmp_path) == []
 
 
+def test_public_adapter_preserves_explicit_empty_metrics_and_failure_modes(tmp_path: Path) -> None:
+    config = write_source(
+        tmp_path,
+        "tablebench",
+        {
+            "id": "001",
+            "question": "Compute total.",
+            "answer": "3",
+            "metrics": [],
+            "failure_modes": [],
+        },
+    )
+    result = TableBenchAdapter().load(root=tmp_path, source_name="tablebench", config=config)
+    assert result.tasks[0]["metrics"] == []
+    assert result.tasks[0]["failure_modes"] == []
+    assert validate_task(result.tasks[0], base_dir=tmp_path) == []
+
+
 def test_public_adapter_copies_gold_evidence_list(tmp_path: Path) -> None:
     config = write_source(
         tmp_path,
@@ -90,6 +108,37 @@ def test_public_adapter_copies_gold_evidence_list(tmp_path: Path) -> None:
     task = result.tasks[0]
     task["provenance"]["original_row"]["evidence"].append({"window": "2026-02"})
     assert task["gold_evidence"] == [{"window": "2026-01"}]
+
+
+def test_public_adapter_deep_copies_mutable_canonical_fields(tmp_path: Path) -> None:
+    config = write_source(
+        tmp_path,
+        "tablebench",
+        {
+            "id": "001",
+            "question": "Compute total.",
+            "gold_answer": {"value": {"total": 3}},
+            "gold_evidence": [{"window": {"start": "2026-01"}}],
+            "gold_program": {"steps": [{"op": "sum"}]},
+            "input_context": {"table": {"rows": [{"amount": 1}]}},
+            "validation": {"checks": {"status": "ok"}},
+        },
+    )
+    result = TableBenchAdapter().load(root=tmp_path, source_name="tablebench", config=config)
+    task = result.tasks[0]
+    original_row = task["provenance"]["original_row"]
+
+    task["gold_answer"]["value"]["total"] = 4
+    task["gold_evidence"][0]["window"]["start"] = "2026-02"
+    task["gold_program"]["steps"][0]["op"] = "avg"
+    task["input_context"]["table"]["rows"][0]["amount"] = 2
+    task["validation"]["checks"]["status"] = "changed"
+
+    assert original_row["gold_answer"] == {"value": {"total": 3}}
+    assert original_row["gold_evidence"] == [{"window": {"start": "2026-01"}}]
+    assert original_row["gold_program"] == {"steps": [{"op": "sum"}]}
+    assert original_row["input_context"] == {"table": {"rows": [{"amount": 1}]}}
+    assert original_row["validation"] == {"checks": {"status": "ok"}}
 
 
 def test_bird_interact_adapter_marks_external_evaluator(tmp_path: Path) -> None:
