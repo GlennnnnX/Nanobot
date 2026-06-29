@@ -100,6 +100,30 @@ def test_tablebench_adapter_marks_table_protocol(tmp_path: Path) -> None:
     assert validate_task(result.tasks[0], base_dir=tmp_path) == []
 
 
+def test_public_adapter_preserves_zero_ids_and_scalar_input_files(tmp_path: Path) -> None:
+    config = write_source_rows(
+        tmp_path,
+        "tablebench",
+        [
+            {
+                "id": 0,
+                "question": "Use zero id.",
+                "answer": "ok",
+                "input_files": "one.csv",
+            },
+            {
+                "source_item_id": 0,
+                "question": "Use zero source id.",
+                "answer": "ok",
+            },
+        ],
+    )
+    result = TableBenchAdapter().load(root=tmp_path, source_name="tablebench", config=config)
+    assert result.tasks[0]["source_item_id"] == "0"
+    assert result.tasks[0]["input_files"] == ["one.csv"]
+    assert result.tasks[1]["source_item_id"] == "0"
+
+
 def test_public_adapter_normalizes_scalar_metrics_and_failure_modes(tmp_path: Path) -> None:
     config = write_source(
         tmp_path,
@@ -192,6 +216,7 @@ def test_bird_interact_adapter_marks_external_evaluator(tmp_path: Path) -> None:
     )
     result = BirdInteractAdapter().load(root=tmp_path, source_name="bird_interact", config=config)
     assert result.tasks[0]["track"] == "interactive_db"
+    assert result.tasks[0]["input_context"]["db_path"] == "demo.sqlite"
     assert result.tasks[0]["validation"]["external_evaluator_pending"] is True
 
 
@@ -208,6 +233,10 @@ def test_exathlon_adapter_uses_interval_contract(tmp_path: Path) -> None:
     )
     result = ExathlonAdapter().load(root=tmp_path, source_name="exathlon", config=config)
     assert result.tasks[0]["answer_contract"] == "interval"
+    assert result.tasks[0]["input_context"]["root_cause_window"] == ["09:00", "09:05"]
+    assert result.tasks[0]["gold_evidence"] == [
+        {"field": "root_cause_window", "value": ["09:00", "09:05"]}
+    ]
 
 
 def test_petshop_adapter_uses_ranked_list_contract(tmp_path: Path) -> None:
@@ -223,3 +252,7 @@ def test_petshop_adapter_uses_ranked_list_contract(tmp_path: Path) -> None:
     )
     result = PetShopAdapter().load(root=tmp_path, source_name="petshop", config=config)
     assert result.tasks[0]["answer_contract"] == "ranked_list"
+    assert result.tasks[0]["input_context"]["driver_ranking"] == ["checkout", "db"]
+    assert result.tasks[0]["gold_evidence"] == [
+        {"field": "driver_ranking", "value": ["checkout", "db"]}
+    ]

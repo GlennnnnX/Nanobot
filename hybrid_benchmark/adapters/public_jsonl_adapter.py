@@ -20,6 +20,21 @@ def _value_or_default(row: dict[str, Any], key: str, default: Any) -> Any:
     return row[key] if key in row else default
 
 
+SOURCE_CONTEXT_KEYS = (
+    "db_path",
+    "database_path",
+    "interaction_goal",
+    "turns",
+    "root_cause_window",
+    "effect_window",
+    "driver_ranking",
+    "incident_id",
+    "affected_services",
+)
+
+DEFAULT_EVIDENCE_KEYS = ("root_cause_window", "effect_window", "driver_ranking")
+
+
 class PublicJsonlAdapter:
     def __init__(
         self,
@@ -71,7 +86,12 @@ class PublicJsonlAdapter:
         config: dict[str, Any],
         index: int,
     ) -> dict[str, Any]:
-        source_item_id = str(row.get("id") or row.get("source_item_id") or index)
+        if "id" in row:
+            source_item_id = str(row["id"])
+        elif "source_item_id" in row:
+            source_item_id = str(row["source_item_id"])
+        else:
+            source_item_id = str(index)
         if "skill_tags" in row:
             skill_tags = _as_list(row["skill_tags"])
         else:
@@ -79,9 +99,22 @@ class PublicJsonlAdapter:
         single_skill = row.get("skill") or row.get("category") or row.get("template")
         if single_skill and single_skill not in skill_tags:
             skill_tags = [*skill_tags, str(single_skill)]
-        input_context_value = row.get("input_context")
-        if input_context_value is None:
-            input_context_value = {"raw": row.get("context", {})}
+        input_context = deepcopy(dict(row["input_context"])) if "input_context" in row else {}
+        if "context" in row and "context" not in input_context:
+            input_context["context"] = deepcopy(row["context"])
+        for key in SOURCE_CONTEXT_KEYS:
+            if key in row and key not in input_context:
+                input_context[key] = deepcopy(row[key])
+        if "gold_evidence" in row:
+            gold_evidence_value = row["gold_evidence"]
+        elif "evidence" in row:
+            gold_evidence_value = row["evidence"]
+        else:
+            gold_evidence_value = [
+                {"field": key, "value": deepcopy(row[key])}
+                for key in DEFAULT_EVIDENCE_KEYS
+                if key in row
+            ]
         validation = deepcopy(dict(row.get("validation") or {}))
         if self.external_evaluator_pending:
             validation["external_evaluator_pending"] = True
@@ -95,9 +128,9 @@ class PublicJsonlAdapter:
             "track": self.track,
             "question": str(row.get("question") or row.get("prompt") or row.get("goal") or ""),
             "input_files": [str(path) for path in _as_list(row.get("input_files"))],
-            "input_context": deepcopy(dict(input_context_value)),
+            "input_context": input_context,
             "gold_answer": deepcopy(row.get("gold_answer", row.get("answer", row.get("gold_sql")))),
-            "gold_evidence": deepcopy(_as_list(row.get("gold_evidence", row.get("evidence")))),
+            "gold_evidence": deepcopy(_as_list(gold_evidence_value)),
             "gold_program": deepcopy(row.get("gold_program", row.get("program", row.get("gold_sql")))),
             "skill_tags": [str(tag) for tag in skill_tags],
             "failure_modes": [str(mode) for mode in _as_list(failure_modes_value)],
