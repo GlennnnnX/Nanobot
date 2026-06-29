@@ -58,6 +58,27 @@ def test_validate_rejects_non_string_answer_contract(tmp_path: Path) -> None:
     assert "answer_contract must be a string" in errors[0]
 
 
+def test_validate_rejects_basic_schema_type_mismatches(tmp_path: Path) -> None:
+    task = canonical_task(tmp_path)
+    task["task_id"] = 123
+    task["source"] = ["ts_skill"]
+    task["source_item_id"] = 1
+    task["split"] = None
+    task["question"] = {"text": "What is the value?"}
+    task["input_context"] = []
+    task["gold_evidence"] = {"file": "input.csv"}
+
+    errors = validate_task(task, base_dir=tmp_path)
+
+    assert "task_id must be a string" in errors
+    assert "source must be a string" in errors
+    assert "source_item_id must be a string" in errors
+    assert "split must be a string" in errors
+    assert "question must be a string" in errors
+    assert "input_context must be an object" in errors
+    assert "gold_evidence must be a list" in errors
+
+
 def test_validate_rejects_missing_input_file(tmp_path: Path) -> None:
     task = canonical_task(tmp_path)
     task["input_files"] = [str(tmp_path / "missing.csv")]

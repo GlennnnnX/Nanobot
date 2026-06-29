@@ -100,3 +100,50 @@ def test_existing_invalid_private_task_skips_gracefully(tmp_path: Path) -> None:
     assert result.skipped is True
     assert result.skip_reason == PRIVATE_TELECOM_WAITING_NOTE
     assert result.tasks == []
+
+
+def test_existing_malformed_private_jsonl_skips_gracefully(tmp_path: Path) -> None:
+    raw_path = tmp_path / "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"
+    raw_path.parent.mkdir(parents=True)
+    raw_path.write_text("{not json}\n", encoding="utf-8")
+    adapter = PrivateTelecomAdapter()
+    result = adapter.load(
+        root=tmp_path,
+        source_name="private_telecom",
+        config={"raw_path": "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"},
+    )
+    assert result.skipped is True
+    assert result.skip_reason == PRIVATE_TELECOM_WAITING_NOTE
+    assert result.tasks == []
+
+
+def test_private_adapter_rejects_configured_alternate_path(tmp_path: Path) -> None:
+    raw_path = tmp_path / "alternate/private_telecom_benchmark.jsonl"
+    write_jsonl(raw_path, [private_task()])
+    adapter = PrivateTelecomAdapter()
+    result = adapter.load(
+        root=tmp_path,
+        source_name="private_telecom",
+        config={"raw_path": "alternate/private_telecom_benchmark.jsonl"},
+    )
+    assert result.skipped is True
+    assert result.skip_reason == PRIVATE_TELECOM_WAITING_NOTE
+    assert result.tasks == []
+
+
+def test_existing_private_task_with_invalid_field_type_skips_gracefully(
+    tmp_path: Path,
+) -> None:
+    raw_path = tmp_path / "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"
+    task = private_task()
+    task["question"] = {"text": "not canonical"}
+    write_jsonl(raw_path, [task])
+    adapter = PrivateTelecomAdapter()
+    result = adapter.load(
+        root=tmp_path,
+        source_name="private_telecom",
+        config={"raw_path": "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"},
+    )
+    assert result.skipped is True
+    assert result.skip_reason == PRIVATE_TELECOM_WAITING_NOTE
+    assert result.tasks == []

@@ -12,6 +12,9 @@ from hybrid_benchmark.models import (
 from hybrid_benchmark.validation import validate_task
 
 
+PRIVATE_TELECOM_RAW_PATH = "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"
+
+
 def _skip(source_name: str) -> AdapterResult:
     return AdapterResult(
         source=source_name,
@@ -23,10 +26,16 @@ def _skip(source_name: str) -> AdapterResult:
 
 class PrivateTelecomAdapter:
     def load(self, *, root: Path, source_name: str, config: dict[str, Any]) -> AdapterResult:
-        raw_path = resolve_under(root, str(config["raw_path"]))
+        configured_path = str(config.get("raw_path", ""))
+        if Path(configured_path).as_posix() != PRIVATE_TELECOM_RAW_PATH:
+            return _skip(source_name)
+        raw_path = resolve_under(root, PRIVATE_TELECOM_RAW_PATH)
         if not raw_path.exists():
             return _skip(source_name)
-        rows = read_jsonl(raw_path)
+        try:
+            rows = read_jsonl(raw_path)
+        except ValueError:
+            return _skip(source_name)
         if not rows:
             return _skip(source_name)
         for row in rows:

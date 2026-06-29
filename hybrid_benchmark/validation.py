@@ -14,6 +14,14 @@ def validate_task(task: dict[str, Any], base_dir: Path | None = None) -> list[st
         errors.append(f"missing required fields: {', '.join(missing)}")
         return errors
 
+    for field_name in ("task_id", "source", "source_item_id", "split", "question"):
+        if not isinstance(task[field_name], str):
+            errors.append(f"{field_name} must be a string")
+    if not isinstance(task["input_context"], dict):
+        errors.append("input_context must be an object")
+    if not isinstance(task["gold_evidence"], list):
+        errors.append("gold_evidence must be a list")
+
     track = task["track"]
     if not isinstance(track, str):
         errors.append("track must be a string")
