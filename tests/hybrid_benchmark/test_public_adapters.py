@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from hybrid_benchmark.adapters.bird_interact_adapter import BirdInteractAdapter
+from hybrid_benchmark.adapters.exathlon_adapter import ExathlonAdapter
+from hybrid_benchmark.adapters.petshop_adapter import PetShopAdapter
+from hybrid_benchmark.adapters.tablebench_adapter import TableBenchAdapter
+from hybrid_benchmark.adapters.timeseries_exam_adapter import TimeSeriesExamAdapter
+from hybrid_benchmark.adapters.ts_skill_adapter import TsSkillAdapter
+from hybrid_benchmark.io_utils import write_jsonl
+
+
+def write_source(root: Path, source: str, row: dict) -> dict:
+    raw_dir = root / f"data/raw/{source}"
+    write_jsonl(raw_dir / "tasks.jsonl", [row])
+    return {"raw_path": f"data/raw/{source}", "split": "test", "license_note": "fixture"}
+
+
+def test_ts_skill_adapter_preserves_skill_label(tmp_path: Path) -> None:
+    config = write_source(
+        tmp_path,
+        "ts_skill",
+        {
+            "id": "001",
+            "question": "Find the cross-window change.",
+            "answer": "increase",
+            "skill": "SK3",
+            "evidence": [{"window": "2026-01"}],
+        },
+    )
+    result = TsSkillAdapter().load(root=tmp_path, source_name="ts_skill", config=config)
+    assert result.tasks[0]["track"] == "controlled_ts_skill"
+    assert result.tasks[0]["skill_tags"] == ["SK3"]
+
+
+def test_timeseries_exam_adapter_maps_category(tmp_path: Path) -> None:
+    config = write_source(
+        tmp_path,
+        "timeseries_exam",
+        {"id": "001", "question": "Is this causal?", "answer": "no", "category": "causality"},
+    )
+    result = TimeSeriesExamAdapter().load(root=tmp_path, source_name="timeseries_exam", config=config)
+    assert result.tasks[0]["track"] == "ts_exam"
+    assert "causality" in result.tasks[0]["skill_tags"]
+
+
+def test_tablebench_adapter_marks_table_protocol(tmp_path: Path) -> None:
+    config = write_source(
+        tmp_path,
+        "tablebench",
+        {"id": "001", "question": "Compute total.", "answer": "3", "category": "numerical_reasoning"},
+    )
+    result = TableBenchAdapter().load(root=tmp_path, source_name="tablebench", config=config)
+    assert result.tasks[0]["track"] == "table_protocol"
+
+
+def test_bird_interact_adapter_marks_external_evaluator(tmp_path: Path) -> None:
+    config = write_source(
+        tmp_path,
+        "bird_interact",
+        {"id": "001", "question": "Find customers.", "gold_sql": "select 1", "db_path": "demo.sqlite"},
+    )
+    result = BirdInteractAdapter().load(root=tmp_path, source_name="bird_interact", config=config)
+    assert result.tasks[0]["track"] == "interactive_db"
+    assert result.tasks[0]["validation"]["external_evaluator_pending"] is True
+
+
+def test_exathlon_adapter_uses_interval_contract(tmp_path: Path) -> None:
+    config = write_source(
+        tmp_path,
+        "exathlon",
+        {
+            "id": "001",
+            "question": "Find incident window.",
+            "answer": "09:00-09:05",
+            "root_cause_window": ["09:00", "09:05"],
+        },
+    )
+    result = ExathlonAdapter().load(root=tmp_path, source_name="exathlon", config=config)
+    assert result.tasks[0]["answer_contract"] == "interval"
+
+
+def test_petshop_adapter_uses_ranked_list_contract(tmp_path: Path) -> None:
+    config = write_source(
+        tmp_path,
+        "petshop",
+        {
+            "id": "001",
+            "question": "Rank drivers.",
+            "answer": ["checkout", "db"],
+            "driver_ranking": ["checkout", "db"],
+        },
+    )
+    result = PetShopAdapter().load(root=tmp_path, source_name="petshop", config=config)
+    assert result.tasks[0]["answer_contract"] == "ranked_list"
