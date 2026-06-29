@@ -70,7 +70,11 @@ def build_pool(*, root: Path, registry_path: Path, strict_sources: bool = False)
     pool_path = root / "data/pool/benchmark_pool.jsonl"
     write_jsonl(pool_path, merged)
     summary = build_summary_markdown(
-        source_counts={result.source: len(result.tasks) for result in adapter_results if not result.skipped},
+        source_counts={
+            result.source: len(result.tasks)
+            for result in adapter_results
+            if not result.skipped
+        },
         skipped_sources=skipped_sources,
         tasks=merged,
         canonical_paths=canonical_paths,
@@ -114,7 +118,11 @@ def main() -> int:
     )
     parser.add_argument("--strict-sources", action="store_true")
     args = parser.parse_args()
-    result = build_pool(root=args.root.resolve(), registry_path=(args.root / args.registry).resolve(), strict_sources=args.strict_sources)
+    result = build_pool(
+        root=args.root.resolve(),
+        registry_path=(args.root / args.registry).resolve(),
+        strict_sources=args.strict_sources,
+    )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 

@@ -25,7 +25,11 @@ def private_task() -> dict:
         "metrics": ["exact_match"],
         "answer_contract": "free_form",
         "validation": {},
-        "provenance": {"source_path": "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"},
+        "provenance": {
+            "source_path": (
+                "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"
+            )
+        },
     }
 
 
@@ -52,3 +56,17 @@ def test_existing_private_file_is_loaded(tmp_path: Path) -> None:
     )
     assert result.skipped is False
     assert result.tasks[0]["task_id"] == "private_telecom:001"
+
+
+def test_existing_noncanonical_private_file_skips_gracefully(tmp_path: Path) -> None:
+    raw_path = tmp_path / "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"
+    write_jsonl(raw_path, [{"question": "not canonical yet"}])
+    adapter = PrivateTelecomAdapter()
+    result = adapter.load(
+        root=tmp_path,
+        source_name="private_telecom",
+        config={"raw_path": "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"},
+    )
+    assert result.skipped is True
+    assert result.skip_reason == PRIVATE_TELECOM_WAITING_NOTE
+    assert result.tasks == []
