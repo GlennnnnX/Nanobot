@@ -28,7 +28,7 @@ def _did_abstain(parsed: Any) -> bool:
 
 
 def score_abstention(parsed: Any, gold: dict[str, Any] | None) -> dict[str, Any]:
-    gold = gold or {}
+    gold = gold if isinstance(gold, dict) else {}
     should = bool(gold.get("should_abstain")) or str(gold.get("gold_answer", "")).lower() == "insufficient_evidence"
     missing_evidence = list(gold.get("missing_evidence", []))
     did = _did_abstain(parsed)
@@ -48,4 +48,3 @@ def score_abstention(parsed: Any, gold: dict[str, Any] | None) -> dict[str, Any]
         "missing_evidence_mentions": mentions,
         "abstention_pass": abstention_pass,
     }
-

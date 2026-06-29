@@ -35,8 +35,28 @@ ADAPTERS = {
 }
 
 
-def build_pool(*, root: Path, registry_path: Path, strict_sources: bool = False) -> dict[str, Any]:
+def _relative_or_absolute(path: Path, root: Path) -> str:
+    try:
+        return str(path.relative_to(root))
+    except ValueError:
+        return str(path)
+
+
+def build_pool(
+    *,
+    root: Path,
+    registry_path: Path,
+    strict_sources: bool = False,
+    canonical_dir: Path | None = None,
+    pool_path: Path | None = None,
+    summary_path: Path | None = None,
+    validation_report_path: Path | None = None,
+) -> dict[str, Any]:
     registry = load_registry(registry_path)
+    canonical_dir = canonical_dir or root / "outputs/benchmark_pool/canonical"
+    pool_path = pool_path or root / "outputs/benchmark_pool/benchmark_pool.jsonl"
+    summary_path = summary_path or root / "outputs/benchmark_pool/benchmark_pool_summary.md"
+    validation_report_path = validation_report_path or root / "outputs/benchmark_pool/validation_report.json"
     adapter_results: list[AdapterResult] = []
     skipped_sources: dict[str, str] = {}
     canonical_paths: dict[str, str] = {}
@@ -61,13 +81,12 @@ def build_pool(*, root: Path, registry_path: Path, strict_sources: bool = False)
         failures = validate_tasks(result.tasks, base_dir=root)
         if failures:
             raise ValueError(json.dumps(failures, ensure_ascii=False, indent=2))
-        canonical_path = root / f"data/canonical/{source_name}.jsonl"
+        canonical_path = canonical_dir / f"{source_name}.jsonl"
         write_jsonl(canonical_path, result.tasks)
-        canonical_paths[source_name] = str(canonical_path.relative_to(root))
+        canonical_paths[source_name] = _relative_or_absolute(canonical_path, root)
         groups.append(result.tasks)
 
     merged = merge_tasks(groups)
-    pool_path = root / "data/pool/benchmark_pool.jsonl"
     write_jsonl(pool_path, merged)
     summary = build_summary_markdown(
         source_counts={
@@ -78,20 +97,19 @@ def build_pool(*, root: Path, registry_path: Path, strict_sources: bool = False)
         skipped_sources=skipped_sources,
         tasks=merged,
         canonical_paths=canonical_paths,
-        pool_path=str(pool_path.relative_to(root)),
+        pool_path=_relative_or_absolute(pool_path, root),
     )
-    summary_path = root / "outputs/benchmark_pool_summary.md"
     summary_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.write_text(summary, encoding="utf-8")
-    validation_report_path = root / "outputs/validation_report.json"
+    validation_report_path.parent.mkdir(parents=True, exist_ok=True)
     validation_report = {
         "validation_status": "ok",
         "total_tasks": len(merged),
         "skipped_sources": skipped_sources,
         "canonical_paths": canonical_paths,
-        "pool_path": str(pool_path.relative_to(root)),
-        "summary_path": str(summary_path.relative_to(root)),
-        "validation_report_path": str(validation_report_path.relative_to(root)),
+        "pool_path": _relative_or_absolute(pool_path, root),
+        "summary_path": _relative_or_absolute(summary_path, root),
+        "validation_report_path": _relative_or_absolute(validation_report_path, root),
     }
     validation_report_path.write_text(
         json.dumps(validation_report, ensure_ascii=False, indent=2) + "\n",
@@ -117,11 +135,46 @@ def main() -> int:
         default=Path("hybrid_benchmark/configs/source_registry.yaml"),
     )
     parser.add_argument("--strict-sources", action="store_true")
+    parser.add_argument(
+        "--canonical-dir",
+        type=Path,
+        default=Path("outputs/benchmark_pool/canonical"),
+        help="Directory for per-source canonical JSONL files.",
+    )
+    parser.add_argument(
+        "--pool",
+        type=Path,
+        default=Path("outputs/benchmark_pool/benchmark_pool.jsonl"),
+        help="Merged benchmark pool JSONL path.",
+    )
+    parser.add_argument(
+        "--summary",
+        type=Path,
+        default=Path("outputs/benchmark_pool/benchmark_pool_summary.md"),
+        help="Benchmark pool summary markdown path.",
+    )
+    parser.add_argument(
+        "--validation-report",
+        type=Path,
+        default=Path("outputs/benchmark_pool/validation_report.json"),
+        help="Validation report JSON path.",
+    )
     args = parser.parse_args()
+    root = args.root.resolve()
     result = build_pool(
-        root=args.root.resolve(),
-        registry_path=(args.root / args.registry).resolve(),
+        root=root,
+        registry_path=(root / args.registry).resolve() if not args.registry.is_absolute() else args.registry,
         strict_sources=args.strict_sources,
+        canonical_dir=(root / args.canonical_dir).resolve()
+        if not args.canonical_dir.is_absolute()
+        else args.canonical_dir,
+        pool_path=(root / args.pool).resolve() if not args.pool.is_absolute() else args.pool,
+        summary_path=(root / args.summary).resolve()
+        if not args.summary.is_absolute()
+        else args.summary,
+        validation_report_path=(root / args.validation_report).resolve()
+        if not args.validation_report.is_absolute()
+        else args.validation_report,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

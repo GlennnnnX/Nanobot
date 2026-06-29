@@ -8,8 +8,8 @@
 
 - ingest public JSONL benchmark rows through source adapters
 - normalize tasks into the canonical task schema
-- validate and merge tasks into `data/pool/benchmark_pool.jsonl`
-- render `outputs/benchmark_pool_summary.md`
+- validate and merge tasks into `outputs/benchmark_pool/benchmark_pool.jsonl`
+- render `outputs/benchmark_pool/benchmark_pool_summary.md`
 - run the pool through `nanobot agent`
 - score Nanobot outputs with an MVP deterministic evaluator
 
@@ -39,10 +39,10 @@ python3 -m hybrid_benchmark.scripts.build_pool --root /Users/glenxin/Desktop/Nan
 
 Outputs:
 
-- `data/canonical/<source>.jsonl`
-- `data/pool/benchmark_pool.jsonl`
-- `outputs/benchmark_pool_summary.md`
-- `outputs/validation_report.json`
+- `outputs/benchmark_pool/canonical/<source>.jsonl`
+- `outputs/benchmark_pool/benchmark_pool.jsonl`
+- `outputs/benchmark_pool/benchmark_pool_summary.md`
+- `outputs/benchmark_pool/validation_report.json`
 
 By default, missing public source files are skipped so the framework can be smoke-tested before datasets are staged. Use strict mode when source availability should fail fast:
 
@@ -56,7 +56,7 @@ python3 -m hybrid_benchmark.scripts.build_pool \
 
 ```bash
 python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
-  --pool data/pool/benchmark_pool.jsonl \
+  --pool outputs/benchmark_pool/benchmark_pool.jsonl \
   --config nanobot/configs/volcengine.json \
   --workspace outputs/hybrid_benchmark_nanobot_workspace \
   --limit 1 \
@@ -74,7 +74,7 @@ Useful filters:
 
 ```bash
 python3 -m hybrid_benchmark.scripts.evaluate_results \
-  --pool data/pool/benchmark_pool.jsonl \
+  --pool outputs/benchmark_pool/benchmark_pool.jsonl \
   --results outputs/nanobot_results.jsonl \
   --out outputs/evaluation_scores.jsonl
 ```

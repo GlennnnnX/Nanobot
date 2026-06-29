@@ -72,6 +72,48 @@ def test_existing_noncanonical_private_file_skips_gracefully(tmp_path: Path) -> 
     assert result.tasks == []
 
 
+def test_existing_generator_private_file_is_normalized(tmp_path: Path) -> None:
+    data_file = tmp_path / "outputs/integration/synthetic_telecom_data/province.csv"
+    data_file.parent.mkdir(parents=True)
+    data_file.write_text("period,province,revenue\n2025-01,A,1\n", encoding="utf-8")
+    raw_path = tmp_path / "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"
+    write_jsonl(
+        raw_path,
+        [
+            {
+                "id": "private_telecom_0001",
+                "source": "private_telecom",
+                "track": "private_telecom",
+                "task_family": "A_yoy_contribution_decomposition",
+                "question": "Return JSON.",
+                "data_files": [str(data_file)],
+                "required_skills": ["output_contract"],
+                "expected_failure_modes": ["missing_output_keys"],
+                "difficulty": "hard",
+                "gold_answer": {"province": "A"},
+                "gold_program": "{}",
+                "gold_evidence": {"tables": ["province"]},
+                "expected_output_schema": {"type": "object", "required": ["province"]},
+                "scoring": {"method": "schema_and_evidence"},
+                "metadata": {"num_operations": 1},
+            }
+        ],
+    )
+    adapter = PrivateTelecomAdapter()
+    result = adapter.load(
+        root=tmp_path,
+        source_name="private_telecom",
+        config={"raw_path": "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"},
+    )
+    assert result.skipped is False
+    task = result.tasks[0]
+    assert task["task_id"] == "private_telecom:private_telecom_0001"
+    assert task["answer_contract"] == "raw_json"
+    assert task["skill_tags"] == ["output_contract"]
+    assert task["required_skills"] == ["output_contract"]
+    assert task["expected_output_schema"]["required"] == ["province"]
+
+
 def test_existing_empty_private_file_skips_gracefully(tmp_path: Path) -> None:
     raw_path = tmp_path / "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"
     write_jsonl(raw_path, [])

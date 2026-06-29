@@ -43,7 +43,11 @@ def score_evidence_protocol(answer: Any, gold: dict[str, Any] | None) -> dict[st
     rule_scope_leakage = False
     if gold.get("scope") == "segment" and "global average" in low:
         rule_scope_leakage = True
-    if "low-coverage" in low and "slo" in low and "excluded" not in low:
+    if (
+        "low-coverage" in low
+        and "slo" in low
+        and not any(marker in low for marker in ("exclude", "excludes", "excluded"))
+    ):
         rule_scope_leakage = True
 
     boundary_inflation = False
@@ -65,4 +69,3 @@ def score_evidence_protocol(answer: Any, gold: dict[str, Any] | None) -> dict[st
             causal_overclaim or wrong_denominator or rule_scope_leakage or boundary_inflation
         ),
     }
-

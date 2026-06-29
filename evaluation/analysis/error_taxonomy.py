@@ -27,6 +27,7 @@ def classify_errors(output: dict[str, Any], validation: dict[str, Any]) -> tuple
     temporal = validation.get("temporal", {})
     abstention = validation.get("abstention", {})
     evidence = validation.get("evidence", {})
+    numeric = validation.get("numeric", {})
 
     if not answer:
         tags.append("final_answer_missing")
@@ -55,6 +56,12 @@ def classify_errors(output: dict[str, Any], validation: dict[str, Any]) -> tuple
         tags.append("causal_overclaim")
     if evidence.get("boundary_inflation"):
         tags.append("boundary_inflation")
+    if (
+        numeric.get("numeric_total", 0)
+        and numeric.get("numeric_score") == 0
+        and "wrong_denominator" not in tags
+    ):
+        tags.append("tool_misuse")
 
     ordered = [tag for tag in ERROR_TAGS if tag in set(tags)]
     if not ordered:
@@ -73,4 +80,3 @@ def classify_errors(output: dict[str, Any], validation: dict[str, Any]) -> tuple
         "tool_misuse": "runtime/tool/config failure signal",
     }
     return ordered, reason_map.get(ordered[0], ordered[0])
-

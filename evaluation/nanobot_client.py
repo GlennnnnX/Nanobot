@@ -103,6 +103,10 @@ def _jsonable_answer(value: Any, output_mode: str) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def case_id(item: dict[str, Any]) -> str:
+    return str(item.get("id") or item.get("task_id") or "")
+
+
 class MockNanobotClient:
     def __init__(self, config: EvalConfig, paths: ClientPaths):
         self.config = config
@@ -111,21 +115,26 @@ class MockNanobotClient:
     def run_case(self, item: dict[str, Any], run_id: str) -> dict[str, Any]:
         start = time.monotonic()
         output_mode = item.get("output_mode") or self.config.output_mode
+        gold_answer = item.get("gold_answer")
         if "mock_answer_text" in item:
             final_answer = str(item["mock_answer_text"])
         elif "mock_answer" in item:
             final_answer = _jsonable_answer(item["mock_answer"], output_mode)
-        elif (item.get("gold_answer") or {}).get("should_abstain"):
+        elif isinstance(gold_answer, dict) and item.get("expected_output_schema"):
+            final_answer = _jsonable_answer(gold_answer, output_mode)
+        elif isinstance(gold_answer, dict) and gold_answer.get("should_abstain"):
             final_answer = json.dumps(
                 {"answer": "Insufficient evidence in the provided tables.", "insufficient_evidence": True},
                 separators=(",", ":"),
             )
+        elif gold_answer is not None:
+            final_answer = _jsonable_answer(gold_answer, output_mode)
         else:
             final_answer = json.dumps({"answer": (item.get("gold_facts") or [""])[0]}, separators=(",", ":"))
         parsed = parse_answer(final_answer, output_mode=output_mode).value
         mock_tool_calls = item.get("mock_tool_calls", [])
         return {
-            "id": item["id"],
+            "id": case_id(item),
             "run_id": run_id,
             "question": item.get("question", ""),
             "agent_final_answer": final_answer,
@@ -219,7 +228,8 @@ class NanobotCliClient:
         return "\n".join(parts)
 
     def _run_subprocess(self, item: dict[str, Any], run_id: str, attempt: int) -> dict[str, Any]:
-        session_id = f"eval:{run_id}:{item['id']}:{attempt}"
+        item_id = case_id(item)
+        session_id = f"eval:{run_id}:{item_id}:{attempt}"
         data_paths = self._prepare_data_files(item)
         prompt = self._build_prompt(item, data_paths)
         cmd = [
@@ -273,7 +283,7 @@ class NanobotCliClient:
         output_mode = item.get("output_mode") or self.config.output_mode
         parsed = parse_answer(final_answer, output_mode=output_mode).value
         return {
-            "id": item["id"],
+            "id": item_id,
             "run_id": run_id,
             "question": item.get("question", ""),
             "agent_final_answer": final_answer,
@@ -310,4 +320,3 @@ def build_client(config: EvalConfig, paths: ClientPaths, *, force_mock: bool = F
     if force_mock or config.client_mode == "mock":
         return MockNanobotClient(config, paths)
     return NanobotCliClient(config, paths)
-

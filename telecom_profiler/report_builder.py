@@ -153,7 +153,7 @@ def _warning_table(warnings: list[dict[str, Any]]) -> str:
         warnings,
         key=lambda row: (priority.get(row.get("level", "warning"), 1), row.get("category", "")),
     )[:50]:
-        table_id = warning.get("table_id", warning.get("file_path", ""))
+        table_id = warning.get("table_id") or warning.get("file_path") or "global"
         message = str(warning.get("message", "")).replace("|", "/")
         lines.append(f"| {warning.get('level', 'warning')} | {warning.get('category')} | `{table_id}` | {message} |")
     return "\n".join(lines)

@@ -45,10 +45,10 @@ def test_build_pool_writes_pool_and_summary_with_private_skip(tmp_path: Path) ->
         encoding="utf-8",
     )
     result = build_pool(root=tmp_path, registry_path=registry_path, strict_sources=False)
-    canonical_path = tmp_path / "data/canonical/ts_skill.jsonl"
-    pool_path = tmp_path / "data/pool/benchmark_pool.jsonl"
-    summary_path = tmp_path / "outputs/benchmark_pool_summary.md"
-    validation_report_path = tmp_path / "outputs/validation_report.json"
+    canonical_path = tmp_path / "outputs/benchmark_pool/canonical/ts_skill.jsonl"
+    pool_path = tmp_path / "outputs/benchmark_pool/benchmark_pool.jsonl"
+    summary_path = tmp_path / "outputs/benchmark_pool/benchmark_pool_summary.md"
+    validation_report_path = tmp_path / "outputs/benchmark_pool/validation_report.json"
     assert canonical_path.exists()
     assert pool_path.exists()
     assert summary_path.exists()
@@ -59,14 +59,18 @@ def test_build_pool_writes_pool_and_summary_with_private_skip(tmp_path: Path) ->
     assert result["validation_status"] == "ok"
     assert result["pool_path"] == str(pool_path)
     assert result["summary_path"] == str(summary_path)
-    assert result["canonical_paths"] == {"ts_skill": "data/canonical/ts_skill.jsonl"}
+    assert result["canonical_paths"] == {
+        "ts_skill": "outputs/benchmark_pool/canonical/ts_skill.jsonl"
+    }
     assert result["validation_report_path"] == str(validation_report_path)
     assert validation_report["total_tasks"] == 1
     assert validation_report["validation_status"] == "ok"
-    assert validation_report["pool_path"] == "data/pool/benchmark_pool.jsonl"
-    assert validation_report["summary_path"] == "outputs/benchmark_pool_summary.md"
-    assert validation_report["validation_report_path"] == "outputs/validation_report.json"
-    assert validation_report["canonical_paths"] == {"ts_skill": "data/canonical/ts_skill.jsonl"}
+    assert validation_report["pool_path"] == "outputs/benchmark_pool/benchmark_pool.jsonl"
+    assert validation_report["summary_path"] == "outputs/benchmark_pool/benchmark_pool_summary.md"
+    assert validation_report["validation_report_path"] == "outputs/benchmark_pool/validation_report.json"
+    assert validation_report["canonical_paths"] == {
+        "ts_skill": "outputs/benchmark_pool/canonical/ts_skill.jsonl"
+    }
     assert "private_telecom" in validation_report["skipped_sources"]
     assert "private_telecom benchmark not available yet" in summary_path.read_text(
         encoding="utf-8"
@@ -145,8 +149,8 @@ def test_build_pool_non_strict_sources_skips_missing_known_public_source(tmp_pat
 
     assert result["total_tasks"] == 0
     assert "source path not found" in result["skipped_sources"]["ts_skill"]
-    assert (tmp_path / "outputs/benchmark_pool_summary.md").exists()
-    assert (tmp_path / "outputs/validation_report.json").exists()
+    assert (tmp_path / "outputs/benchmark_pool/benchmark_pool_summary.md").exists()
+    assert (tmp_path / "outputs/benchmark_pool/validation_report.json").exists()
 
 
 def test_build_pool_skips_present_noncanonical_private_file(tmp_path: Path) -> None:
@@ -186,7 +190,7 @@ def test_build_pool_skips_present_noncanonical_private_file(tmp_path: Path) -> N
     )
 
     result = build_pool(root=tmp_path, registry_path=registry_path, strict_sources=False)
-    summary_path = tmp_path / "outputs/benchmark_pool_summary.md"
+    summary_path = tmp_path / "outputs/benchmark_pool/benchmark_pool_summary.md"
 
     assert result["total_tasks"] == 1
     assert (

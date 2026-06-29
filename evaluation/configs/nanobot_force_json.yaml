@@ -1,0 +1,19 @@
+client_mode: nanobot_cli
+provider: volcengine
+model: ${VOLCENGINE_MODEL}
+maxTokens: 100000
+reasoningEffort: none
+temperature: 0
+force_final_json: true
+max_tool_rounds: 24
+timeout_seconds: 300
+retry_policy:
+  max_retries: 1
+  retry_on: timeout,empty_final,runtime_error
+output_mode: raw_json
+skill_profile: output_contract
+nanobot_config_path: nanobot/configs/volcengine.json
+nanobot_executable: nanobot
+workspace_root: outputs/eval_runs/{run_id}/workspace
+include_inline_data: false
+data_files: nanobot_probe/industrial_timeseries_probe.csv

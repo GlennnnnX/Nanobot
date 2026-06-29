@@ -12,13 +12,14 @@ from evaluation.scoring.temporal_scorer import score_temporal_answers
 
 def _gold_section(item: dict[str, Any], key: str) -> Any:
     gold = item.get("gold_answer") or {}
-    if key in gold:
+    if isinstance(gold, dict) and key in gold:
         return gold[key]
     return item.get(key)
 
 
 def _evidence_gold(item: dict[str, Any]) -> dict[str, Any]:
-    gold = item.get("gold_answer") or {}
+    raw_gold = item.get("gold_answer") or {}
+    gold = raw_gold if isinstance(raw_gold, dict) else {}
     evidence = dict(gold.get("evidence") or item.get("evidence") or {})
     for key in (
         "required_tables",
@@ -47,6 +48,7 @@ def score_case(
     output: dict[str, Any],
     config_snapshot: dict[str, Any],
 ) -> dict[str, Any]:
+    item_id = item.get("id", item.get("task_id"))
     output_mode = item.get("output_mode") or config_snapshot.get("output_mode", "json")
     final_answer = output.get("agent_final_answer") or ""
     parsed = output.get("agent_parsed_answer")
@@ -73,7 +75,7 @@ def score_case(
     score = _overall_score(parts)
 
     validation: dict[str, Any] = {
-        "id": item.get("id"),
+        "id": item_id,
         "run_id": output.get("run_id"),
         "track": item.get("track", item.get("tier")),
         "source": item.get("source", item.get("source_prompt_id")),
@@ -103,4 +105,3 @@ def score_case(
         overall = "fail"
     validation["overall_status"] = overall
     return validation
-

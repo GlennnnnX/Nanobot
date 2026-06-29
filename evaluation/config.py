@@ -13,7 +13,7 @@ def _parse_scalar(value: str) -> Any:
     lower = value.lower()
     if lower in {"true", "false"}:
         return lower == "true"
-    if lower in {"null", "none"}:
+    if lower == "null":
         return None
     if value[0:1] in {'"', "'"} and value[-1:] == value[0]:
         if value[0] == '"':
@@ -169,4 +169,3 @@ class EvalConfig:
             "data_files": self.data_files,
             "prompt_preamble": self.prompt_preamble,
         }
-
