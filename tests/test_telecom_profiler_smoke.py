@@ -177,6 +177,7 @@ class TelecomProfilerSmokeTest(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
+            (root / "notes.txt").write_text("not a table", encoding="utf-8")
 
             summary = run_profile(
                 data_root=root,
@@ -194,8 +195,14 @@ class TelecomProfilerSmokeTest(unittest.TestCase):
                 "hierarchy_index.json",
                 "profile_report.md",
                 "warnings.json",
+                "scan_summary.json",
             ]:
                 self.assertTrue((out / name).exists(), name)
+
+            scan_summary = json.loads((out / "scan_summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(scan_summary["skipped_by_reason"]["unsupported_suffix"], 1)
+            self.assertEqual(scan_summary["skipped_examples"][0]["file_path"], "notes.txt")
+            self.assertFalse(Path(scan_summary["skipped_examples"][0]["file_path"]).is_absolute())
 
             catalog = [
                 json.loads(line)

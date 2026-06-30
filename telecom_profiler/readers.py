@@ -149,7 +149,7 @@ def _display_path(path: Path, data_root: Path, root_alias: str | None) -> str:
         rel = path.name
     if root_alias:
         return f"{root_alias}/{rel}"
-    return str(path)
+    return rel
 
 
 def _skip_reason(path: Path, data_root: Path) -> str | None:
