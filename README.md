@@ -1,6 +1,6 @@
 # Nanobot Benchmark Integration Workspace
 
-这是 Nanobot / TableAgent 方向的 benchmark integration workspace。当前项目目标不是重新实现一个 agent framework，而是搭建一套可复现、可对照、可解释的评测链路，用来暴露现有 agentic framework 在工业时序、多表分析、telecom 风格私有表格任务上的失败模式，然后再用 skill / profile / prompt intervention 做受控对照优化。
+这是 Nanobot / TableAgent 方向的 benchmark integration workspace。当前项目目标是搭建一套可复现、可对照、可解释的评测链路，用来暴露现有 agentic framework 在工业时序、多表分析、telecom 风格私有表格任务上的失败模式，然后再用 skill / profile / prompt intervention 做受控对照优化。
 
 一句话概括：
 
