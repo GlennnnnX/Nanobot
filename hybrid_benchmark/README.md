@@ -42,6 +42,16 @@ telecom_profiler -> metadata graph -> telecom_benchmark_generator -> private_tel
 
 ## Build Pool
 
+One command can download the public sources, clone PetShop into ignored local data, build the pool, and plan a public50 baseline slice:
+
+```bash
+./scripts/bootstrap_public_benchmarks.sh
+```
+
+Use `--sample-limit 20` for a quick download smoke, or `--skip-petshop` if the GitHub PetShop repository should not be cloned.
+
+The lower-level build command is:
+
 ```bash
 python3 -m hybrid_benchmark.scripts.build_pool --root /Users/glenxin/Desktop/Nanobot
 ```

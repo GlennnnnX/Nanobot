@@ -2,6 +2,31 @@
 
 This workspace contains the Nanobot evaluation integration modules for telecom-style table profiling, private benchmark generation, benchmark-pool construction, mock/real Nanobot evaluation, and skill-profile ablation.
 
+## Bootstrap public benchmarks
+
+The repository does not commit raw public benchmark data or generated outputs. To download public sources locally, normalize them, build the merged pool, and create a fixed public50 baseline plan:
+
+```bash
+./scripts/bootstrap_public_benchmarks.sh
+```
+
+Useful options:
+
+```bash
+./scripts/bootstrap_public_benchmarks.sh --sample-limit 20
+./scripts/bootstrap_public_benchmarks.sh --per-source 20
+./scripts/bootstrap_public_benchmarks.sh --skip-petshop
+```
+
+Main local outputs:
+
+- `data/raw/`
+- `data/external/petshop-root-cause-analysis/`
+- `outputs/benchmark_pool/benchmark_pool.jsonl`
+- `outputs/benchmark_pool/public50_baseline_plan/`
+
+`data/` and `outputs/` are ignored by git.
+
 ## End-to-end smoke pipeline
 
 Run the synthetic end-to-end pipeline from the project root:
