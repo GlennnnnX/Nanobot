@@ -161,6 +161,23 @@ python -m pip install pytest pandas pyyaml openpyxl pyarrow
 PYTHON=/path/to/python ./scripts/bootstrap_public_benchmarks.sh --help
 ```
 
+## Public Benchmark 数据源清单
+
+当前 public benchmark pool 由下面 6 个公开来源组成。`source id` 是 canonical pool、`--source` filter、summary report 里使用的名字；raw files 会下载或复制到 ignored `data/raw/<source>/`，不会进入 git。
+
+| source id | 上游公开来源 | 当前读取内容 | 本地 raw / canonical 输出 | 默认 public baseline |
+| --- | --- | --- | --- | --- |
+| `ts_skill` | Hugging Face dataset `Anonymous-Dataset-H/TS-Skill` | `ts_skill_qa.jsonl`，并记录可选 time-series asset URL | `data/raw/ts_skill/tasks.jsonl` -> `outputs/benchmark_pool/canonical/ts_skill.jsonl` | 默认排除，留给 skill/intervention 对照 |
+| `timeseries_exam` | Hugging Face dataset `AutonLab/TimeSeriesExam1` | `qa_dataset.json`，包含 time-series pattern / distribution / multiple-choice 问题 | `data/raw/timeseries_exam/tasks.jsonl` -> `outputs/benchmark_pool/canonical/timeseries_exam.jsonl` | 默认纳入 |
+| `tablebench` | Hugging Face dataset `Multilingual-Multimodal-NLP/TableBench` | `TableBench.jsonl`，包含 table QA / table protocol 类任务 | `data/raw/tablebench/tasks.jsonl` -> `outputs/benchmark_pool/canonical/tablebench.jsonl` | 默认纳入 |
+| `bird_interact` | Hugging Face dataset `birdsql/bird-interact-lite` | `bird_interact_data.jsonl`，并下载 schema / KB / column meaning support files | `data/raw/bird_interact_mini/tasks.jsonl` -> `outputs/benchmark_pool/canonical/bird_interact.jsonl` | 默认纳入 |
+| `exathlon` | GitHub `exathlonbenchmark/exathlon` | `data/raw/ground_truth.zip` 中的 root-cause / effect interval ground truth | `data/raw/exathlon/tasks.jsonl` -> `outputs/benchmark_pool/canonical/exathlon.jsonl` | 默认纳入 |
+| `petshop` | GitHub `amazon-science/petshop-root-cause-analysis` | `dataset/*/test/issue_*/` 下的 metrics、graph、target，用于 root-cause ranking | `data/raw/petshop/tasks.jsonl` -> `outputs/benchmark_pool/canonical/petshop.jsonl` | 默认纳入；可用 `--skip-petshop` 跳过 |
+
+`private_telecom` 不是 public 数据源。它只从本地 ignored `outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl` ingest 已生成好的 canonical JSONL，不会从 raw private telecom tables 直接进入 `hybrid_benchmark/`。
+
+bootstrap 完成后，`outputs/benchmark_pool/public_ingest_manifest.json` 会记录每个 public source 的实际下载/整理状态和任务数；`outputs/benchmark_pool/benchmark_pool_summary.md` 会记录 canonical pool 中每个 source 的最终条数。
+
 ## 快速开始：一键准备 public benchmark
 
 同事首次 clone 后，最推荐先跑这一条：
@@ -172,7 +189,7 @@ PYTHON=/path/to/python ./scripts/bootstrap_public_benchmarks.sh --help
 它会执行：
 
 1. 如本地不存在 PetShop，clone `amazon-science/petshop-root-cause-analysis` 到 ignored `data/external/petshop-root-cause-analysis/`。
-2. 下载并整理 public sources 到 `data/raw/<source>/tasks.jsonl`。
+2. 按上面的 public source 清单下载并整理 sources 到 `data/raw/<source>/tasks.jsonl`。
 3. 构建 canonical benchmark pool。
 4. 生成固定 public baseline plan。
 5. 写出 bootstrap manifest，方便排查每一步命令。
