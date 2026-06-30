@@ -106,3 +106,11 @@ def test_bootstrap_script_help_works() -> None:
 
     assert result.returncode == 0
     assert "Download public benchmark sources" in result.stdout
+
+
+def test_shell_bootstrap_wrapper_does_not_require_unrelated_dependencies() -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    script_text = (repo_root / "scripts/bootstrap_public_benchmarks.sh").read_text(encoding="utf-8")
+
+    assert "import pandas, yaml" not in script_text
+    assert "No Python interpreter was found" in script_text
