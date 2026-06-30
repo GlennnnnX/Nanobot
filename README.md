@@ -596,9 +596,8 @@ python3 -m evaluation.run_eval ... --resume
 python3 -m evaluation.run_eval ... --overwrite
 ```
 
-## 给同事的最短使用说明
+## 最短使用说明
 
-可以直接把下面这段发给同事：
 
 ```text
 这个仓库是 Nanobot benchmark integration workspace。先 clone 仓库，然后在 repo root 跑：
