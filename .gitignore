@@ -11,6 +11,8 @@ nanobot/
 nanobot/workspace/
 nanobot_probe/workspace*/
 nanobot_probe/results/
+data/
+outputs/
 
 # Python caches and virtualenvs
 **/__pycache__/

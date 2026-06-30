@@ -1,0 +1,4 @@
+{"period":"2024-01","province":"示例四川省","city":"示例成都市","channel":"线上","product":"5G套餐","users":100000,"net_add_users":1800,"mom_rate":0.020,"valid_flag":true}
+{"period":"2024-02","province":"示例四川省","city":"示例成都市","channel":"线上","product":"5G套餐","users":101800,"net_add_users":1600,"mom_rate":0.018,"valid_flag":true}
+{"period":"2024-01","province":"示例四川省","city":"示例绵阳市","channel":"营业厅","product":"千兆宽带","users":52000,"net_add_users":700,"mom_rate":0.014,"valid_flag":true}
+{"period":"2024-02","province":"示例云南省","city":"示例昆明市","channel":"政企","product":"云网融合","users":65000,"net_add_users":900,"mom_rate":0.016,"valid_flag":true}

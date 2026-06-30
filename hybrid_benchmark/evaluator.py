@@ -30,6 +30,14 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
     contract = task.get("answer_contract", "unknown")
     stdout = str(result.get("stdout", "")).strip()
     task_id = task.get("task_id")
+    run_status = result.get("run_status")
+    if run_status and run_status != "ok":
+        run_error = str(result.get("run_error") or run_status)
+        return {
+            "task_id": task_id,
+            "status": "fail",
+            "reason": f"runner failed: {run_error}",
+        }
 
     if contract == "numeric":
         observed = _first_number(stdout)

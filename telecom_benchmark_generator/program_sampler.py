@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 import random
 
@@ -41,24 +41,30 @@ class ProgramSampler:
         self.registry = registry
         self.rng = random.Random(seed)
 
-    def sample(self, num_questions: int) -> list[ProgramSpec]:
-        by_family = [
-            self._family_a(),
-            self._family_b(),
-            self._family_c(),
-            self._family_d(),
-            self._family_e(),
-            self._family_f(),
-            self._family_g(),
-            self._family_h(),
-        ]
-        for specs in by_family:
+    def sample(self, num_questions: int, *, min_per_family: int = 1) -> list[ProgramSpec]:
+        by_family = {
+            "A_yoy_contribution_decomposition": self._family_a(),
+            "B_hierarchical_reversal": self._family_b(),
+            "C_cumulative_to_monthly_definition_switch": self._family_c(),
+            "D_multi_table_reconciliation": self._family_d(),
+            "E_coverage_rule_scope": self._family_e(),
+            "F_abstention_insufficient_evidence": self._family_f(),
+            "G_primary_driver_ranking_with_hedge": self._family_g(),
+            "H_boundary_sustained_incident": self._family_h(),
+        }
+        for specs in by_family.values():
             self.rng.shuffle(specs)
 
+        targets = _family_targets(num_questions, min_per_family=min_per_family)
+        expanded = {
+            family: _expand_specs(specs, targets[family])
+            for family, specs in by_family.items()
+        }
         selected: list[ProgramSpec] = []
         while len(selected) < num_questions:
             advanced = False
-            for specs in by_family:
+            for family in FAMILIES:
+                specs = expanded[family]
                 if specs and len(selected) < num_questions:
                     selected.append(specs.pop(0))
                     advanced = True
@@ -384,3 +390,37 @@ class ProgramSampler:
                 difficulty="hard",
             ),
         ]
+
+
+def _family_targets(num_questions: int, *, min_per_family: int) -> dict[str, int]:
+    targets = {family: 0 for family in FAMILIES}
+    if num_questions <= 0:
+        return targets
+    floor = min(min_per_family, max(1, num_questions // len(FAMILIES)))
+    for family in FAMILIES:
+        if sum(targets.values()) < num_questions:
+            targets[family] = floor
+    index = 0
+    while sum(targets.values()) < num_questions:
+        targets[FAMILIES[index % len(FAMILIES)]] += 1
+        index += 1
+    return targets
+
+
+def _expand_specs(specs: list[ProgramSpec], target_count: int) -> list[ProgramSpec]:
+    if target_count <= len(specs):
+        return list(specs[:target_count])
+    if not specs:
+        return []
+
+    expanded = list(specs)
+    cursor = 0
+    while len(expanded) < target_count:
+        base = specs[cursor % len(specs)]
+        variant = len(expanded) + 1
+        params = dict(base.params)
+        params["variant"] = variant
+        operations = [*base.operations, {"op": "stress_variant", "variant": variant}]
+        expanded.append(replace(base, params=params, operations=operations))
+        cursor += 1
+    return expanded

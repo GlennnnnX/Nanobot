@@ -12,6 +12,10 @@
     "stdout": {"type": "string"},
     "stderr": {"type": "string"},
     "runner_backend": {"type": "string"},
+    "run_status": {"type": "string", "enum": ["ok", "failed"]},
+    "run_error": {"type": "string"},
+    "timeout_s": {"type": "integer"},
+    "timed_out": {"type": "boolean"},
     "prompt_metadata": {"type": "object"}
   },
   "additionalProperties": true

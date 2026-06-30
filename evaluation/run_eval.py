@@ -86,10 +86,11 @@ def run_evaluation(
     limit: int | None = None,
     overwrite: bool = False,
     force_mock: bool = False,
+    resume: bool = False,
 ) -> EvalRunResult:
     repo_root = Path.cwd()
     run_dir = output_root / run_id
-    if run_dir.exists() and not overwrite:
+    if run_dir.exists() and not overwrite and not resume:
         raise FileExistsError(f"Run directory already exists: {run_dir}. Pass --overwrite to replace it.")
     if run_dir.exists() and overwrite:
         for child in run_dir.iterdir():
@@ -116,11 +117,18 @@ def run_evaluation(
 
     output_path = run_dir / "model_outputs.jsonl"
     validation_path = run_dir / "validation_results.jsonl"
-    output_path.write_text("", encoding="utf-8")
-    validation_path.write_text("", encoding="utf-8")
-    outputs: list[dict[str, Any]] = []
-    validations: list[dict[str, Any]] = []
+    if resume:
+        outputs = load_jsonl(output_path) if output_path.exists() else []
+        validations = load_jsonl(validation_path) if validation_path.exists() else []
+    else:
+        output_path.write_text("", encoding="utf-8")
+        validation_path.write_text("", encoding="utf-8")
+        outputs = []
+        validations = []
+    completed_ids = {str(row.get("id")) for row in validations}
     for index, item in enumerate(items, 1):
+        if case_id(item) in completed_ids:
+            continue
         print(f"[{index}/{len(items)}] {case_id(item)}")
         output = client.run_case(item, run_id)
         validation = score_case(item, output, config_snapshot)
@@ -152,6 +160,7 @@ def main() -> int:
     parser.add_argument("--limit", type=int)
     parser.add_argument("--output-root", type=Path, default=Path("outputs/eval_runs"))
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--resume", action="store_true", help="Continue an existing run directory by skipping completed ids.")
     parser.add_argument("--mock", action="store_true", help="Use deterministic mock client.")
     args = parser.parse_args()
 
@@ -163,6 +172,7 @@ def main() -> int:
         limit=args.limit,
         overwrite=args.overwrite,
         force_mock=args.mock,
+        resume=args.resume,
     )
     print(result.summary_path)
     return 0

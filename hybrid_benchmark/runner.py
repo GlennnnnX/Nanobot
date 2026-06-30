@@ -9,6 +9,9 @@ from pathlib import Path
 from typing import Any
 
 
+_FINAL_ANSWER_RE = re.compile(r"(?im)^\s*[*_`~]*\s*final answer\s*[*_`~]*\s*:\s*[*_`~]*")
+
+
 def _sanitize_task_id(task_id: str) -> str:
     sanitized = re.sub(r"[^A-Za-z0-9._-]+", "_", task_id).strip("_")
     return sanitized or "task"
@@ -20,6 +23,31 @@ def _clean_output(value: str | bytes | None) -> str:
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace").strip()
     return value.strip()
+
+
+def _classify_run(
+    *,
+    returncode: int,
+    timed_out: bool,
+    stdout: str,
+    stderr: str,
+) -> tuple[str, str]:
+    if timed_out:
+        return "failed", "timeout"
+    if returncode != 0:
+        return "failed", f"returncode_{returncode}"
+
+    combined = f"{stdout}\n{stderr}".lower()
+    if "error calling llm" in combined:
+        return "failed", "llm_error"
+    if (
+        "couldn't produce a final answer" in combined
+        or "could not produce a final answer" in combined
+    ):
+        return "failed", "missing_final_answer"
+    if not _FINAL_ANSWER_RE.search(stdout):
+        return "failed", "missing_final_answer"
+    return "ok", ""
 
 
 def expose_inputs(task: dict[str, Any], workspace: Path) -> list[Path]:
@@ -55,6 +83,8 @@ def build_prompt(task: dict[str, Any], exposed_input_paths: list[Path]) -> str:
             input_context,
             "Question:",
             str(task["question"]),
+            "Output requirement:",
+            "End your response with a single line starting exactly with `Final answer:` followed by the answer.",
         ]
     )
     return "\n".join(lines)
@@ -101,15 +131,26 @@ def run_task_with_nanobot(
         stdout = exc.stdout or exc.output
         stderr = exc.stderr or f"timeout after {timeout_s}s"
 
+    clean_stdout = _clean_output(stdout)
+    clean_stderr = _clean_output(stderr)
+    run_status, run_error = _classify_run(
+        returncode=returncode,
+        timed_out=timed_out,
+        stdout=clean_stdout,
+        stderr=clean_stderr,
+    )
+
     return {
         "task_id": task["task_id"],
         "source": task["source"],
         "track": task["track"],
         "returncode": returncode,
         "duration_s": round(time.monotonic() - start, 4),
-        "stdout": _clean_output(stdout),
-        "stderr": _clean_output(stderr),
+        "stdout": clean_stdout,
+        "stderr": clean_stderr,
         "runner_backend": "nanobot",
+        "run_status": run_status,
+        "run_error": run_error,
         "timeout_s": timeout_s,
         "timed_out": timed_out,
         "prompt_metadata": {

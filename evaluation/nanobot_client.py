@@ -26,8 +26,16 @@ def _session_filename(session_id: str) -> str:
     return session_id.replace(":", "_").replace("/", "_") + ".jsonl"
 
 
-def _strip_ansi(text: str) -> str:
-    return re.sub(r"\x1b\[[0-9;]*m", "", text or "")
+def _ensure_text(text: str | bytes | None) -> str:
+    if text is None:
+        return ""
+    if isinstance(text, bytes):
+        return text.decode("utf-8", errors="replace")
+    return text
+
+
+def _strip_ansi(text: str | bytes | None) -> str:
+    return re.sub(r"\x1b\[[0-9;]*m", "", _ensure_text(text))
 
 
 def extract_final_answer(stdout: str) -> str:

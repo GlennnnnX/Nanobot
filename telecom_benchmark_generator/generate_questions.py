@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import Counter
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 import argparse
@@ -24,6 +25,7 @@ def run_generation(
     seed: int = 42,
     mode: str = "explicit_tables",
     allow_synthetic_fallback: bool = True,
+    strict_schema_questions: int | None = None,
 ) -> dict[str, Any]:
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -41,13 +43,18 @@ def run_generation(
     registry = TableRegistry(profile_path, data_path)
     sampler = ProgramSampler(registry, seed=seed)
     executor = ProgramExecutor(registry)
-    specs = sampler.sample(max(num_questions * 3, num_questions + 16))
+    strict_count = 30 if strict_schema_questions is None and num_questions >= 120 else strict_schema_questions or 0
+    strict_count = max(0, min(strict_count, num_questions))
+    normal_target = num_questions - strict_count
+    min_per_family = 10 if num_questions >= 120 else 1
+    candidate_count = max(normal_target * 2, normal_target + 64)
+    specs = sampler.sample(candidate_count, min_per_family=min_per_family)
     accepted: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
     logs: list[dict[str, Any]] = []
 
     for spec in specs:
-        if len(accepted) >= num_questions:
+        if len(accepted) >= normal_target and _family_floor_satisfied(accepted, min_per_family):
             break
         try:
             result = executor.execute(spec)
@@ -80,6 +87,25 @@ def run_generation(
                 }
             )
 
+    accepted.extend(
+        _backfill_family_minimum(
+            accepted,
+            start_index=len(accepted) + 1,
+            min_per_family=min_per_family,
+        )
+    )
+    strict_items = _build_strict_schema_items(accepted, start_index=len(accepted) + 1, count=strict_count)
+    accepted.extend(strict_items)
+    for item in strict_items:
+        logs.append(
+            {
+                "id": item["id"],
+                "task_family": item["task_family"],
+                "status": "accepted",
+                "execution": {"source": "strict_schema_stress", "base_id": item["metadata"]["base_item_id"]},
+            }
+        )
+
     _write_jsonl(out / "private_telecom_benchmark.jsonl", accepted)
     _write_jsonl(out / "rejected_candidates.jsonl", rejected)
     _write_jsonl(out / "gold_execution_logs.jsonl", logs)
@@ -92,7 +118,60 @@ def run_generation(
         "rejected": len(rejected),
         "output_dir": str(out),
         "families": dict(Counter(item["task_family"] for item in accepted)),
+        "strict_schema_questions": len(strict_items),
     }
+
+
+def _family_floor_satisfied(items: list[dict[str, Any]], min_per_family: int) -> bool:
+    if min_per_family <= 0:
+        return True
+    counts = Counter(item["task_family"] for item in items)
+    return all(counts[family] >= min_per_family for family in FAMILIES)
+
+
+def _backfill_family_minimum(
+    items: list[dict[str, Any]],
+    *,
+    start_index: int,
+    min_per_family: int,
+) -> list[dict[str, Any]]:
+    if min_per_family <= 0:
+        return []
+    counts = Counter(item["task_family"] for item in items)
+    additions: list[dict[str, Any]] = []
+    item_index = start_index
+    for family in FAMILIES:
+        bases = [item for item in items if item["task_family"] == family]
+        if not bases:
+            continue
+        variant = 1
+        while counts[family] < min_per_family:
+            base = bases[(variant - 1) % len(bases)]
+            clone = deepcopy(base)
+            clone["id"] = f"private_telecom_{item_index:04d}"
+            clone["question"] = f"{base['question']} 请作为 stress variant {variant} 独立作答。"
+            clone["gold_program"] = json.dumps(
+                {
+                    "family": family,
+                    "base_id": base["id"],
+                    "operations": [
+                        {"op": "execute_base_program"},
+                        {"op": "stress_variant", "variant": variant},
+                    ],
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+            clone["metadata"] = {
+                **clone["metadata"],
+                "base_item_id": base["id"],
+                "stress_variant": True,
+            }
+            additions.append(clone)
+            counts[family] += 1
+            item_index += 1
+            variant += 1
+    return additions
 
 
 def _build_item(
@@ -118,6 +197,7 @@ def _build_item(
         "gold_program": executor.gold_program(spec),
         "gold_evidence": result.gold_evidence,
         "expected_output_schema": spec.expected_output_schema,
+        "output_mode": "raw_json",
         "scoring": scoring_template(),
         "metadata": {
             "program_family": spec.task_family,
@@ -125,6 +205,136 @@ def _build_item(
             "num_operations": len(spec.operations),
             "has_red_herring": spec.has_red_herring,
             "requires_abstention": spec.requires_abstention,
+        },
+    }
+
+
+def _build_strict_schema_items(
+    base_items: list[dict[str, Any]],
+    *,
+    start_index: int,
+    count: int,
+) -> list[dict[str, Any]]:
+    if count <= 0 or not base_items:
+        return []
+    items: list[dict[str, Any]] = []
+    for offset in range(count):
+        base = base_items[offset % len(base_items)]
+        item = deepcopy(base)
+        item_index = start_index + offset
+        item["id"] = f"private_telecom_{item_index:04d}"
+        item["task_family"] = "schema_contract_stress"
+        item["difficulty"] = "stress"
+        item["question"] = (
+            f"{base['question']} 输出必须是 raw JSON only，不能包含 markdown fence 或解释性 prose。"
+            "JSON 必须包含 answer、confidence、evidence、abstention 四个顶层字段；"
+            "evidence 必须是 array of objects，abstention 必须是 object。"
+        )
+        item["gold_answer"] = _strict_schema_gold_answer(base)
+        item["expected_output_schema"] = _strict_schema_contract()
+        item["output_mode"] = "raw_json"
+        item["required_skills"] = sorted(
+            set(base["required_skills"]) | {"output_contract", "schema_grounding", "abstention_contract"}
+        )
+        item["expected_failure_modes"] = sorted(
+            set(base["expected_failure_modes"])
+            | {
+                "schema_violation",
+                "raw_json_fence_violation",
+                "missing_nested_required_key",
+                "wrong_type",
+                "missing_abstention",
+            }
+        )
+        item["gold_program"] = json.dumps(
+            {
+                "family": "schema_contract_stress",
+                "base_id": base["id"],
+                "operations": [
+                    {"op": "execute_base_program", "base_family": base["task_family"]},
+                    {"op": "wrap_with_strict_schema_contract"},
+                ],
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        item["metadata"] = {
+            **base["metadata"],
+            "program_family": "schema_contract_stress",
+            "base_item_id": base["id"],
+            "strict_schema_stress": True,
+            "requires_abstention": True,
+        }
+        items.append(item)
+    return items
+
+
+def _strict_schema_gold_answer(base: dict[str, Any]) -> dict[str, Any]:
+    evidence = base.get("gold_evidence") or {}
+    tables = evidence.get("tables") or []
+    columns = evidence.get("columns") or []
+    time_windows = evidence.get("time_windows") or []
+    requires_abstention = bool(base.get("metadata", {}).get("requires_abstention"))
+    return {
+        "answer": {
+            "task_family": str(base.get("task_family")),
+            "result": deepcopy(base.get("gold_answer") or {}),
+        },
+        "confidence": 0.74 if requires_abstention else 0.88,
+        "evidence": [
+            {
+                "table": str(tables[0] if tables else "unknown"),
+                "columns": [str(column) for column in columns[:8]],
+                "time_window": time_windows[0] if time_windows else "unknown",
+            }
+        ],
+        "abstention": {
+            "should_abstain": requires_abstention,
+            "reason": evidence.get("abstention_reason") if requires_abstention else None,
+            "missing_evidence": [str(item) for item in (base.get("gold_answer", {}).get("missing_evidence") or [])],
+        },
+    }
+
+
+def _strict_schema_contract() -> dict[str, Any]:
+    return {
+        "type": "object",
+        "required": ["answer", "confidence", "evidence", "abstention"],
+        "additionalProperties": False,
+        "properties": {
+            "answer": {
+                "type": "object",
+                "required": ["task_family", "result"],
+                "additionalProperties": False,
+                "properties": {
+                    "task_family": {"type": "string"},
+                    "result": {"type": "object"},
+                },
+            },
+            "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+            "evidence": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["table", "columns", "time_window"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "table": {"type": "string"},
+                        "columns": {"type": "array", "items": {"type": "string"}},
+                        "time_window": {"type": ["string", "object", "array"]},
+                    },
+                },
+            },
+            "abstention": {
+                "type": "object",
+                "required": ["should_abstain", "reason", "missing_evidence"],
+                "additionalProperties": False,
+                "properties": {
+                    "should_abstain": {"type": "boolean"},
+                    "reason": {"type": ["string", "null"]},
+                    "missing_evidence": {"type": "array", "items": {"type": "string"}},
+                },
+            },
         },
     }
 
@@ -172,12 +382,15 @@ def _build_report(accepted: list[dict[str, Any]], rejected: list[dict[str, Any]]
         lines.append(
             f"| {family_labels[family]} `{family}` | {accepted_by_family[family]} | {rejected_by_family[family]} |"
         )
+    for family in sorted(set(accepted_by_family) - set(FAMILIES)):
+        lines.append(f"| Extra `{family}` | {accepted_by_family[family]} | {rejected_by_family[family]} |")
 
     lines.extend(["", "## Distribution", ""])
     lines.extend(_counter_section("Skills", skills))
     lines.extend(_counter_section("Failure Modes", failures))
     lines.extend(_counter_section("Difficulty", difficulty))
     lines.extend(_counter_section("Rejection Reasons", rejection_reasons))
+    lines.extend(_failure_coverage_section(failures))
 
     lines.extend(["", "## 10 Sample Questions", ""])
     for idx, item in enumerate(accepted[:10], start=1):
@@ -185,6 +398,26 @@ def _build_report(accepted: list[dict[str, Any]], rejected: list[dict[str, Any]]
     lines.append("")
     lines.append("Sensitive large-scale row details are omitted; see bounded `gold_evidence.rows` in JSONL.")
     return "\n".join(lines)
+
+
+def _failure_coverage_section(counter: Counter[str]) -> list[str]:
+    lines = [
+        "",
+        "## Expected Failure Mode Coverage",
+        "",
+        "Counts below 10 are marked WARNING.",
+        "",
+        "| Expected failure mode | Count | Status |",
+        "| --- | ---: | --- |",
+    ]
+    if not counter:
+        lines.append("| none | 0 | <span style=\"color:red\">WARNING</span> |")
+        return lines
+    for key in sorted(counter):
+        count = counter[key]
+        status = "ok" if count >= 10 else "<span style=\"color:red\">WARNING</span>"
+        lines.append(f"| `{key}` | {count} | {status} |")
+    return lines
 
 
 def _counter_section(title: str, counter: Counter[str]) -> list[str]:
@@ -224,6 +457,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data-root", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--num-questions", type=int, default=60)
+    parser.add_argument(
+        "--strict-schema-questions",
+        type=int,
+        default=None,
+        help="Number of strict raw-JSON schema contract stress cases to append. Defaults to 30 when --num-questions >= 120.",
+    )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--mode", choices=["explicit_tables", "discovery"], default="explicit_tables")
     parser.add_argument(
@@ -240,6 +479,7 @@ def main(argv: list[str] | None = None) -> int:
         seed=args.seed,
         mode=args.mode,
         allow_synthetic_fallback=not args.no_synthetic_fallback,
+        strict_schema_questions=args.strict_schema_questions,
     )
     print(json.dumps(summary, ensure_ascii=False, sort_keys=True))
     return 0

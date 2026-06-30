@@ -106,6 +106,27 @@ def test_free_form_evaluator_needs_review() -> None:
     assert "free-form" in scored["reason"]
 
 
+def test_evaluator_fails_runner_failures_before_contract_review() -> None:
+    task = {
+        "task_id": "f2",
+        "answer_contract": "free_form",
+        "gold_answer": "review manually",
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {
+            "stdout": "I completed the tool steps but couldn't produce a final answer.",
+            "run_status": "failed",
+            "run_error": "missing_final_answer",
+        },
+    )
+
+    assert scored["status"] == "fail"
+    assert "runner failed: missing_final_answer" in scored["reason"]
+
+
 def test_cli_writes_matching_scores(monkeypatch, tmp_path: Path, capsys) -> None:
     pool_path = tmp_path / "pool.jsonl"
     results_path = tmp_path / "results.jsonl"

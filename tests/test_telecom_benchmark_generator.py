@@ -127,6 +127,64 @@ class TelecomBenchmarkGenerationTest(unittest.TestCase):
             self.assertIn("Family A", report)
             self.assertIn("10 Sample Questions", report)
 
+    def test_large_generation_balances_families_and_adds_schema_stress_cases(self):
+        from collections import Counter
+
+        from telecom_benchmark_generator.generate_questions import run_generation
+        from telecom_benchmark_generator.program_sampler import FAMILIES
+        from telecom_benchmark_generator.synthetic_data import write_synthetic_telecom_fixture
+        from telecom_profiler.profile_tables import run_profile
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_root = root / "tables"
+            profile_dir = root / "profile"
+            output_dir = root / "benchmark"
+
+            write_synthetic_telecom_fixture(data_root)
+            run_profile(data_root=data_root, output_dir=profile_dir, sample_rows=5, scan_rows=10000)
+            summary = run_generation(
+                profile_dir=profile_dir,
+                data_root=data_root,
+                output_dir=output_dir,
+                num_questions=150,
+                seed=11,
+                mode="explicit_tables",
+            )
+
+            rows = [
+                json.loads(line)
+                for line in (output_dir / "private_telecom_benchmark.jsonl").read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            family_counts = Counter(row["task_family"] for row in rows)
+            failure_counts = Counter(mode for row in rows for mode in row["expected_failure_modes"])
+            schema_stress = [row for row in rows if row["task_family"] == "schema_contract_stress"]
+
+            self.assertGreaterEqual(len(rows), 150)
+            self.assertEqual(summary["accepted"], len(rows))
+            for family in FAMILIES:
+                self.assertGreaterEqual(family_counts[family], 10, family)
+            self.assertGreaterEqual(len(schema_stress), 30)
+
+            for row in schema_stress:
+                self.assertEqual(row["output_mode"], "raw_json")
+                schema = row["expected_output_schema"]
+                self.assertIn("properties", schema)
+                self.assertIn("abstention", schema["properties"])
+                self.assertIn("evidence", schema["properties"])
+                self.assertEqual(schema["properties"]["evidence"]["type"], "array")
+                self.assertIn("schema_violation", row["expected_failure_modes"])
+
+            self.assertGreaterEqual(failure_counts["wrong_denominator"], 10)
+            self.assertGreaterEqual(failure_counts["boundary_inflation"], 10)
+            self.assertGreaterEqual(failure_counts["missing_abstention"], 10)
+
+            report = (output_dir / "generation_report.md").read_text(encoding="utf-8")
+            self.assertIn("## Expected Failure Mode Coverage", report)
+            self.assertIn("schema_contract_stress", report)
+            self.assertIn("WARNING", report)
+
 
 if __name__ == "__main__":
     unittest.main()

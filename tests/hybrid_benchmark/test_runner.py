@@ -55,6 +55,7 @@ def test_build_prompt_mentions_contract_context_question_and_paths(tmp_path: Pat
     assert "workspace/benchmark_input/ts_skill_demo_001/input.csv" in prompt
     assert json.dumps(task["input_context"], ensure_ascii=False, sort_keys=True) in prompt
     assert "Question:\nWhat is y?" in prompt
+    assert "Final answer:" in prompt
 
 
 def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path) -> None:
@@ -62,7 +63,12 @@ def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path
 
     def fake_run(*args, **kwargs):
         calls.append((args, kwargs))
-        return subprocess.CompletedProcess(args=args[0], returncode=0, stdout="OK\n", stderr="")
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="Reasoning\nFinal answer: OK\n",
+            stderr="",
+        )
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
@@ -86,9 +92,11 @@ def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path
     assert result["source"] == "ts_skill"
     assert result["track"] == "controlled_ts_skill"
     assert result["returncode"] == 0
-    assert result["stdout"] == "OK"
+    assert result["stdout"] == "Reasoning\nFinal answer: OK"
     assert result["stderr"] == ""
     assert result["runner_backend"] == "nanobot"
+    assert result["run_status"] == "ok"
+    assert result["run_error"] == ""
     assert result["prompt_metadata"]["answer_contract"] == "numeric"
     assert result["prompt_metadata"]["input_file_count"] == 1
     assert result["timeout_s"] == 10
@@ -113,6 +121,100 @@ def test_run_task_with_nanobot_returns_timeout_result(monkeypatch, tmp_path: Pat
     assert result["stderr"] == "slow"
     assert result["timed_out"] is True
     assert result["timeout_s"] == 5
+    assert result["run_status"] == "failed"
+    assert result["run_error"] == "timeout"
+
+
+def test_run_task_with_nanobot_marks_llm_errors_as_failed(monkeypatch, tmp_path: Path) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="Using config: config.json\nNB Nanobot\nError calling LLM: Connection error.\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:llm-error"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["returncode"] == 0
+    assert result["run_status"] == "failed"
+    assert result["run_error"] == "llm_error"
+
+
+def test_run_task_with_nanobot_marks_missing_final_answer_as_failed(monkeypatch, tmp_path: Path) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="NB Nanobot\nI completed the tool steps but couldn't produce a final answer.\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:no-final-answer"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["returncode"] == 0
+    assert result["run_status"] == "failed"
+    assert result["run_error"] == "missing_final_answer"
+
+
+def test_run_task_with_nanobot_requires_final_answer_line(monkeypatch, tmp_path: Path) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="NB Nanobot\nThe answer is 42.\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:no-final-answer-line"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["returncode"] == 0
+    assert result["run_status"] == "failed"
+    assert result["run_error"] == "missing_final_answer"
+
+
+def test_run_task_with_nanobot_accepts_markdown_final_answer_label(monkeypatch, tmp_path: Path) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="NB Nanobot\n**Final answer:** 42\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:markdown-final-answer"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["returncode"] == 0
+    assert result["run_status"] == "ok"
+    assert result["run_error"] == ""
 
 
 def test_filter_tasks_applies_ids_source_track_and_limit(tmp_path: Path) -> None:

@@ -13,6 +13,15 @@
 - run the pool through `nanobot agent`
 - score Nanobot outputs with an MVP deterministic evaluator
 
+## Methodology Boundary
+
+这个 benchmark 的 baseline 目标是测出现有 agentic framework 的真实不足，而不是在 baseline 里提前教会 agent 解题。请保持两层分离：
+
+- **Benchmark harness**: ingestion、canonical schema、runner status、output contract、parser robustness、deterministic scoring、run summary。这些改动只让 benchmark 更稳定、公平、可统计。
+- **Agent / skill intervention**: source-specific 解题流程、domain knowledge、prompt profile、tool discipline、skill package、framework reliability fix。这些改动必须进入单独 run/profile，再和固定 baseline 对照。
+
+Baseline prompt 只能要求通用输出协议，例如 `Final answer:`；不要在 baseline prompt 里加入 TimeSeries / SQL / RCA / TableBench 的解题方法。
+
 Private telecom support is ingest-only. The adapter reads only:
 
 ```text
@@ -85,6 +94,17 @@ The evaluator is intentionally MVP:
 - `raw_json` checks that stdout is parseable raw JSON
 - `ranked_list` checks whether the top expected item appears in stdout
 - `interval`, `sql`, and `free_form` mostly return `needs_review`
+
+## Summarize Results
+
+```bash
+python3 -m hybrid_benchmark.scripts.summarize_results \
+  --results outputs/benchmark_pool/nanobot_public_30_results.jsonl \
+  --scores outputs/benchmark_pool/nanobot_public_30_scores.jsonl \
+  --out outputs/benchmark_pool/nanobot_public_30_summary.md
+```
+
+The run summary reports source counts, `run_status`, `run_error`, evaluator status, per-source matrix, and runner failure examples. It is a harness-level report only; it does not reinterpret domain correctness or provide source-specific solving hints.
 
 ## Registry Layout
 
