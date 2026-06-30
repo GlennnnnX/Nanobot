@@ -4,6 +4,8 @@ from dataclasses import dataclass, replace
 from typing import Any
 import random
 
+import pandas as pd
+
 from .schema_templates import expected_output_schema
 from .table_registry import TableRegistry
 
@@ -318,30 +320,26 @@ class ProgramSampler:
         ]
 
     def _family_g(self) -> list[ProgramSpec]:
-        return [
-            ProgramSpec(
-                task_family="G_primary_driver_ranking_with_hedge",
-                params={"period": "2025-06", "previous_period": "2025-05", "k": 3},
-                operations=[
-                    {"op": "load_table", "table_hint": "province_monthly_revenue"},
-                    {"op": "align_period", "mode": "mom"},
-                    {"op": "contribution_to_growth"},
-                    {"op": "topk", "metric": "decline_contribution_rate", "k": 3},
-                    {"op": "emit_json"},
-                ],
-                required_skills=[
-                    "driver_ranking",
-                    "causal_overclaim",
-                    "evidence_discipline",
-                ],
-                expected_failure_modes=[
-                    "causal_overclaim",
-                    "uses_positive_growth_as_decline_driver",
-                    "wrong_contribution_denominator",
-                ],
-                difficulty="hard",
+        profile, frame, columns = self.registry.table_and_columns(
+            file_hint="province_monthly_revenue",
+            required_semantics=["period", "province", "business_line"],
+            metric_hints=["revenue"],
+        )
+        revenue_col = profile.column_named(["revenue", "收入_万元"]) or columns["metric"]
+        frame = frame.copy()
+        frame[revenue_col] = pd.to_numeric(frame[revenue_col], errors="coerce")
+        totals = frame.groupby(columns["period"], dropna=False)[revenue_col].sum().sort_index()
+        specs = []
+        for previous, period in reversed(list(zip(totals.index[:-1], totals.index[1:]))):
+            if float(totals.loc[period] - totals.loc[previous]) >= 0:
+                continue
+            specs.append(
+                _family_g_spec(
+                    period=str(period),
+                    previous_period=str(previous),
+                )
             )
-        ]
+        return specs or [_family_g_spec(period="2025-06", previous_period="2025-05")]
 
     def _family_h(self) -> list[ProgramSpec]:
         return [
@@ -390,6 +388,31 @@ class ProgramSampler:
                 difficulty="hard",
             ),
         ]
+
+
+def _family_g_spec(*, period: str, previous_period: str) -> ProgramSpec:
+    return ProgramSpec(
+        task_family="G_primary_driver_ranking_with_hedge",
+        params={"period": period, "previous_period": previous_period, "k": 3},
+        operations=[
+            {"op": "load_table", "table_hint": "province_monthly_revenue"},
+            {"op": "align_period", "mode": "mom"},
+            {"op": "contribution_to_growth"},
+            {"op": "topk", "metric": "decline_contribution_rate", "k": 3},
+            {"op": "emit_json"},
+        ],
+        required_skills=[
+            "driver_ranking",
+            "causal_overclaim",
+            "evidence_discipline",
+        ],
+        expected_failure_modes=[
+            "causal_overclaim",
+            "uses_positive_growth_as_decline_driver",
+            "wrong_contribution_denominator",
+        ],
+        difficulty="hard",
+    )
 
 
 def _family_targets(num_questions: int, *, min_per_family: int) -> dict[str, int]:
