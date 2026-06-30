@@ -126,6 +126,47 @@ def test_review_report_html_escapes_visible_text() -> None:
     assert "&lt;gold&gt;" in html
 
 
+def test_review_report_marks_multiple_choice_option_mismatch_as_content_wrong() -> None:
+    html = build_review_report_html(
+        results=[
+            {
+                "task_id": "timeseries_exam:timeseries_exam_2",
+                "source": "timeseries_exam",
+                "track": "ts_exam",
+                "run_status": "ok",
+                "run_error": "",
+                "duration_s": 6.3,
+                "stdout": "Reasoning\nFinal answer: Increase",
+                "stderr": "",
+            }
+        ],
+        scores=[
+            {
+                "task_id": "timeseries_exam:timeseries_exam_2",
+                "status": "needs_review",
+                "reason": "free-form heuristic review",
+            }
+        ],
+        tasks=[
+            {
+                **_task("timeseries_exam:timeseries_exam_2", gold_answer="Decrease"),
+                "input_context": {
+                    "question_type": "multiple-choice",
+                    "options": ["Increase", "Remain the same", "Decrease"],
+                },
+            }
+        ],
+        sessions_by_task_id={},
+        summary_markdown="",
+        results_path="results.jsonl",
+        scores_path="scores.jsonl",
+        sessions_path=None,
+    )
+
+    assert '<span>taxonomy: <code>content_wrong</code></span>' in html
+    assert "content_correct_needs_review，需要人工确认后落库" not in html
+
+
 def test_review_report_html_does_not_render_hidden_reasoning_fields() -> None:
     html = build_review_report_html(
         results=[

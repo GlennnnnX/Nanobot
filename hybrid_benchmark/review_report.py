@@ -91,7 +91,37 @@ def _final_answer_payload(stdout: str) -> str:
     return stdout[match.end() :].strip()
 
 
-def _suggest_taxonomy(result: dict[str, Any], score: dict[str, Any]) -> str:
+def _normalize_option_text(value: Any) -> str:
+    return re.sub(r"\s+", " ", str(value).strip().lower())
+
+
+def _matched_multiple_choice_option(text: str, options: list[Any]) -> str | None:
+    normalized_text = _normalize_option_text(text).strip(" .。:：")
+    matches = [
+        _normalize_option_text(option)
+        for option in options
+        if _normalize_option_text(option) == normalized_text
+    ]
+    if len(matches) == 1:
+        return matches[0]
+    return None
+
+
+def _multiple_choice_content_taxonomy(stdout: str, task: dict[str, Any]) -> str:
+    input_context = task.get("input_context") or {}
+    options = input_context.get("options") or []
+    if input_context.get("question_type") != "multiple-choice" or not isinstance(options, list):
+        return ""
+    observed = _matched_multiple_choice_option(_final_answer_payload(stdout), options)
+    expected = _normalize_option_text(task.get("gold_answer"))
+    if observed is None or not expected:
+        return ""
+    if observed == expected:
+        return "content_correct_needs_review"
+    return "content_wrong"
+
+
+def _suggest_taxonomy(result: dict[str, Any], score: dict[str, Any], task: dict[str, Any]) -> str:
     run_error = str(result.get("run_error") or "")
     run_status = str(result.get("run_status") or "")
     stdout = str(result.get("stdout") or "")
@@ -103,6 +133,9 @@ def _suggest_taxonomy(result: dict[str, Any], score: dict[str, Any]) -> str:
         return "format_contract_failure"
     if stdout and not _FINAL_ANSWER_RE.search(stdout):
         return "format_contract_failure"
+    content_taxonomy = _multiple_choice_content_taxonomy(stdout, task)
+    if content_taxonomy:
+        return content_taxonomy
     if score_status == "needs_review":
         return "content_correct_needs_review"
     if score_status == "fail":
@@ -174,7 +207,7 @@ def _render_task_card(
     session_rows: list[dict[str, Any]],
 ) -> str:
     task_id = str(result.get("task_id") or "unknown")
-    taxonomy = _suggest_taxonomy(result, score)
+    taxonomy = _suggest_taxonomy(result, score, task)
     stdout = str(result.get("stdout") or "")
     final_answer = _final_answer_payload(stdout)
     if not final_answer:

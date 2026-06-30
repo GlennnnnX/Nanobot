@@ -343,6 +343,8 @@ Report 会聚合：
 
 Review 时建议先判断 runner 是否正常产出，再判断答案内容是否正确。`missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted` 这类 case 属于 runner / agent control failure，不要和 domain correctness 混在一起。Report 只展示 visible prompt / visible assistant output / tool calls metadata；即使 session row 里存在 `reasoning_content` 等字段，也不会渲染到 HTML。
 
+对于 `free_form` 但 `input_context.question_type == "multiple-choice"` 的 task，evaluator 和 report 会做保守的 exact option matching：如果 `Final answer:` 精确匹配某个 option，就和 `gold_answer` 比较，匹配则 `pass` / `content_correct_needs_review`，不匹配则 `fail` / `content_wrong`；无法唯一匹配 option 时仍保留 `needs_review`，交给人工 review。
+
 ## Evaluation harness：mock 和 real Nanobot
 
 如果只想验证文件写入、schema validation、aggregation、reporting，不想调用模型：
