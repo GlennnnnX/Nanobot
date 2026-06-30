@@ -8,7 +8,7 @@ index, human-readable report, and warnings.
 
 ```bash
 python -m telecom_profiler.profile_tables \
-  --data-root sample_data/telecom_tables \
+  --data-root sample_data/telecom_tables another/table/root \
   --output-dir outputs/telecom_profile \
   --sample-rows 5 \
   --max-files 1000
@@ -29,12 +29,17 @@ Optional dependencies:
   confidence, and reason.
 - `hierarchy_index.json`: inferred geo, business, and channel hierarchy candidates.
 - `profile_report.md`: human-readable summary for data engineers and research engineers.
+- `scan_summary.json`: discovery summary with input roots, supported/scanned file
+  counts, skipped file counts, skip reasons, suffix counts, and `max_files`
+  truncation status.
 - `warnings.json`: table-level and global quality warnings.
 
 ## Data Safety
 
 - The profiler never modifies input files.
 - Reports do not include raw business rows.
+- Reports only include aggregate scan counts; bounded skipped-file debug examples live
+  in `scan_summary.json`.
 - Column sample values are masked or truncated in `metadata_catalog.jsonl`.
 - Metric samples are represented as placeholders, and metric ranges are approximate.
 

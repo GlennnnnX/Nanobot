@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 import csv
 import hashlib
 import json
@@ -30,28 +31,168 @@ class ReadResult:
     warnings: list[dict[str, Any]] = field(default_factory=list)
 
 
+@dataclass
+class DiscoveredTableFile:
+    path: Path
+    data_root: Path
+    file_path: str
+    table_id_prefix: str | None
+
+
+@dataclass
+class DiscoveryResult:
+    files: list[DiscoveredTableFile]
+    scan_summary: dict[str, Any]
+
+
+def discover_table_files(
+    data_roots: Sequence[Path],
+    max_files: int | None = None,
+) -> DiscoveryResult:
+    roots = [Path(root) for root in data_roots]
+    multi_root = len(roots) > 1
+    total_files_seen = 0
+    supported_candidates: list[DiscoveredTableFile] = []
+    skipped_by_reason: Counter[str] = Counter()
+    skipped_by_suffix: Counter[str] = Counter()
+    skipped_examples: list[dict[str, str]] = []
+
+    for index, root in enumerate(roots, start=1):
+        root_alias = f"root_{index}" if multi_root else None
+        for path in sorted(root.rglob("*")):
+            if not path.is_file():
+                continue
+            total_files_seen += 1
+            display_path = _display_path(path, root, root_alias)
+            reason = _skip_reason(path, root)
+            if reason is None and path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+                reason = "unsupported_suffix"
+            if reason is not None:
+                _record_skip(
+                    skipped_by_reason,
+                    skipped_by_suffix,
+                    skipped_examples,
+                    path,
+                    display_path,
+                    reason,
+                )
+                continue
+            supported_candidates.append(
+                DiscoveredTableFile(
+                    path=path,
+                    data_root=root,
+                    file_path=display_path,
+                    table_id_prefix=root_alias,
+                )
+            )
+
+    max_files_truncated = max_files is not None and len(supported_candidates) > max_files
+    if max_files is None:
+        files = supported_candidates
+    else:
+        files = supported_candidates[:max_files]
+        for skipped in supported_candidates[max_files:]:
+            _record_skip(
+                skipped_by_reason,
+                skipped_by_suffix,
+                skipped_examples,
+                skipped.path,
+                skipped.file_path,
+                "max_files",
+            )
+
+    scan_summary = {
+        "input_roots": [str(root) for root in roots],
+        "total_files_seen": total_files_seen,
+        "supported_files_scanned": len(files),
+        "skipped_files": sum(skipped_by_reason.values()),
+        "skipped_by_reason": dict(sorted(skipped_by_reason.items())),
+        "skipped_by_suffix": dict(sorted(skipped_by_suffix.items())),
+        "max_files": max_files,
+        "max_files_truncated": max_files_truncated,
+        "skipped_examples": skipped_examples[:50],
+    }
+    return DiscoveryResult(files=files, scan_summary=scan_summary)
+
+
 def discover_files(data_root: Path, max_files: int | None = None) -> list[Path]:
-    files = [
-        path
-        for path in sorted(data_root.rglob("*"))
-        if path.is_file() and path.suffix.lower() in SUPPORTED_EXTENSIONS
+    return [
+        discovered.path
+        for discovered in discover_table_files([Path(data_root)], max_files=max_files).files
     ]
-    if max_files is not None:
-        return files[:max_files]
-    return files
 
 
-def make_table_id(path: Path, data_root: Path, sheet_name: str | None = None) -> str:
+def make_table_id(
+    path: Path,
+    data_root: Path,
+    sheet_name: str | None = None,
+    namespace: str | None = None,
+) -> str:
     try:
         rel = path.relative_to(data_root)
     except ValueError:
         rel = path
     base = rel.as_posix()
+    if namespace:
+        base = f"{namespace}/{base}"
     if sheet_name:
         base = f"{base}__{sheet_name}"
     slug = re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]+", "_", base).strip("_").lower()
     digest = hashlib.sha1(base.encode("utf-8")).hexdigest()[:8]
     return f"{slug}_{digest}"
+
+
+def _display_path(path: Path, data_root: Path, root_alias: str | None) -> str:
+    try:
+        rel = path.relative_to(data_root).as_posix()
+    except ValueError:
+        rel = path.name
+    if root_alias:
+        return f"{root_alias}/{rel}"
+    return str(path)
+
+
+def _skip_reason(path: Path, data_root: Path) -> str | None:
+    name = path.name
+    if name == ".DS_Store":
+        return "system_file"
+    if name.startswith("~$"):
+        return "office_lock_file"
+    try:
+        rel_parts = path.relative_to(data_root).parts
+    except ValueError:
+        rel_parts = path.parts
+    if any(part.startswith(".") for part in rel_parts):
+        return "hidden_file"
+    if name.startswith("~") or name.endswith("~") or path.suffix.lower() in {
+        ".tmp",
+        ".temp",
+        ".bak",
+        ".swp",
+        ".crdownload",
+    }:
+        return "temporary_file"
+    return None
+
+
+def _record_skip(
+    skipped_by_reason: Counter[str],
+    skipped_by_suffix: Counter[str],
+    skipped_examples: list[dict[str, str]],
+    path: Path,
+    display_path: str,
+    reason: str,
+) -> None:
+    skipped_by_reason[reason] += 1
+    skipped_by_suffix[path.suffix.lower()] += 1
+    if len(skipped_examples) < 50:
+        skipped_examples.append(
+            {
+                "file_path": display_path,
+                "suffix": path.suffix.lower(),
+                "reason": reason,
+            }
+        )
 
 
 def read_table_file(path: Path, data_root: Path, scan_rows: int = 5000) -> ReadResult:

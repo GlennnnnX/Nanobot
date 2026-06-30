@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any
 import argparse
 import json
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
 
 from .column_inference import canonical_dimension_key, infer_column_profile
 from .grain_inference import (
@@ -16,31 +17,39 @@ from .grain_inference import (
 from .hierarchy_inference import build_hierarchy_index
 from .join_graph_builder import build_join_graph, collect_raw_value_samples
 from .metric_inference import build_metric_index, canonical_metric_name
-from .readers import TableData, discover_files, read_table_file
+from .readers import TableData, discover_table_files, make_table_id, read_table_file
 from .report_builder import build_profile_report
 
 
 def run_profile(
     *,
-    data_root: str | Path,
+    data_root: str | Path | Sequence[str | Path],
     output_dir: str | Path,
     sample_rows: int = 5,
     max_files: int | None = 1000,
     scan_rows: int = 5000,
 ) -> dict[str, Any]:
-    root = Path(data_root)
+    roots = _coerce_data_roots(data_root)
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
 
-    files = discover_files(root, max_files=max_files)
+    discovery = discover_table_files(roots, max_files=max_files)
     metadata_items: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
     raw_samples: dict[str, dict[str, set[str]]] = {}
 
-    for path in files:
-        result = read_table_file(path, root, scan_rows=scan_rows)
-        warnings.extend(result.warnings)
+    for discovered in discovery.files:
+        result = read_table_file(discovered.path, discovered.data_root, scan_rows=scan_rows)
+        warnings.extend(_rewrite_warning_paths(result.warnings, discovered.file_path))
         for table in result.tables:
+            if discovered.table_id_prefix:
+                table.table_id = make_table_id(
+                    discovered.path,
+                    discovered.data_root,
+                    sheet_name=table.sheet_name,
+                    namespace=discovered.table_id_prefix,
+                )
+                table.file_path = discovered.file_path
             item = profile_table(table, sample_rows=sample_rows)
             metadata_items.append(item)
             raw_samples[table.table_id] = collect_raw_value_samples(table.rows, table.columns)
@@ -56,25 +65,47 @@ def run_profile(
     _write_json(out / "metric_index.json", metric_index)
     _write_json(out / "join_graph.json", join_graph)
     _write_json(out / "hierarchy_index.json", hierarchy_index)
+    _write_json(out / "scan_summary.json", discovery.scan_summary)
     _write_json(out / "warnings.json", warnings)
     (out / "profile_report.md").write_text(
         build_profile_report(
-            file_count=len(files),
+            file_count=len(discovery.files),
             table_count=len(metadata_items),
             metadata_items=metadata_items,
             metric_index=metric_index,
             join_graph=join_graph,
             warnings=warnings,
+            scan_summary=discovery.scan_summary,
         ),
         encoding="utf-8",
     )
 
     return {
-        "file_count": len(files),
+        "file_count": len(discovery.files),
         "table_count": len(metadata_items),
         "warning_count": len(warnings),
         "output_dir": str(out),
+        "scan_summary": discovery.scan_summary,
     }
+
+
+def _coerce_data_roots(data_root: str | Path | Sequence[str | Path]) -> list[Path]:
+    if isinstance(data_root, (str, Path)):
+        return [Path(data_root)]
+    return [Path(root) for root in data_root]
+
+
+def _rewrite_warning_paths(
+    warnings: list[dict[str, Any]],
+    file_path: str,
+) -> list[dict[str, Any]]:
+    rewritten = []
+    for warning in warnings:
+        item = dict(warning)
+        if "file_path" in item:
+            item["file_path"] = file_path
+        rewritten.append(item)
+    return rewritten
 
 
 def profile_table(table: TableData, sample_rows: int = 5) -> dict[str, Any]:
@@ -296,7 +327,12 @@ def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Profile telecom business tables into metadata graph artifacts.")
-    parser.add_argument("--data-root", required=True, help="Directory containing CSV/XLSX/Parquet/JSON tables.")
+    parser.add_argument(
+        "--data-root",
+        required=True,
+        nargs="+",
+        help="One or more directories containing CSV/XLSX/Parquet/JSON tables.",
+    )
     parser.add_argument("--output-dir", required=True, help="Directory for profile artifacts.")
     parser.add_argument("--sample-rows", type=int, default=5, help="Masked sample values per column.")
     parser.add_argument("--max-files", type=int, default=1000, help="Maximum table files to scan.")
