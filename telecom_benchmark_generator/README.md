@@ -24,6 +24,11 @@ Use `--mode explicit_tables` to include likely table names in the question, or
 outputs are missing, the CLI can create a synthetic telecom-like fixture unless
 `--no-synthetic-fallback` is passed.
 
+When the input profile is a Sichuan-style wide telecom finance profile rather
+than canonical generator tables, the CLI automatically writes adapter staging
+tables under `<output-dir>/_adapted_sichuan_real/` and profiles those tables
+before sampling programs. Use `--no-profile-adapter` to disable that behavior.
+
 ## Inputs
 
 - `metadata_catalog.jsonl`

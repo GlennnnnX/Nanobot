@@ -11,6 +11,7 @@ from .program_executor import ProgramExecutor
 from .program_sampler import FAMILIES, ProgramSampler, ProgramSpec
 from .question_templates import render_question
 from .schema_templates import scoring_template
+from .sichuan_real_adapter import adapt_sichuan_real_profile, profile_has_canonical_tables
 from .synthetic_data import write_synthetic_telecom_fixture
 from .table_registry import TableRegistry
 from .validators import validate_benchmark_item
@@ -25,6 +26,7 @@ def run_generation(
     seed: int = 42,
     mode: str = "explicit_tables",
     allow_synthetic_fallback: bool = True,
+    auto_profile_adapter: bool = True,
     strict_schema_questions: int | None = None,
 ) -> dict[str, Any]:
     out = Path(output_dir)
@@ -39,6 +41,15 @@ def run_generation(
         from telecom_profiler.profile_tables import run_profile
 
         run_profile(data_root=data_path, output_dir=profile_path, sample_rows=5, scan_rows=10000)
+    elif auto_profile_adapter and not profile_has_canonical_tables(profile_path):
+        adapter = adapt_sichuan_real_profile(
+            profile_dir=profile_path,
+            data_root=data_path,
+            output_dir=out / "_adapted_sichuan_real",
+        )
+        if adapter is not None and adapter.adapted:
+            data_path = adapter.data_root
+            profile_path = adapter.profile_dir
 
     registry = TableRegistry(profile_path, data_path)
     sampler = ProgramSampler(registry, seed=seed)
@@ -470,6 +481,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Fail instead of creating synthetic telecom-like data when profiler outputs are missing.",
     )
+    parser.add_argument(
+        "--no-profile-adapter",
+        action="store_true",
+        help="Disable automatic adaptation of Sichuan-style wide profiles into canonical generator tables.",
+    )
     args = parser.parse_args(argv)
     summary = run_generation(
         profile_dir=args.profile_dir,
@@ -479,6 +495,7 @@ def main(argv: list[str] | None = None) -> int:
         seed=args.seed,
         mode=args.mode,
         allow_synthetic_fallback=not args.no_synthetic_fallback,
+        auto_profile_adapter=not args.no_profile_adapter,
         strict_schema_questions=args.strict_schema_questions,
     )
     print(json.dumps(summary, ensure_ascii=False, sort_keys=True))

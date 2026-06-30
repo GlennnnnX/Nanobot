@@ -4,6 +4,7 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import pandas as pd
 
@@ -50,6 +51,131 @@ class TelecomBenchmarkDslTest(unittest.TestCase):
 
 
 class TelecomBenchmarkGenerationTest(unittest.TestCase):
+    def test_sichuan_adapter_reads_xlsx_without_profiler_reader(self):
+        from openpyxl import Workbook
+
+        from telecom_benchmark_generator.sichuan_real_adapter import adapt_sichuan_real_profile
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_root = root / "tables"
+            profile_dir = root / "profile"
+            output_dir = root / "adapted"
+            data_root.mkdir()
+            profile_dir.mkdir()
+
+            workbook_path = data_root / "全国各省份数据-营业收现率_202501.xlsx"
+            workbook = Workbook()
+            sheet = workbook.active
+            sheet.title = "Sheet"
+            sheet.append(["全国各省份数据-营业收现率"])
+            sheet.append(["序号", "单位", "2024年01月集团外营业收入", "2025年01月集团外营业收入"])
+            sheet.append([1, "四川", 100.0, 120.0])
+            sheet.append([2, "广东", 200.0, 210.0])
+            workbook.save(workbook_path)
+
+            metadata = {
+                "table_id": "sichuan_wide_xlsx",
+                "file_path": workbook_path.name,
+                "file_type": "xlsx",
+                "sheet_name": "Sheet",
+                "columns": [
+                    {"name": "序号", "inferred_role": "dimension"},
+                    {"name": "单位", "inferred_role": "dimension"},
+                    {"name": "2024年01月集团外营业收入", "inferred_role": "metric"},
+                    {"name": "2025年01月集团外营业收入", "inferred_role": "metric"},
+                ],
+                "time_columns": ["__file_period"],
+                "dimension_columns": ["序号", "单位"],
+                "metric_columns": ["2024年01月集团外营业收入", "2025年01月集团外营业收入"],
+                "flag_columns": [],
+                "geo_grain": "province",
+            }
+            (profile_dir / "metadata_catalog.jsonl").write_text(
+                json.dumps(metadata, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+
+            with patch(
+                "telecom_benchmark_generator.sichuan_real_adapter.read_table_file",
+                side_effect=AssertionError("xlsx adapter should not call profiler reader"),
+            ):
+                result = adapt_sichuan_real_profile(
+                    profile_dir=profile_dir,
+                    data_root=data_root,
+                    output_dir=output_dir,
+                )
+
+            self.assertIsNotNone(result)
+            rows = pd.read_csv(output_dir / "tables" / "province_monthly_revenue.csv")
+            self.assertEqual(len(rows), 4)
+            self.assertEqual(set(rows["period"]), {"2024-01", "2025-01"})
+
+    def test_sichuan_wide_profile_is_adapted_before_generation(self):
+        from telecom_benchmark_generator.generate_questions import run_generation
+        from telecom_profiler.profile_tables import run_profile
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_root = root / "sichuan_wide"
+            profile_dir = root / "profile"
+            output_dir = root / "benchmark"
+
+            _write_sichuan_wide_fixture(data_root)
+            run_profile(data_root=data_root, output_dir=profile_dir, sample_rows=5, scan_rows=10000)
+            summary = run_generation(
+                profile_dir=profile_dir,
+                data_root=data_root,
+                output_dir=output_dir,
+                num_questions=16,
+                seed=13,
+                mode="explicit_tables",
+            )
+
+            rows = [
+                json.loads(line)
+                for line in (output_dir / "private_telecom_benchmark.jsonl").read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertGreaterEqual(summary["accepted"], 8)
+            self.assertEqual(summary["accepted"], len(rows))
+            self.assertTrue((output_dir / "_adapted_sichuan_real" / "tables" / "province_monthly_revenue.csv").exists())
+            families = {row["task_family"] for row in rows}
+            self.assertIn("A_yoy_contribution_decomposition", families)
+            self.assertIn("D_multi_table_reconciliation", families)
+            self.assertIn("F_abstention_insufficient_evidence", families)
+            self.assertIn("H_boundary_sustained_incident", families)
+
+    def test_primary_driver_sampler_uses_observed_decline_window(self):
+        from telecom_benchmark_generator.program_sampler import ProgramSampler
+        from telecom_benchmark_generator.table_registry import TableRegistry
+        from telecom_profiler.profile_tables import run_profile
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_root = root / "tables"
+            profile_dir = root / "profile"
+            data_root.mkdir()
+            pd.DataFrame(
+                [
+                    {"period": "2025-03", "province": "甲省", "business_line": "移动业务", "revenue": 100.0},
+                    {"period": "2025-03", "province": "乙省", "business_line": "移动业务", "revenue": 90.0},
+                    {"period": "2025-04", "province": "甲省", "business_line": "移动业务", "revenue": 80.0},
+                    {"period": "2025-04", "province": "乙省", "business_line": "移动业务", "revenue": 70.0},
+                    {"period": "2025-05", "province": "甲省", "business_line": "移动业务", "revenue": 85.0},
+                    {"period": "2025-05", "province": "乙省", "business_line": "移动业务", "revenue": 75.0},
+                    {"period": "2025-06", "province": "甲省", "business_line": "移动业务", "revenue": 95.0},
+                    {"period": "2025-06", "province": "乙省", "business_line": "移动业务", "revenue": 82.0},
+                ]
+            ).to_csv(data_root / "province_monthly_revenue.csv", index=False)
+
+            run_profile(data_root=data_root, output_dir=profile_dir, sample_rows=5, scan_rows=10000)
+            registry = TableRegistry(profile_dir, data_root)
+            specs = ProgramSampler(registry, seed=3)._family_g()
+
+            self.assertEqual(specs[0].params["period"], "2025-04")
+            self.assertEqual(specs[0].params["previous_period"], "2025-03")
+
     def test_slo_windows_use_inferred_value_column(self):
         from telecom_benchmark_generator.program_executor import _consecutive_windows
 
@@ -208,6 +334,39 @@ class TelecomBenchmarkGenerationTest(unittest.TestCase):
             self.assertIn("## Expected Failure Mode Coverage", report)
             self.assertIn("schema_contract_stress", report)
             self.assertIn("WARNING", report)
+
+def _write_sichuan_wide_fixture(root: Path) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    regions = ["四川", "广东", "江苏", "浙江", "上海", "湖北"]
+    base_by_region = {
+        "四川": 160.0,
+        "广东": 320.0,
+        "江苏": 280.0,
+        "浙江": 240.0,
+        "上海": 210.0,
+        "湖北": 190.0,
+    }
+    for month in range(1, 7):
+        rows = []
+        for idx, region in enumerate(regions, start=1):
+            base = base_by_region[region]
+            prior = base * (1.0 + month * 0.015)
+            current = prior * (1.06 + idx * 0.006)
+            if month == 6:
+                current = prior * (0.86 - idx * 0.004)
+            rows.append(
+                {
+                    "序号": idx,
+                    "单位": region,
+                    f"2024年{month:02d}月集团外营业收入": round(prior, 4),
+                    f"2025年{month:02d}月集团外营业收入": round(current, 4),
+                    f"2024年{month:02d}月集团外经营活动现金流入": round(prior * 0.91, 4),
+                    f"2025年{month:02d}月集团外经营活动现金流入": round(current * 0.94, 4),
+                    f"2024年{month:02d}月集团外营业收现率(%)": round(0.97 - month * 0.002, 4),
+                    f"2025年{month:02d}月集团外营业收现率(%)": round(0.98 - month * 0.004, 4),
+                }
+            )
+        pd.DataFrame(rows).to_csv(root / f"全国各省份数据-营业收现率_2025{month:02d}.csv", index=False)
 
 
 if __name__ == "__main__":
