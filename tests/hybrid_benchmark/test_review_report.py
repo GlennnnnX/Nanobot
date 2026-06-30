@@ -86,6 +86,8 @@ def test_review_report_html_groups_results_scores_tasks_and_sessions() -> None:
     assert "Run Error Counts" in html
     assert "Score Counts" in html
     assert "missing_final_answer" in html
+    assert "empty_final_response" in html
+    assert "empty_content_length_exhausted" in html
     assert "content_correct_needs_review" in html
     assert "Model final answer" in html
     assert "No, they differ" in html

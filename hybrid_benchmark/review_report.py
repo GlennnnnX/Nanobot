@@ -15,6 +15,8 @@ _FINAL_ANSWER_RE = re.compile(r"(?im)^\s*[*_`~]*\s*final answer\s*[*_`~]*\s*:\s*
 
 _TAXONOMY_NOTES = {
     "missing_final_answer": "agent 没有输出 final answer，属于 runner / agent control failure。",
+    "empty_final_response": "Nanobot 返回 empty final response fallback；通常需要结合 stderr / trajectory 看空响应重试。",
+    "empty_content_length_exhausted": "provider 返回空 visible content 且 finish_reason=length，通常是输出 token budget / reasoning budget 耗尽。",
     "format_contract_failure": "有可见答案，但不符合输出协议或缺少 contract。",
     "content_correct_needs_review": "free_form 自动评估不了，人工看可能是对的。",
     "content_wrong": "答案内容与 gold answer 或题目要求不一致。",

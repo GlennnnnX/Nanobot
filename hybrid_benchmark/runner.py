@@ -10,6 +10,10 @@ from typing import Any
 
 
 _FINAL_ANSWER_RE = re.compile(r"(?im)^\s*[*_`~]*\s*final answer\s*[*_`~]*\s*:\s*[*_`~]*")
+_EMPTY_FINAL_RESPONSE_PATTERNS = (
+    "couldn't produce a final answer",
+    "could not produce a final answer",
+)
 
 
 def _sanitize_task_id(task_id: str) -> str:
@@ -40,10 +44,11 @@ def _classify_run(
     combined = f"{stdout}\n{stderr}".lower()
     if "error calling llm" in combined:
         return "failed", "llm_error"
-    if (
-        "couldn't produce a final answer" in combined
-        or "could not produce a final answer" in combined
-    ):
+    if any(pattern in combined for pattern in _EMPTY_FINAL_RESPONSE_PATTERNS):
+        if "finish_reason=length" in combined or "finish_reason='length'" in combined:
+            return "failed", "empty_content_length_exhausted"
+        if "empty response on turn" in combined or "attempting finalization" in combined:
+            return "failed", "empty_final_response"
         return "failed", "missing_final_answer"
     if not _FINAL_ANSWER_RE.search(stdout):
         return "failed", "missing_final_answer"
@@ -108,6 +113,7 @@ def run_task_with_nanobot(
         str(workspace),
         "--session",
         f"hybrid:{task['task_id']}",
+        "--logs",
         "--no-markdown",
         "-m",
         prompt,

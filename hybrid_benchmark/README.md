@@ -76,7 +76,7 @@ python3 -m hybrid_benchmark.scripts.build_pool \
 ```bash
 python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
   --pool outputs/benchmark_pool/benchmark_pool.jsonl \
-  --config nanobot/configs/volcengine.json \
+  --config nanobot_probe/configs/volcengine_no_thinking_100k.json \
   --workspace outputs/hybrid_benchmark_nanobot_workspace \
   --limit 1 \
   --out outputs/nanobot_results.jsonl
@@ -112,7 +112,7 @@ Run the planned slice with:
 IDS=$(paste -sd, outputs/benchmark_pool/public50_baseline_plan/baseline_ids.txt)
 python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
   --pool outputs/benchmark_pool/benchmark_pool.jsonl \
-  --config nanobot/configs/volcengine.json \
+  --config nanobot_probe/configs/volcengine_no_thinking_100k.json \
   --workspace outputs/benchmark_pool/public50_baseline_workspace \
   --out outputs/benchmark_pool/public50_baseline_results.jsonl \
   --ids "$IDS" \

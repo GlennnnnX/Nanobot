@@ -81,7 +81,7 @@ def build_plan_markdown(plan: dict[str, Any]) -> str:
             "IDS=$(paste -sd, baseline_ids.txt)",
             "python3 -m hybrid_benchmark.scripts.run_nanobot_pool \\",
             "  --pool outputs/benchmark_pool/benchmark_pool.jsonl \\",
-            "  --config nanobot/configs/volcengine.json \\",
+            "  --config nanobot_probe/configs/volcengine_no_thinking_100k.json \\",
             "  --workspace outputs/benchmark_pool/baseline_workspace \\",
             "  --out outputs/benchmark_pool/baseline_results.jsonl \\",
             '  --ids "$IDS" \\',

@@ -83,8 +83,8 @@ def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path
     assert cmd[:3] == ["nanobot", "agent", "--config"]
     assert cmd[3] == str(tmp_path / "config.json")
     assert cmd[4:8] == ["--workspace", str(tmp_path / "workspace"), "--session", "hybrid:ts_skill:001"]
-    assert cmd[8:10] == ["--no-markdown", "-m"]
-    assert "Answer contract: numeric" in cmd[10]
+    assert cmd[8:11] == ["--logs", "--no-markdown", "-m"]
+    assert "Answer contract: numeric" in cmd[11]
     assert calls[0][1]["text"] is True
     assert calls[0][1]["capture_output"] is True
     assert calls[0][1]["timeout"] == 10
@@ -169,6 +169,52 @@ def test_run_task_with_nanobot_marks_missing_final_answer_as_failed(monkeypatch,
     assert result["returncode"] == 0
     assert result["run_status"] == "failed"
     assert result["run_error"] == "missing_final_answer"
+
+
+def test_run_task_with_nanobot_marks_empty_length_exhaustion(monkeypatch, tmp_path: Path) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="NB Nanobot\nI completed the tool steps but couldn't produce a final answer.\n",
+            stderr="Empty response on turn 1: finish_reason=length completion_tokens=1024",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:length-exhausted"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["returncode"] == 0
+    assert result["run_status"] == "failed"
+    assert result["run_error"] == "empty_content_length_exhausted"
+
+
+def test_run_task_with_nanobot_marks_empty_final_response_with_retry_logs(monkeypatch, tmp_path: Path) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="NB Nanobot\nI completed the tool steps but couldn't produce a final answer.\n",
+            stderr="Empty response on turn 1 after 2 retries; attempting finalization",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:empty-final"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["returncode"] == 0
+    assert result["run_status"] == "failed"
+    assert result["run_error"] == "empty_final_response"
 
 
 def test_run_task_with_nanobot_requires_final_answer_line(monkeypatch, tmp_path: Path) -> None:
