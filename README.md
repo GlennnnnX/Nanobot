@@ -2,7 +2,7 @@
 
 这是 Nanobot / TableAgent 方向的 benchmark integration workspace。当前项目目标是搭建一套可复现、可对照、可解释的评测链路，用来暴露现有 agentic framework 在工业时序、多表分析、telecom 风格私有表格任务上的失败模式，然后再用 skill / profile / prompt intervention 做受控对照优化。
 
-一句话概括：
+主要概括：
 
 - `hybrid_benchmark/` 负责把 public + private benchmark 统一到 canonical schema，并提供 runner / evaluator / summary。
 - `scripts/bootstrap_public_benchmarks.sh` 负责一键下载和整理 public benchmark，本地生成 public baseline plan。
