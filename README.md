@@ -298,6 +298,34 @@ Summary 会报告：
 
 它是 harness-level report，不会重新解释 domain correctness，也不会在报告里加入 source-specific 解题提示。
 
+## 生成 HTML review report
+
+当 `summary.md`、`results.jsonl`、`scores.jsonl` 和 Nanobot session trajectory 分散在不同路径时，可以生成一个静态 HTML review report，方便人工 review。这个 report 主语言用中文，但保留 `run_status`、`run_error`、`missing_final_answer`、`content_correct_needs_review` 等 technical labels / taxonomy tags。
+
+示例：
+
+```bash
+python3 -m hybrid_benchmark.scripts.build_review_report \
+  --results /tmp/nanobot_public_baseline_probe_results.jsonl \
+  --scores /tmp/nanobot_public_baseline_probe_scores.jsonl \
+  --tasks data/raw/timeseries_exam/tasks.jsonl \
+  --summary /tmp/nanobot_public_baseline_probe_summary.md \
+  --sessions /tmp/nanobot_public_baseline_probe_workspace/sessions \
+  --out /tmp/nanobot_public_baseline_probe_review.html
+```
+
+如果已经有 canonical pool，也可以用 `--pool outputs/benchmark_pool/benchmark_pool.jsonl` 代替 `--tasks`。生成的 HTML 可以直接用浏览器打开，不需要启动 dev server。
+
+Report 会聚合：
+
+- 顶部 counts：`Source Counts`、`Run Status Counts`、`Run Error Counts`、`Score Counts`
+- 每条 task 的 `Question`、`Gold answer`、`Input context`
+- `Model final answer`、`Stdout`、`Stderr`
+- 对应 session JSONL 里的 visible trajectory
+- 建议 failure taxonomy，例如 `missing_final_answer`、`format_contract_failure`、`content_correct_needs_review`
+
+Review 时建议先判断 runner 是否正常产出，再判断答案内容是否正确。`missing_final_answer` 这类 case 属于 runner / agent control failure，不要和 domain correctness 混在一起。Report 只展示 visible prompt / visible assistant output / tool calls metadata；即使 session row 里存在 `reasoning_content` 等字段，也不会渲染到 HTML。
+
 ## Evaluation harness：mock 和 real Nanobot
 
 如果只想验证文件写入、schema validation、aggregation、reporting，不想调用模型：
@@ -591,9 +619,10 @@ public 数据和 outputs 都会生成在本地 ignored 目录，不会进 git。
 1. 每个实验或修复开独立分支，branch name 建议用 `codex/<short-topic>`。
 2. Harness 稳定性修复和 skill/prompt intervention 分开 PR。
 3. 提交前跑与改动相关的最小测试，再视影响范围跑 `tests/hybrid_benchmark` 或 integration smoke。
-4. PR 描述里写清楚：
+4. 修改用户可见脚本、命令、report、workflow 或目录结构时，同步更新 `README.md`；README 主语言用中文，technical identifiers / CLI flags / status labels 保持英文。
+5. PR 描述里写清楚：
    - 改动属于 harness 还是 intervention
    - 是否触碰数据路径
    - 跑过哪些 verification commands
    - 是否需要同事本地重新 bootstrap public data
-5. 不要把 private data、真实 provider token、运行产物、workspace 目录加入 git。
+6. 不要把 private data、真实 provider token、运行产物、workspace 目录加入 git。
