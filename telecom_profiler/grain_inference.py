@@ -124,7 +124,7 @@ def infer_grain_candidates(
 def infer_join_key_candidates(column_profiles: list[dict[str, Any]]) -> list[str]:
     candidates = []
     for profile in column_profiles:
-        if profile.get("inferred_role") not in {"time", "dimension", "flag"}:
+        if profile.get("inferred_role") not in {"time", "dimension"}:
             continue
         key = canonical_dimension_key(profile["name"])
         if key not in candidates:

@@ -1,0 +1,47 @@
+skill_name: temporal_alignment
+version: "1.0"
+problem_it_fixes:
+  - wrong_temporal_scope
+  - yoy reference period error
+  - mom reference period error
+  - window boundary error
+  - cumulative value treated as monthly
+trigger_conditions:
+  - task mentions YoY, MoM, rolling window, cumulative, monthly, quarterly, yearly, incident, or consecutive periods
+  - scoring contains wrong_temporal_scope or boundary_inflation checks
+procedure:
+  - Identify time grain as day, month, quarter, or year.
+  - Identify current period.
+  - Identify reference period.
+  - For YoY, compare t against t-12 at the same grain.
+  - For MoM, compare t against the immediately previous period.
+  - Check whether the calendar is fiscal or calendar based.
+  - Determine whether values are monthly point values or cumulative values.
+  - If values are cumulative, convert to period values by differencing first.
+  - Record boundary inclusivity as start inclusive and end inclusive.
+required_tools:
+  - date_period_parser
+  - time_series_window_checker
+output_contract:
+  time_grain: string
+  current_period: string
+  reference_period: string
+  comparison_type: string
+  cumulative_handling: string
+  inclusivity: string
+failure_checks:
+  - missing reference period
+  - mixed granularity
+  - cumulative value treated as monthly
+  - wrong boundary inclusion
+anti_patterns:
+  - Do not compare a month to a full year.
+  - Do not compare cumulative year-to-date values as if they were monthly values.
+  - Do not include leading signal or recovery tail in the main incident window.
+examples:
+  - yoy: "2025-04 compares with 2024-04, not 2025-03."
+  - cumulative_to_monthly: "monthly_value[t] = cumulative[t] - cumulative[t-1]"
+metrics_to_watch:
+  - wrong_temporal_scope_rate
+  - cumulative_as_monthly_rate
+  - boundary_inflation_rate

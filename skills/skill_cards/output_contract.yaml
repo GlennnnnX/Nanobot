@@ -1,0 +1,50 @@
+skill_name: output_contract
+version: "1.0"
+problem_it_fixes:
+  - schema violation
+  - prose instead of raw JSON
+  - markdown fence around JSON
+  - missing required keys
+  - wrong JSON value type
+trigger_conditions:
+  - expected_output_schema is present
+  - downstream scoring requires machine-readable fields
+  - prior answer failed JSON parsing or schema validation
+procedure:
+  - Read expected_output_schema before writing the final answer.
+  - Output raw JSON only.
+  - Include every required key even when its value is null or an empty list.
+  - Match the schema type exactly for every field.
+  - If the validator fails, enter a one-step repair loop.
+  - In the repair loop, fix only JSON formatting and schema shape; do not change facts.
+  - Record schema_pass, missing_keys, wrong_types, and whether repair was used.
+required_tools:
+  - schema_contract_validator
+  - json_repair
+output_contract:
+  schema_pass: boolean
+  repaired: boolean
+  missing_keys: array
+  wrong_types: array
+  final_answer: raw JSON matching expected_output_schema
+failure_checks:
+  - JSON parser succeeds.
+  - No markdown fence is present.
+  - All required keys are present.
+  - No number is emitted as a unit-bearing string unless schema requires string.
+  - Repair loop did not alter factual values.
+anti_patterns:
+  - Do not output ```json fences.
+  - Do not add explanations before or after JSON.
+  - Do not omit required keys.
+  - Do not output numbers as strings with units unless the schema requires string.
+examples:
+  - bad: "```json\n{\"rate\": \"3.1%\"}\n```"
+    good: "{\"rate\": 0.031}"
+  - bad: "The answer is {\"schema_pass\": true}"
+    good: "{\"schema_pass\": true}"
+metrics_to_watch:
+  - schema_pass_rate
+  - missing_required_key_rate
+  - wrong_type_rate
+  - json_repair_success_rate

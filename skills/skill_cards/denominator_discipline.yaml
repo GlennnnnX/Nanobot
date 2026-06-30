@@ -1,0 +1,43 @@
+skill_name: denominator_discipline
+version: "1.0"
+problem_it_fixes:
+  - wrong_denominator
+  - coverage rule leakage
+  - unweighted average used as weighted rate
+  - contribution denominator error
+trigger_conditions:
+  - task asks for share, rate, weighted rate, contribution, coverage, SLO, or growth contribution
+  - denominator can differ by scope, filter, or time window
+procedure:
+  - State the numerator.
+  - State the denominator.
+  - Verify denominator scope matches numerator scope.
+  - Decide whether a coverage or filter rule applies to this metric.
+  - Distinguish accounting total, rate, weighted rate, and SLO calculation.
+  - For contribution_to_growth, use total growth as the denominator, not current total.
+required_tools:
+  - metric_definition_lookup
+  - aggregation_checker
+output_contract:
+  numerator: string
+  denominator: string
+  denominator_scope: string
+  filter_rule_applied: string
+  calculation_type: string
+failure_checks:
+  - denominator scope differs from numerator scope.
+  - coverage rule applied to a metric outside its scope.
+  - average of rates used where weighted rate is required.
+  - contribution_to_growth denominator is current total instead of total growth.
+anti_patterns:
+  - Do not use a mean of subgroup rates as a weighted rate.
+  - Do not apply coverage >= 95% to ordinary revenue totals.
+  - Do not use current total as the denominator for contribution_to_growth.
+examples:
+  - contribution: "province_growth / national_growth"
+  - weighted_error_rate: "sum(errors) / sum(requests)"
+  - share: "part_current / total_current"
+metrics_to_watch:
+  - wrong_denominator_rate
+  - coverage_rule_leakage_rate
+  - weighted_rate_error_rate

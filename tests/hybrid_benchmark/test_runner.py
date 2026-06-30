@@ -1,0 +1,304 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
+from hybrid_benchmark.runner import build_prompt, expose_inputs, run_task_with_nanobot
+from hybrid_benchmark.scripts.run_nanobot_pool import filter_tasks, main
+
+
+def canonical_task(tmp_path: Path, task_id: str = "ts_skill:demo/001") -> dict:
+    input_file = tmp_path / "input.csv"
+    input_file.write_text("x,y\n1,2\n", encoding="utf-8")
+    return {
+        "task_id": task_id,
+        "source": "ts_skill",
+        "source_item_id": "001",
+        "split": "test",
+        "track": "controlled_ts_skill",
+        "question": "What is y?",
+        "input_files": [str(input_file)],
+        "input_context": {"note": "fixture"},
+        "gold_answer": {"value": 2},
+        "gold_evidence": [],
+        "gold_program": None,
+        "skill_tags": ["SK1"],
+        "failure_modes": [],
+        "metrics": ["exact_match"],
+        "answer_contract": "numeric",
+        "validation": {},
+        "provenance": {"source_path": "fixture", "license_note": "fixture"},
+    }
+
+
+def test_expose_inputs_copies_to_sanitized_task_directory(tmp_path: Path) -> None:
+    task = canonical_task(tmp_path, task_id="ts_skill:demo/001")
+
+    copied = expose_inputs(task, tmp_path / "workspace")
+
+    assert copied == [tmp_path / "workspace/benchmark_input/ts_skill_demo_001/input.csv"]
+    assert copied[0].read_text(encoding="utf-8") == "x,y\n1,2\n"
+
+
+def test_build_prompt_mentions_contract_context_question_and_paths(tmp_path: Path) -> None:
+    task = canonical_task(tmp_path)
+    prompt = build_prompt(task, [Path("workspace/benchmark_input/ts_skill_demo_001/input.csv")])
+
+    assert prompt.count("Answer contract:") == 1
+    assert "Answer contract: numeric" in prompt
+    assert "Task id: ts_skill:demo/001" in prompt
+    assert "Source: ts_skill" in prompt
+    assert "Track: controlled_ts_skill" in prompt
+    assert "workspace/benchmark_input/ts_skill_demo_001/input.csv" in prompt
+    assert json.dumps(task["input_context"], ensure_ascii=False, sort_keys=True) in prompt
+    assert "Question:\nWhat is y?" in prompt
+    assert "Final answer:" in prompt
+
+
+def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path) -> None:
+    calls = []
+
+    def fake_run(*args, **kwargs):
+        calls.append((args, kwargs))
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="Reasoning\nFinal answer: OK\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:001"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    cmd = calls[0][0][0]
+    assert cmd[:3] == ["nanobot", "agent", "--config"]
+    assert cmd[3] == str(tmp_path / "config.json")
+    assert cmd[4:8] == ["--workspace", str(tmp_path / "workspace"), "--session", "hybrid:ts_skill:001"]
+    assert cmd[8:10] == ["--no-markdown", "-m"]
+    assert "Answer contract: numeric" in cmd[10]
+    assert calls[0][1]["text"] is True
+    assert calls[0][1]["capture_output"] is True
+    assert calls[0][1]["timeout"] == 10
+    assert result["task_id"] == "ts_skill:001"
+    assert result["source"] == "ts_skill"
+    assert result["track"] == "controlled_ts_skill"
+    assert result["returncode"] == 0
+    assert result["stdout"] == "Reasoning\nFinal answer: OK"
+    assert result["stderr"] == ""
+    assert result["runner_backend"] == "nanobot"
+    assert result["run_status"] == "ok"
+    assert result["run_error"] == ""
+    assert result["prompt_metadata"]["answer_contract"] == "numeric"
+    assert result["prompt_metadata"]["input_file_count"] == 1
+    assert result["timeout_s"] == 10
+    assert result["timed_out"] is False
+
+
+def test_run_task_with_nanobot_returns_timeout_result(monkeypatch, tmp_path: Path) -> None:
+    def fake_run(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], timeout=5, output="partial", stderr="slow")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:timeout"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=5,
+    )
+
+    assert result["returncode"] == 124
+    assert result["stdout"] == "partial"
+    assert result["stderr"] == "slow"
+    assert result["timed_out"] is True
+    assert result["timeout_s"] == 5
+    assert result["run_status"] == "failed"
+    assert result["run_error"] == "timeout"
+
+
+def test_run_task_with_nanobot_marks_llm_errors_as_failed(monkeypatch, tmp_path: Path) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="Using config: config.json\nNB Nanobot\nError calling LLM: Connection error.\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:llm-error"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["returncode"] == 0
+    assert result["run_status"] == "failed"
+    assert result["run_error"] == "llm_error"
+
+
+def test_run_task_with_nanobot_marks_missing_final_answer_as_failed(monkeypatch, tmp_path: Path) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="NB Nanobot\nI completed the tool steps but couldn't produce a final answer.\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:no-final-answer"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["returncode"] == 0
+    assert result["run_status"] == "failed"
+    assert result["run_error"] == "missing_final_answer"
+
+
+def test_run_task_with_nanobot_requires_final_answer_line(monkeypatch, tmp_path: Path) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="NB Nanobot\nThe answer is 42.\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:no-final-answer-line"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["returncode"] == 0
+    assert result["run_status"] == "failed"
+    assert result["run_error"] == "missing_final_answer"
+
+
+def test_run_task_with_nanobot_accepts_markdown_final_answer_label(monkeypatch, tmp_path: Path) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="NB Nanobot\n**Final answer:** 42\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:markdown-final-answer"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["returncode"] == 0
+    assert result["run_status"] == "ok"
+    assert result["run_error"] == ""
+
+
+def test_filter_tasks_applies_ids_source_track_and_limit(tmp_path: Path) -> None:
+    tasks = [
+        canonical_task(tmp_path, task_id="ts_skill:001"),
+        {**canonical_task(tmp_path, task_id="ts_skill:002"), "track": "ts_exam"},
+        {**canonical_task(tmp_path, task_id="tablebench:001"), "source": "tablebench"},
+    ]
+
+    selected = filter_tasks(
+        tasks,
+        ids="ts_skill:001,tablebench:001",
+        source="ts_skill",
+        track="controlled_ts_skill",
+        limit=1,
+    )
+
+    assert [task["task_id"] for task in selected] == ["ts_skill:001"]
+
+
+def test_cli_writes_filtered_results(monkeypatch, tmp_path: Path, capsys) -> None:
+    pool_path = tmp_path / "pool.jsonl"
+    write_jsonl(
+        pool_path,
+        [
+            canonical_task(tmp_path, task_id="ts_skill:001"),
+            {**canonical_task(tmp_path, task_id="tablebench:001"), "source": "tablebench"},
+        ],
+    )
+    out_path = tmp_path / "results.jsonl"
+
+    def fake_run_task_with_nanobot(**kwargs):
+        return {
+            "task_id": kwargs["task"]["task_id"],
+            "source": kwargs["task"]["source"],
+            "track": kwargs["task"]["track"],
+            "returncode": 0,
+            "duration_s": 0.01,
+            "stdout": "OK",
+            "stderr": "",
+            "runner_backend": "nanobot",
+            "prompt_metadata": {"answer_contract": kwargs["task"]["answer_contract"]},
+        }
+
+    monkeypatch.setattr(
+        "hybrid_benchmark.scripts.run_nanobot_pool.run_task_with_nanobot",
+        fake_run_task_with_nanobot,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nanobot_pool.py",
+            "--pool",
+            str(pool_path),
+            "--config",
+            str(tmp_path / "config.json"),
+            "--workspace",
+            str(tmp_path / "workspace"),
+            "--out",
+            str(out_path),
+            "--source",
+            "ts_skill",
+        ],
+    )
+
+    assert main() == 0
+
+    rows = read_jsonl(out_path)
+    assert [row["task_id"] for row in rows] == ["ts_skill:001"]
+    assert "wrote 1 results" in capsys.readouterr().out
+
+
+def test_run_nanobot_pool_script_direct_help_works() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    script_path = repo_root / "hybrid_benchmark/scripts/run_nanobot_pool.py"
+
+    result = subprocess.run(
+        [sys.executable, str(script_path), "--help"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert "usage:" in result.stdout

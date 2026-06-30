@@ -1,0 +1,45 @@
+skill_name: diagnosis_evidence
+version: "1.0"
+problem_it_fixes:
+  - causal_overclaim
+  - driver_ranking_error
+  - boundary_inflation
+  - unsupported primary driver
+trigger_conditions:
+  - task asks why a metric changed
+  - task asks for primary driver, root cause, incident window, leading signal, or recovery tail
+  - claim could be causal but evidence is observational
+procedure:
+  - Classify each claim as cause, likely driver, correlate, or symptom.
+  - Without intervention or clear causal evidence, do not write definitively caused.
+  - Rank primary drivers by quantified contribution.
+  - Do not rank a co-driver as primary only because its domain story is plausible.
+  - Incident main window includes only consecutive periods satisfying the main rule.
+  - Report leading signal and recovery tail separately from the main incident window.
+required_tools:
+  - contribution_calculator
+  - incident_window_checker
+output_contract:
+  claim_strength: string
+  ranked_drivers: array
+  evidence_by_driver: object
+  incident_main_window: object
+  leading_signal_window: object
+  recovery_tail_window: object
+  uncertainty_notes: array
+failure_checks:
+  - causal language is stronger than evidence supports.
+  - driver ranking is not sorted by quantified contribution.
+  - co-driver promoted to primary without contribution evidence.
+  - leading signal or recovery tail included in main incident window.
+anti_patterns:
+  - Do not write definitively caused without causal evidence.
+  - Do not rank drivers by narrative plausibility instead of contribution.
+  - Do not inflate the main incident window with adjacent weak signals.
+examples:
+  - claim_strength: "likely_driver"
+    statement: "Province A explains 61% of the growth drop; this is a likely driver, not proven causation."
+metrics_to_watch:
+  - causal_overclaim_rate
+  - driver_ranking_error_rate
+  - boundary_inflation_rate
