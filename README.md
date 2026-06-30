@@ -404,7 +404,8 @@ python -m telecom_benchmark_generator.generate_questions \
   --data-root /path/to/telecom_tables \
   --output-dir outputs/private_telecom_benchmark \
   --num-questions 60 \
-  --seed 42
+  --seed 42 \
+  --no-synthetic-fallback
 ```
 
 输出：
@@ -415,6 +416,8 @@ python -m telecom_benchmark_generator.generate_questions \
 - `gold_execution_logs.jsonl`
 
 Generator 是 program-first：先 sample 可执行 program，用 pandas 执行得到 gold answer，再渲染自然语言 question。这样 gold answer 来自确定性程序，不来自 LLM 推断。
+
+Private-data workflow 建议始终加 `--no-synthetic-fallback`。如果 `outputs/telecom_profile/metadata_catalog.jsonl` 缺失，命令应该 fail fast，而不是自动写入 `_synthetic_telecom_*` fixture；synthetic fallback 只适合 smoke test 或本地开发自测。
 
 如果 profiler 输出是 Sichuan-style wide telecom finance profile，而不是 canonical generator tables，CLI 会自动把中间 staging tables 写到：
 
