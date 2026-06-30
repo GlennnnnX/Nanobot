@@ -1,32 +1,98 @@
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 from typing import Any
 
+import yaml
 
-_SOURCE_PATH = Path(__file__).resolve().parents[1] / "nanobot/skills/skill_registry.py"
-_SPEC = importlib.util.spec_from_file_location("_nanobot_skill_registry", _SOURCE_PATH)
-if _SPEC is None or _SPEC.loader is None:
-    raise ImportError(f"Cannot load Nanobot skill registry from {_SOURCE_PATH}")
-_MODULE = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(_MODULE)
+CARD_DIR = Path(__file__).resolve().parent / "skill_cards"
 
-PROFILE_SKILLS: dict[str, list[str]] = _MODULE.PROFILE_SKILLS
-PROFILE_ALIASES: dict[str, str] = _MODULE.PROFILE_ALIASES
-REQUIRED_CARD_FIELDS: list[str] = _MODULE.REQUIRED_CARD_FIELDS
+PROFILE_SKILLS: dict[str, list[str]] = {
+    "v0": [],
+    "v1": ["output_contract"],
+    "v2": ["output_contract", "schema_grounding"],
+    "v3": [
+        "output_contract",
+        "schema_grounding",
+        "temporal_alignment",
+        "denominator_discipline",
+    ],
+    "v4": [
+        "output_contract",
+        "schema_grounding",
+        "temporal_alignment",
+        "denominator_discipline",
+        "diagnosis_evidence",
+    ],
+    "v5": [
+        "output_contract",
+        "schema_grounding",
+        "temporal_alignment",
+        "denominator_discipline",
+        "hierarchy_rollup_drilldown",
+        "diagnosis_evidence",
+        "abstention",
+    ],
+}
+
+PROFILE_ALIASES = {
+    "baseline": "v0",
+    "output_contract": "v1",
+    "schema_grounding": "v2",
+    "temporal_denominator": "v3",
+    "diagnosis_evidence": "v4",
+    "full": "v5",
+    "nanobot_v0_baseline": "v0",
+    "nanobot_v1_output_contract": "v1",
+    "nanobot_v2_schema_grounding": "v2",
+    "nanobot_v3_temporal_denominator": "v3",
+    "nanobot_v4_diagnosis_evidence": "v4",
+    "nanobot_v5_full": "v5",
+}
+
+REQUIRED_CARD_FIELDS = [
+    "skill_name",
+    "version",
+    "problem_it_fixes",
+    "trigger_conditions",
+    "procedure",
+    "required_tools",
+    "output_contract",
+    "failure_checks",
+    "anti_patterns",
+    "examples",
+    "metrics_to_watch",
+]
 
 
 def normalize_profile(profile: str) -> str:
-    return _MODULE.normalize_profile(profile)
+    key = profile.strip().lower()
+    normalized = PROFILE_ALIASES.get(key, key)
+    if normalized not in PROFILE_SKILLS:
+        known = ", ".join(sorted(PROFILE_SKILLS | PROFILE_ALIASES))
+        raise ValueError(f"Unknown skill_profile '{profile}'. Known profiles: {known}")
+    return normalized
 
 
 def get_profile_skill_names(profile: str) -> list[str]:
-    return _MODULE.get_profile_skill_names(profile)
+    return list(PROFILE_SKILLS[normalize_profile(profile)])
 
 
 def load_skill_card(skill_name: str, cards_dir: Path | None = None) -> dict[str, Any]:
-    return _MODULE.load_skill_card(skill_name, cards_dir=cards_dir)
+    base_dir = cards_dir or CARD_DIR
+    path = base_dir / f"{skill_name}.yaml"
+    if not path.exists():
+        raise FileNotFoundError(f"Skill card not found: {path}")
+    card = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(card, dict):
+        raise ValueError(f"Skill card must be a YAML object: {path}")
+
+    missing = [field for field in REQUIRED_CARD_FIELDS if field not in card]
+    if missing:
+        raise ValueError(f"Skill card {path} missing required fields: {', '.join(missing)}")
+    if card["skill_name"] != skill_name:
+        raise ValueError(f"Skill card {path} has skill_name={card['skill_name']!r}")
+    return card
 
 
 def load_skill_cards(
@@ -34,12 +100,9 @@ def load_skill_cards(
     skill_names: list[str] | None = None,
     cards_dir: Path | None = None,
 ) -> list[dict[str, Any]]:
-    return _MODULE.load_skill_cards(
-        profile=profile,
-        skill_names=skill_names,
-        cards_dir=cards_dir,
-    )
+    names = skill_names if skill_names is not None else get_profile_skill_names(profile or "v5")
+    return [load_skill_card(name, cards_dir=cards_dir) for name in names]
 
 
 def available_profiles() -> dict[str, list[str]]:
-    return _MODULE.available_profiles()
+    return {profile: list(cards) for profile, cards in PROFILE_SKILLS.items()}

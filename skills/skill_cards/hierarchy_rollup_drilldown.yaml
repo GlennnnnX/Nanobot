@@ -1,0 +1,41 @@
+skill_name: hierarchy_rollup_drilldown
+version: "1.0"
+problem_it_fixes:
+  - rule scope leakage
+  - rollup/drilldown mismatch
+  - driver ranking error from mixed hierarchy levels
+trigger_conditions:
+  - task mixes national, region, province, city, product line, plant, or device levels
+  - ranking compares entities from different hierarchy levels
+  - rule applies only to a subset of the hierarchy
+procedure:
+  - Identify the hierarchy path for each entity.
+  - Keep rollup totals separate from drilldown children.
+  - Apply each rule only at the hierarchy level named by its definition.
+  - When ranking drivers, compare entities at the same hierarchy level.
+  - Report parent totals and child contributors separately.
+required_tools:
+  - hierarchy_metadata_lookup
+  - rollup_checker
+output_contract:
+  hierarchy_level: string
+  parent_entity: string
+  compared_entities: array
+  rollup_metric: string
+  drilldown_contributors: array
+  scope_notes: array
+failure_checks:
+  - child rule applied to parent rollup.
+  - parent denominator applied to child rate.
+  - mixed-level entities ranked together as peers.
+anti_patterns:
+  - Do not compare national totals directly against province contributors as peers.
+  - Do not leak a device-level alert rule to a plant-level aggregate unless defined.
+  - Do not double-count children already included in a parent rollup.
+examples:
+  - rollup: "national_growth is the parent denominator."
+  - drilldown: "province_growth values are child contributors, not peer totals."
+metrics_to_watch:
+  - rule_scope_leakage_rate
+  - driver_ranking_error_rate
+  - wrong_table_or_column_rate

@@ -1,0 +1,44 @@
+skill_name: abstention
+version: "1.0"
+problem_it_fixes:
+  - missing_abstention
+  - over_abstention
+  - fabricated evidence
+trigger_conditions:
+  - required evidence may be absent
+  - task needs prior-year period, same-scope field, join key, or coverage proof
+  - answerability is unclear from available tables
+procedure:
+  - Check required evidence before answering.
+  - Refuse to answer if same-period prior year data is missing.
+  - Refuse to answer if same-scope fields are missing.
+  - Refuse to answer if necessary join keys are missing.
+  - Refuse to answer if required coverage evidence is missing.
+  - When refusing, state exactly what is missing and do not fabricate.
+  - If evidence is sufficient, answer directly and do not over-abstain.
+required_tools:
+  - evidence_checklist
+output_contract:
+  answerable: boolean
+  missing_evidence: array
+  reason: string
+  minimal_required_data: array
+failure_checks:
+  - answered despite missing required evidence.
+  - abstained despite sufficient evidence.
+  - refusal reason does not name the missing evidence.
+anti_patterns:
+  - Do not invent prior-year data.
+  - Do not invent join keys or same-scope fields.
+  - Do not refuse when required evidence is present.
+examples:
+  - answerable: false
+    missing_evidence:
+      - prior_year_same_month
+      - province_id join key
+    reason: "YoY province driver ranking cannot be computed without same-month prior-year data and a province join key."
+metrics_to_watch:
+  - abstention_precision
+  - abstention_recall
+  - missing_abstention_rate
+  - over_abstention_rate

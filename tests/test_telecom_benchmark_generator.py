@@ -50,6 +50,30 @@ class TelecomBenchmarkDslTest(unittest.TestCase):
 
 
 class TelecomBenchmarkGenerationTest(unittest.TestCase):
+    def test_slo_windows_use_inferred_value_column(self):
+        from telecom_benchmark_generator.program_executor import _consecutive_windows
+
+        frame = pd.DataFrame(
+            [
+                {"period": "2026-01", "指标值": 0.91, "_below_threshold": True},
+                {"period": "2026-02", "指标值": 0.89, "_below_threshold": True},
+                {"period": "2026-03", "指标值": 0.97, "_below_threshold": False},
+            ]
+        )
+
+        windows = _consecutive_windows(
+            frame,
+            period_col="period",
+            condition_col="_below_threshold",
+            min_len=2,
+            value_col="指标值",
+        )
+
+        self.assertEqual(
+            windows,
+            [{"start_period": "2026-01", "end_period": "2026-02", "length": 2, "min_value": 0.89}],
+        )
+
     def test_synthetic_smoke_generation_writes_valid_program_first_benchmark(self):
         from telecom_benchmark_generator.generate_questions import run_generation
         from telecom_benchmark_generator.synthetic_data import write_synthetic_telecom_fixture

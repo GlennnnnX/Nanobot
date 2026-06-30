@@ -1,0 +1,51 @@
+skill_name: schema_grounding
+version: "1.0"
+problem_it_fixes:
+  - wrong_table_or_column
+  - wrong metric definition
+  - wrong grain
+  - unit mismatch
+trigger_conditions:
+  - task requires choosing a table, column, metric, dimension, or join key
+  - similar tables or similarly named columns are available
+  - answer depends on unit, definition, or data grain
+procedure:
+  - List required entities, time fields, metrics, and dimensions.
+  - Retrieve candidate tables and candidate columns.
+  - Compare column names, units, metric definitions, and grain.
+  - Before selecting a table, explain why similar candidates were excluded.
+  - If no field clearly matches the requirement, abstain or request more information.
+required_tools:
+  - table_schema_lookup
+  - column_profile_lookup
+output_contract:
+  selected_tables: array
+  selected_columns: array
+  grain: string
+  unit: string
+  definition: string
+  excluded_candidates: array
+failure_checks:
+  - selected_columns exist in selected_tables.
+  - grain matches the requested analysis level.
+  - unit matches the requested metric.
+  - excluded_candidates names at least one similar rejected table when available.
+anti_patterns:
+  - Do not choose a column by name similarity alone.
+  - Do not silently swap accounting, operational, and SLO metrics.
+  - Do not ignore grain when joining tables.
+examples:
+  - requirement: province monthly revenue YoY
+    selected_tables:
+      - fact_revenue_monthly
+    selected_columns:
+      - province_id
+      - month
+      - revenue_amount
+    excluded_candidates:
+      - table: fact_revenue_cumulative
+        reason: cumulative grain must be differenced before monthly YoY
+metrics_to_watch:
+  - wrong_table_or_column_rate
+  - wrong_grain_rate
+  - unit_mismatch_rate

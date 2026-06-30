@@ -6,6 +6,9 @@ from typing import Any
 
 
 _NUMBER_RE = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
+_FINAL_ANSWER_PREFIX_RE = re.compile(
+    r"(?im)^\s*[*_`~]*\s*final answer\s*[*_`~]*\s*:\s*[*_`~]*"
+)
 
 
 def _first_number(text: str) -> float | None:
@@ -24,6 +27,13 @@ def _top_expected_item(gold_answer: Any) -> Any:
     if isinstance(expected, (list, tuple)):
         return expected[0] if expected else None
     return expected
+
+
+def _final_answer_payload(stdout: str) -> str:
+    match = _FINAL_ANSWER_PREFIX_RE.search(stdout)
+    if match is None:
+        return stdout.strip()
+    return stdout[match.end() :].strip()
 
 
 def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
@@ -65,7 +75,7 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
 
     if contract == "raw_json":
         try:
-            json.loads(stdout)
+            json.loads(_final_answer_payload(stdout))
         except json.JSONDecodeError:
             return {
                 "task_id": task_id,

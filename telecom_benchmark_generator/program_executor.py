@@ -380,7 +380,13 @@ class ProgramExecutor:
         if c.get("coverage"):
             subset = coverage_guard(subset, coverage_col=c["coverage"], threshold=0.95)
         subset["_below_threshold"] = pd.to_numeric(subset[c["value"]], errors="coerce") < spec.params["threshold"]
-        windows = _consecutive_windows(subset, c["period"], "_below_threshold", spec.params["min_len"])
+        windows = _consecutive_windows(
+            subset,
+            c["period"],
+            "_below_threshold",
+            spec.params["min_len"],
+            value_col=c["value"],
+        )
         if not windows:
             raise ValueError("no sustained incident window")
         chosen = sorted(windows, key=lambda item: (item["length"], -item["min_value"]), reverse=True)[0]
@@ -486,6 +492,8 @@ def _consecutive_windows(
     period_col: str,
     condition_col: str,
     min_len: int,
+    *,
+    value_col: str = "value",
 ) -> list[dict[str, Any]]:
     rows = frame.sort_values(period_col).to_dict(orient="records")
     windows: list[dict[str, Any]] = []
@@ -494,9 +502,9 @@ def _consecutive_windows(
         if row.get(condition_col):
             current.append(row)
             continue
-        _append_window(windows, current, period_col, min_len)
+        _append_window(windows, current, period_col, min_len, value_col)
         current = []
-    _append_window(windows, current, period_col, min_len)
+    _append_window(windows, current, period_col, min_len, value_col)
     return windows
 
 
@@ -505,10 +513,11 @@ def _append_window(
     rows: list[dict[str, Any]],
     period_col: str,
     min_len: int,
+    value_col: str,
 ) -> None:
     if len(rows) < min_len:
         return
-    values = [float(row["value"]) for row in rows if row.get("value") is not None]
+    values = [float(row[value_col]) for row in rows if row.get(value_col) is not None]
     windows.append(
         {
             "start_period": rows[0][period_col],

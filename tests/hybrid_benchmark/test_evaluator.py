@@ -53,6 +53,20 @@ def test_raw_json_evaluator_accepts_parseable_json() -> None:
     assert scored["status"] == "pass"
 
 
+def test_raw_json_evaluator_accepts_final_answer_json() -> None:
+    task = {
+        "task_id": "j3",
+        "answer_contract": "raw_json",
+        "gold_answer": {},
+        "validation": {},
+    }
+    result = {"stdout": 'Reasoning\nFinal answer: {"a": 1}\n'}
+
+    scored = evaluate_one(task, result)
+
+    assert scored["status"] == "pass"
+
+
 def test_ranked_list_evaluator_top1() -> None:
     task = {
         "task_id": "r1",
