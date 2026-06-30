@@ -79,6 +79,36 @@ Useful filters:
 - `--track controlled_ts_skill`
 - `--limit 10`
 
+## Plan A Stratified Baseline
+
+Use a fixed stratified task slice before comparing baseline and intervention profiles. By default, this excludes `private_telecom` and `ts_skill`, then takes the same number of rows from each remaining public source in file order.
+
+```bash
+python3 -m hybrid_benchmark.scripts.plan_stratified_baseline \
+  --pool outputs/benchmark_pool/benchmark_pool.jsonl \
+  --out-dir outputs/benchmark_pool/public50_baseline_plan \
+  --per-source 10
+```
+
+Outputs:
+
+- `baseline_ids.txt`
+- `baseline_manifest.json`
+- `baseline_plan.md`
+
+Run the planned slice with:
+
+```bash
+IDS=$(paste -sd, outputs/benchmark_pool/public50_baseline_plan/baseline_ids.txt)
+python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
+  --pool outputs/benchmark_pool/benchmark_pool.jsonl \
+  --config nanobot/configs/volcengine.json \
+  --workspace outputs/benchmark_pool/public50_baseline_workspace \
+  --out outputs/benchmark_pool/public50_baseline_results.jsonl \
+  --ids "$IDS" \
+  --timeout-s 240
+```
+
 ## Evaluate Results
 
 ```bash
