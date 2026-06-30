@@ -36,6 +36,45 @@ def _final_answer_payload(stdout: str) -> str:
     return stdout[match.end() :].strip()
 
 
+def _normalize_option_text(value: Any) -> str:
+    return re.sub(r"\s+", " ", str(value).strip().lower())
+
+
+def _matched_multiple_choice_option(text: str, options: list[Any]) -> str | None:
+    normalized_text = _normalize_option_text(text).strip(" .。:：")
+    matches = [
+        _normalize_option_text(option)
+        for option in options
+        if _normalize_option_text(option) == normalized_text
+    ]
+    if len(matches) == 1:
+        return matches[0]
+    return None
+
+
+def _score_multiple_choice_free_form(task: dict[str, Any], stdout: str) -> dict[str, Any] | None:
+    input_context = task.get("input_context") or {}
+    options = input_context.get("options") or []
+    if input_context.get("question_type") != "multiple-choice" or not isinstance(options, list):
+        return None
+
+    observed = _matched_multiple_choice_option(_final_answer_payload(stdout), options)
+    expected = _normalize_option_text(_gold_value(task.get("gold_answer")))
+    if observed is None or not expected:
+        return None
+    if observed == expected:
+        return {
+            "task_id": task.get("task_id"),
+            "status": "pass",
+            "reason": "multiple-choice option matched",
+        }
+    return {
+        "task_id": task.get("task_id"),
+        "status": "fail",
+        "reason": "multiple-choice option mismatch",
+    }
+
+
 def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
     contract = task.get("answer_contract", "unknown")
     stdout = str(result.get("stdout", "")).strip()
@@ -119,6 +158,11 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
             "status": "needs_review",
             "reason": "sql execution evaluator not wired",
         }
+
+    if contract == "free_form":
+        multiple_choice_score = _score_multiple_choice_free_form(task, stdout)
+        if multiple_choice_score is not None:
+            return multiple_choice_score
 
     return {
         "task_id": task_id,

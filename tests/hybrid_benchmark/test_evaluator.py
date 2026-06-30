@@ -120,6 +120,42 @@ def test_free_form_evaluator_needs_review() -> None:
     assert "free-form" in scored["reason"]
 
 
+def test_free_form_multiple_choice_evaluator_fails_wrong_option() -> None:
+    task = {
+        "task_id": "mc1",
+        "answer_contract": "free_form",
+        "gold_answer": "Decrease",
+        "input_context": {
+            "question_type": "multiple-choice",
+            "options": ["Increase", "Remain the same", "Decrease"],
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"stdout": "Reasoning\nFinal answer: Increase"})
+
+    assert scored["status"] == "fail"
+    assert scored["reason"] == "multiple-choice option mismatch"
+
+
+def test_free_form_multiple_choice_evaluator_passes_correct_option() -> None:
+    task = {
+        "task_id": "mc2",
+        "answer_contract": "free_form",
+        "gold_answer": "Decrease",
+        "input_context": {
+            "question_type": "multiple-choice",
+            "options": ["Increase", "Remain the same", "Decrease"],
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"stdout": "Final answer: Decrease"})
+
+    assert scored["status"] == "pass"
+    assert scored["reason"] == "multiple-choice option matched"
+
+
 def test_evaluator_fails_runner_failures_before_contract_review() -> None:
     task = {
         "task_id": "f2",
