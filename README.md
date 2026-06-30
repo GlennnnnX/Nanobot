@@ -258,14 +258,14 @@ IDS=$(paste -sd, outputs/benchmark_pool/public50_baseline_plan/baseline_ids.txt)
 
 python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
   --pool outputs/benchmark_pool/benchmark_pool.jsonl \
-  --config nanobot/configs/volcengine.json \
+  --config nanobot_probe/configs/volcengine_no_thinking_100k.json \
   --workspace outputs/benchmark_pool/public50_baseline_workspace \
   --out outputs/benchmark_pool/public50_baseline_results.jsonl \
   --ids "$IDS" \
   --timeout-s 240
 ```
 
-这里的 `nanobot/configs/volcengine.json` 是本地 ignored runtime config，不随仓库提交。clean checkout 没有这个文件时，先用 mock smoke 验证 harness，真实模型 eval 等 provider 配好后再跑。
+推荐 baseline 使用入库的 `nanobot_probe/configs/volcengine_no_thinking_100k.json`：它显式设置 `maxTokens: 100000` 和 `reasoningEffort: none`，避免长题目被 reasoning budget 吃完后只留下 empty visible content。`nanobot/configs/volcengine.json` 是本地 ignored runtime config，不随仓库提交；如果临时使用它，必须确认同样设置了 `maxTokens: 100000` 和 `reasoningEffort: none`。
 
 ## 评估和汇总 Nanobot 输出
 
@@ -300,7 +300,7 @@ Summary 会报告：
 
 ## 生成 HTML review report
 
-当 `summary.md`、`results.jsonl`、`scores.jsonl` 和 Nanobot session trajectory 分散在不同路径时，可以生成一个静态 HTML review report，方便人工 review。这个 report 主语言用中文，但保留 `run_status`、`run_error`、`missing_final_answer`、`content_correct_needs_review` 等 technical labels / taxonomy tags。
+当 `summary.md`、`results.jsonl`、`scores.jsonl` 和 Nanobot session trajectory 分散在不同路径时，可以生成一个静态 HTML review report，方便人工 review。这个 report 主语言用中文，但保留 `run_status`、`run_error`、`missing_final_answer`、`empty_content_length_exhausted`、`content_correct_needs_review` 等 technical labels / taxonomy tags。
 
 示例：
 
@@ -322,9 +322,9 @@ Report 会聚合：
 - 每条 task 的 `Question`、`Gold answer`、`Input context`
 - `Model final answer`、`Stdout`、`Stderr`
 - 对应 session JSONL 里的 visible trajectory
-- 建议 failure taxonomy，例如 `missing_final_answer`、`format_contract_failure`、`content_correct_needs_review`
+- 建议 failure taxonomy，例如 `missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted`、`format_contract_failure`、`content_correct_needs_review`
 
-Review 时建议先判断 runner 是否正常产出，再判断答案内容是否正确。`missing_final_answer` 这类 case 属于 runner / agent control failure，不要和 domain correctness 混在一起。Report 只展示 visible prompt / visible assistant output / tool calls metadata；即使 session row 里存在 `reasoning_content` 等字段，也不会渲染到 HTML。
+Review 时建议先判断 runner 是否正常产出，再判断答案内容是否正确。`missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted` 这类 case 属于 runner / agent control failure，不要和 domain correctness 混在一起。Report 只展示 visible prompt / visible assistant output / tool calls metadata；即使 session row 里存在 `reasoning_content` 等字段，也不会渲染到 HTML。
 
 ## Evaluation harness：mock 和 real Nanobot
 
