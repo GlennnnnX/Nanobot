@@ -7,7 +7,7 @@ import shutil
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 if __package__ in {None, ""}:
     import sys
@@ -39,6 +39,38 @@ def _download(url: str, path: Path) -> None:
 
 def _download_hf(repo: str, remote_path: str, target: Path) -> None:
     _download(HF_RAW.format(repo=repo, path=remote_path), target)
+
+
+def download_ts_skill_assets(
+    rows: Iterable[dict[str, Any]],
+    *,
+    raw_dir: Path,
+    downloader: Callable[[str, str, Path], None] = _download_hf,
+) -> dict[str, int]:
+    seen: set[str] = set()
+    downloaded = 0
+    existing = 0
+    missing_name = 0
+    for row in rows:
+        ts_file = str(row.get("ts_file") or "")
+        if not ts_file:
+            missing_name += 1
+            continue
+        if ts_file in seen:
+            continue
+        seen.add(ts_file)
+        target = raw_dir / "ts" / ts_file
+        if target.exists() and target.stat().st_size > 0:
+            existing += 1
+            continue
+        downloader(TS_SKILL_REPO, f"ts/{ts_file}", target)
+        downloaded += 1
+    return {
+        "unique_assets": len(seen),
+        "downloaded_assets": downloaded,
+        "existing_assets": existing,
+        "missing_asset_names": missing_name,
+    }
 
 
 def _read_json(path: Path) -> Any:
@@ -159,6 +191,11 @@ def normalize_bird_interact_records(
                     "follow_up": row.get("follow_up"),
                     "user_query_ambiguity": row.get("user_query_ambiguity"),
                     "knowledge_ambiguity": row.get("knowledge_ambiguity"),
+                    "runner_contract": (
+                        "Only the listed schema, knowledge-base, and column-meaning files are exposed. "
+                        "Return the SQL query; do not search for a database file unless it appears in "
+                        "the input file list."
+                    ),
                 },
             }
         )
@@ -201,7 +238,12 @@ def normalize_exathlon_records(rows: Iterable[dict[str, Any]]) -> list[dict[str,
                     "trace_type": row.get("trace_type"),
                     "anomaly_type": anomaly_type,
                     "anomaly_details": row.get("anomaly_details"),
-                    "raw_trace_source": "https://github.com/exathlonbenchmark/exathlon/data/raw",
+                    "root_cause_window": root_window,
+                    "effect_window": effect_window,
+                    "runner_contract": (
+                        "The ground-truth windows in this input context are the authoritative evidence "
+                        "for the interval answer. Raw trace files are not exposed for this task."
+                    ),
                 },
                 "root_cause_window": root_window,
                 "effect_window": effect_window,
@@ -278,9 +320,15 @@ def ingest_hf_sources(root: Path, sample_limit: int | None) -> dict[str, Any]:
     ts_source = ts_dir / "source/ts_skill_qa.jsonl"
     _download_hf(TS_SKILL_REPO, "ts_skill_qa.jsonl", ts_source)
     ts_rows = _limit(_read_jsonl(ts_source), sample_limit)
+    ts_asset_manifest = download_ts_skill_assets(ts_rows, raw_dir=ts_dir)
     ts_tasks = normalize_ts_skill_records(ts_rows, raw_dir=ts_dir)
     write_tasks_jsonl(ts_dir / "tasks.jsonl", ts_tasks)
-    manifest["ts_skill"] = {"status": "ok", "tasks": len(ts_tasks), "source": TS_SKILL_REPO}
+    manifest["ts_skill"] = {
+        "status": "ok",
+        "tasks": len(ts_tasks),
+        "source": TS_SKILL_REPO,
+        **ts_asset_manifest,
+    }
 
     exam_dir = root / "data/raw/timeseries_exam"
     exam_source = exam_dir / "source/qa_dataset.json"

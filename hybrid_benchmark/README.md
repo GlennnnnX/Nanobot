@@ -79,7 +79,10 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
   --config nanobot_probe/configs/volcengine_no_thinking_100k.json \
   --workspace outputs/hybrid_benchmark_nanobot_workspace \
   --limit 1 \
-  --out outputs/nanobot_results.jsonl
+  --out outputs/nanobot_results.jsonl \
+  --timeout-s 300 \
+  --incremental \
+  --resume
 ```
 
 Useful filters:
@@ -116,8 +119,13 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
   --workspace outputs/benchmark_pool/public50_baseline_workspace \
   --out outputs/benchmark_pool/public50_baseline_results.jsonl \
   --ids "$IDS" \
-  --timeout-s 240
+  --timeout-s 300 \
+  --incremental \
+  --resume \
+  --parallel-workers 3
 ```
+
+`--incremental` appends each result as it finishes, `--resume` skips task ids already present in `--out`, and `--parallel-workers` runs tasks in per-task child workspaces under `parallel_workspaces/`.
 
 ## Evaluate Results
 
@@ -128,12 +136,16 @@ python3 -m hybrid_benchmark.scripts.evaluate_results \
   --out outputs/evaluation_scores.jsonl
 ```
 
-The evaluator is intentionally MVP:
+The evaluator is conservative and deterministic:
 
 - `numeric` compares the first parsed number to `gold_answer` using `validation.numeric_tolerance`
-- `raw_json` checks that stdout is parseable raw JSON
-- `ranked_list` checks whether the top expected item appears in stdout
-- `interval`, `sql`, and `free_form` mostly return `needs_review`
+- `raw_json` checks that the parsed final answer is one JSON value
+- `ranked_list` checks whether the top expected item appears in the final answer
+- `interval` checks gold/evidence interval terms when they are available
+- `sql` passes normalized exact SQL matches and leaves non-exact cases for review
+- `free_form` handles exact multiple-choice options and scalar TableBench-style answers; other cases stay `needs_review`
+
+Runner output includes `final_answer` and `final_answer_source`. It prefers the last assistant `Final answer:` from the Nanobot session trajectory, then falls back to wrapped stdout.
 
 ## Summarize Results
 

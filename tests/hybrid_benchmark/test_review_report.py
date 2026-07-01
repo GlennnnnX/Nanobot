@@ -126,6 +126,84 @@ def test_review_report_html_escapes_visible_text() -> None:
     assert "&lt;gold&gt;" in html
 
 
+def test_review_report_prefers_result_final_answer_over_wrapped_stdout() -> None:
+    html = build_review_report_html(
+        results=[
+            {
+                "task_id": "timeseries_exam:timeseries_exam_3",
+                "source": "timeseries_exam",
+                "track": "ts_exam",
+                "run_status": "ok",
+                "run_error": "",
+                "duration_s": 2,
+                "stdout": "Wrapper banner without final marker",
+                "final_answer": "Decrease",
+                "stderr": "",
+            }
+        ],
+        scores=[
+            {
+                "task_id": "timeseries_exam:timeseries_exam_3",
+                "status": "needs_review",
+                "reason": "free-form heuristic review",
+            }
+        ],
+        tasks=[
+            {
+                **_task("timeseries_exam:timeseries_exam_3", gold_answer="Decrease"),
+                "input_context": {
+                    "question_type": "multiple_choice",
+                    "options": ["Increase", "Remain the same", "Decrease"],
+                },
+            }
+        ],
+        sessions_by_task_id={},
+        summary_markdown="",
+        results_path="results.jsonl",
+        scores_path="scores.jsonl",
+        sessions_path=None,
+    )
+
+    assert "Wrapper banner without final marker" in html
+    assert "未检测到 Final answer: 行" not in html
+    assert '<span>taxonomy: <code>content_correct_needs_review</code></span>' in html
+
+
+def test_review_report_uses_last_stdout_final_answer_marker() -> None:
+    html = build_review_report_html(
+        results=[
+            {
+                "task_id": "timeseries_exam:timeseries_exam_4",
+                "source": "timeseries_exam",
+                "track": "ts_exam",
+                "run_status": "ok",
+                "run_error": "",
+                "duration_s": 2,
+                "stdout": "Final answer: Increase\nRetry\nFinal answer: Decrease",
+                "stderr": "",
+            }
+        ],
+        scores=[{"task_id": "timeseries_exam:timeseries_exam_4", "status": "pass", "reason": "ok"}],
+        tasks=[
+            {
+                **_task("timeseries_exam:timeseries_exam_4", gold_answer="Decrease"),
+                "input_context": {
+                    "question_type": "multiple-choice",
+                    "options": ["Increase", "Remain the same", "Decrease"],
+                },
+            }
+        ],
+        sessions_by_task_id={},
+        summary_markdown="",
+        results_path="results.jsonl",
+        scores_path="scores.jsonl",
+        sessions_path=None,
+    )
+
+    assert '<span>taxonomy: <code>content_correct_needs_review</code></span>' in html
+    assert "<pre>Decrease</pre>" in html
+
+
 def test_review_report_marks_multiple_choice_option_mismatch_as_content_wrong() -> None:
     html = build_review_report_html(
         results=[

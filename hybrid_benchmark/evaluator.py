@@ -30,10 +30,17 @@ def _top_expected_item(gold_answer: Any) -> Any:
 
 
 def _final_answer_payload(stdout: str) -> str:
-    match = _FINAL_ANSWER_PREFIX_RE.search(stdout)
-    if match is None:
+    matches = list(_FINAL_ANSWER_PREFIX_RE.finditer(stdout))
+    if not matches:
         return stdout.strip()
-    return stdout[match.end() :].strip()
+    return stdout[matches[-1].end() :].strip()
+
+
+def _answer_text(result: dict[str, Any]) -> str:
+    final_answer = result.get("final_answer")
+    if isinstance(final_answer, str) and final_answer.strip():
+        return final_answer.strip()
+    return _final_answer_payload(str(result.get("stdout", "")).strip())
 
 
 def _normalize_option_text(value: Any) -> str:
@@ -52,13 +59,17 @@ def _matched_multiple_choice_option(text: str, options: list[Any]) -> str | None
     return None
 
 
-def _score_multiple_choice_free_form(task: dict[str, Any], stdout: str) -> dict[str, Any] | None:
+def _question_type(task: dict[str, Any]) -> str:
+    return _normalize_option_text((task.get("input_context") or {}).get("question_type"))
+
+
+def _score_multiple_choice_free_form(task: dict[str, Any], answer_text: str) -> dict[str, Any] | None:
     input_context = task.get("input_context") or {}
     options = input_context.get("options") or []
-    if input_context.get("question_type") != "multiple-choice" or not isinstance(options, list):
+    if _question_type(task) not in {"multiple-choice", "multiple_choice"} or not isinstance(options, list):
         return None
 
-    observed = _matched_multiple_choice_option(_final_answer_payload(stdout), options)
+    observed = _matched_multiple_choice_option(answer_text, options)
     expected = _normalize_option_text(_gold_value(task.get("gold_answer")))
     if observed is None or not expected:
         return None
@@ -75,9 +86,78 @@ def _score_multiple_choice_free_form(task: dict[str, Any], stdout: str) -> dict[
     }
 
 
+def _score_scalar_answer(task: dict[str, Any], answer_text: str) -> dict[str, Any] | None:
+    expected = _gold_value(task.get("gold_answer"))
+    if expected is None or isinstance(expected, (dict, list, tuple)):
+        return None
+    normalized_expected = _normalize_option_text(expected)
+    normalized_answer = _normalize_option_text(answer_text).strip(" .。:：")
+    if not normalized_expected or not normalized_answer:
+        return None
+    try:
+        expected_number = float(expected)
+    except (TypeError, ValueError):
+        expected_number = None
+    observed_number_match = _NUMBER_RE.fullmatch(normalized_answer)
+    if expected_number is not None and observed_number_match is not None:
+        observed_number = float(normalized_answer)
+        tolerance = float(task.get("validation", {}).get("numeric_tolerance", 1e-6))
+        if abs(observed_number - expected_number) <= tolerance:
+            return {"task_id": task.get("task_id"), "status": "pass", "reason": "scalar numeric matched"}
+    if normalized_answer == normalized_expected:
+        return {"task_id": task.get("task_id"), "status": "pass", "reason": "scalar answer matched"}
+    return None
+
+
+def _flatten_interval_values(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, dict):
+        terms: list[str] = []
+        for item in value.values():
+            terms.extend(_flatten_interval_values(item))
+        return terms
+    if isinstance(value, (list, tuple)):
+        terms = []
+        for item in value:
+            terms.extend(_flatten_interval_values(item))
+        return terms
+    text = str(value).strip()
+    return [text] if text else []
+
+
+def _interval_terms(task: dict[str, Any]) -> list[str]:
+    terms = _flatten_interval_values(task.get("gold_answer"))
+    for evidence in task.get("gold_evidence") or []:
+        if isinstance(evidence, dict):
+            terms.extend(_flatten_interval_values(evidence.get("value")))
+        else:
+            terms.extend(_flatten_interval_values(evidence))
+    return sorted({term for term in terms if term})
+
+
+def _normalize_sql(value: Any) -> str:
+    if isinstance(value, list):
+        value = " ".join(str(item) for item in value)
+    return re.sub(r"\s+", " ", str(value).strip().rstrip(";").lower())
+
+
+def _gold_sql_candidates(task: dict[str, Any]) -> list[str]:
+    candidates: list[str] = []
+    for key in ("gold_answer", "gold_program"):
+        value = task.get(key)
+        if not value:
+            continue
+        if isinstance(value, list):
+            candidates.extend(str(item) for item in value if str(item).strip())
+        else:
+            candidates.append(str(value))
+    return [_normalize_sql(candidate) for candidate in candidates if _normalize_sql(candidate)]
+
+
 def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
     contract = task.get("answer_contract", "unknown")
-    stdout = str(result.get("stdout", "")).strip()
+    answer_text = _answer_text(result)
     task_id = task.get("task_id")
     run_status = result.get("run_status")
     if run_status and run_status != "ok":
@@ -89,7 +169,7 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
         }
 
     if contract == "numeric":
-        observed = _first_number(stdout)
+        observed = _first_number(answer_text)
         expected_raw = _gold_value(task.get("gold_answer"))
         tolerance = float(task.get("validation", {}).get("numeric_tolerance", 0.0))
         try:
@@ -114,18 +194,18 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
 
     if contract == "raw_json":
         try:
-            json.loads(_final_answer_payload(stdout))
+            json.loads(answer_text)
         except json.JSONDecodeError:
             return {
                 "task_id": task_id,
                 "status": "fail",
-                "reason": "stdout is not raw JSON",
+                "reason": "final answer is not raw JSON",
             }
         return {"task_id": task_id, "status": "pass", "reason": "raw JSON parsed"}
 
     if contract == "ranked_list":
         expected = _top_expected_item(task.get("gold_answer"))
-        if expected is not None and str(expected).lower() in stdout.lower():
+        if expected is not None and str(expected).lower() in answer_text.lower():
             return {
                 "task_id": task_id,
                 "status": "pass",
@@ -138,9 +218,8 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
         }
 
     if contract == "interval":
-        evidence = task.get("gold_evidence") or []
-        terms = [str(item).strip().lower() for item in evidence[:2] if str(item).strip()]
-        if terms and all(term in stdout.lower() for term in terms):
+        terms = [term.lower() for term in _interval_terms(task)]
+        if terms and all(term in answer_text.lower() for term in terms):
             return {
                 "task_id": task_id,
                 "status": "pass",
@@ -149,10 +228,14 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
         return {
             "task_id": task_id,
             "status": "needs_review",
-            "reason": "interval scorer needs source-specific windows",
+            "reason": "interval evidence not fully matched",
         }
 
     if contract == "sql":
+        observed_sql = _normalize_sql(answer_text)
+        candidates = _gold_sql_candidates(task)
+        if candidates and observed_sql in candidates:
+            return {"task_id": task_id, "status": "pass", "reason": "sql normalized exact match"}
         return {
             "task_id": task_id,
             "status": "needs_review",
@@ -160,9 +243,12 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
         }
 
     if contract == "free_form":
-        multiple_choice_score = _score_multiple_choice_free_form(task, stdout)
+        multiple_choice_score = _score_multiple_choice_free_form(task, answer_text)
         if multiple_choice_score is not None:
             return multiple_choice_score
+        scalar_score = _score_scalar_answer(task, answer_text)
+        if scalar_score is not None:
+            return scalar_score
 
     return {
         "task_id": task_id,

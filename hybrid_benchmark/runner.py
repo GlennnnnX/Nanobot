@@ -29,12 +29,53 @@ def _clean_output(value: str | bytes | None) -> str:
     return value.strip()
 
 
+def _final_answer_payload(text: str) -> str:
+    matches = list(_FINAL_ANSWER_RE.finditer(text))
+    if not matches:
+        return ""
+    return text[matches[-1].end() :].strip()
+
+
+def _session_path(workspace: Path, task_id: str) -> Path:
+    return workspace / "sessions" / f"hybrid_{_sanitize_task_id(task_id)}.jsonl"
+
+
+def _read_session_rows(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    with path.open(encoding="utf-8") as handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    return rows
+
+
+def _session_final_answer(workspace: Path, task_id: str) -> str:
+    rows = _read_session_rows(_session_path(workspace, task_id))
+    for row in reversed(rows):
+        if row.get("role") != "assistant":
+            continue
+        content = row.get("content")
+        if not isinstance(content, str):
+            continue
+        payload = _final_answer_payload(content)
+        if payload:
+            return payload
+    return ""
+
+
 def _classify_run(
     *,
     returncode: int,
     timed_out: bool,
     stdout: str,
     stderr: str,
+    final_answer: str,
 ) -> tuple[str, str]:
     if timed_out:
         return "failed", "timeout"
@@ -50,7 +91,7 @@ def _classify_run(
         if "empty response on turn" in combined or "attempting finalization" in combined:
             return "failed", "empty_final_response"
         return "failed", "missing_final_answer"
-    if not _FINAL_ANSWER_RE.search(stdout):
+    if not final_answer:
         return "failed", "missing_final_answer"
     return "ok", ""
 
@@ -72,6 +113,8 @@ def build_prompt(task: dict[str, Any], exposed_input_paths: list[Path]) -> str:
     lines = [
         "You are running a hybrid benchmark task.",
         "Use the exposed input files as evidence. Do not invent missing data.",
+        "If the input context already contains the needed evidence, use it directly.",
+        "Do not search for raw files, databases, or traces that were not exposed in the input file list.",
         f"Task id: {task['task_id']}",
         f"Source: {task['source']}",
         f"Track: {task['track']}",
@@ -92,6 +135,12 @@ def build_prompt(task: dict[str, Any], exposed_input_paths: list[Path]) -> str:
             "End your response with a single line starting exactly with `Final answer:` followed by the answer.",
         ]
     )
+    if task.get("answer_contract") == "raw_json":
+        lines.append("For raw_json tasks, the text after `Final answer:` must be one parseable JSON value with no prose.")
+    if task.get("answer_contract") == "sql":
+        lines.append("For sql tasks, output the SQL query; if no database file is exposed, do not try to locate one.")
+    if task.get("answer_contract") == "interval":
+        lines.append("For interval tasks, use the windows in the input context when they are provided.")
     return "\n".join(lines)
 
 
@@ -139,11 +188,16 @@ def run_task_with_nanobot(
 
     clean_stdout = _clean_output(stdout)
     clean_stderr = _clean_output(stderr)
+    session_final_answer = _session_final_answer(workspace, str(task["task_id"]))
+    stdout_final_answer = _final_answer_payload(clean_stdout)
+    final_answer = session_final_answer or stdout_final_answer
+    final_answer_source = "session" if session_final_answer else "stdout" if stdout_final_answer else ""
     run_status, run_error = _classify_run(
         returncode=returncode,
         timed_out=timed_out,
         stdout=clean_stdout,
         stderr=clean_stderr,
+        final_answer=final_answer,
     )
 
     return {
@@ -154,6 +208,8 @@ def run_task_with_nanobot(
         "duration_s": round(time.monotonic() - start, 4),
         "stdout": clean_stdout,
         "stderr": clean_stderr,
+        "final_answer": final_answer,
+        "final_answer_source": final_answer_source,
         "runner_backend": "nanobot",
         "run_status": run_status,
         "run_error": run_error,

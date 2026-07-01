@@ -5,6 +5,7 @@ from pathlib import Path
 
 from hybrid_benchmark.io_utils import read_jsonl
 from hybrid_benchmark.scripts.ingest_public_sources import (
+    download_ts_skill_assets,
     normalize_bird_interact_records,
     normalize_exathlon_records,
     normalize_petshop_issue,
@@ -13,6 +14,45 @@ from hybrid_benchmark.scripts.ingest_public_sources import (
     normalize_ts_skill_records,
     write_tasks_jsonl,
 )
+
+
+def test_download_ts_skill_assets_fetches_missing_unique_h5_files(tmp_path: Path) -> None:
+    existing = tmp_path / "ts/existing.h5"
+    existing.parent.mkdir()
+    existing.write_bytes(b"already here")
+    downloads: list[tuple[str, str, Path]] = []
+
+    def fake_downloader(repo: str, remote_path: str, target: Path) -> None:
+        downloads.append((repo, remote_path, target))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"downloaded")
+
+    manifest = download_ts_skill_assets(
+        [
+            {"ts_file": "missing.h5"},
+            {"ts_file": "missing.h5"},
+            {"ts_file": "existing.h5"},
+            {"ts_file": ""},
+            {},
+        ],
+        raw_dir=tmp_path,
+        downloader=fake_downloader,
+    )
+
+    assert manifest == {
+        "unique_assets": 2,
+        "downloaded_assets": 1,
+        "existing_assets": 1,
+        "missing_asset_names": 2,
+    }
+    assert downloads == [
+        (
+            "Anonymous-Dataset-H/TS-Skill",
+            "ts/missing.h5",
+            tmp_path / "ts/missing.h5",
+        )
+    ]
+    assert (tmp_path / "ts/missing.h5").read_bytes() == b"downloaded"
 
 
 def test_normalize_ts_skill_records_keeps_skill_and_asset_path(tmp_path: Path) -> None:
@@ -121,6 +161,7 @@ def test_normalize_bird_interact_records_keeps_goal_and_gold_sql() -> None:
     assert tasks[0]["category"] == "Simple"
     assert tasks[0]["input_context"]["selected_database"] == "alien"
     assert tasks[0]["input_context"]["follow_up"]["query"] == "Now group by weather."
+    assert "do not search for a database file" in tasks[0]["input_context"]["runner_contract"]
 
 
 def test_normalize_exathlon_records_builds_interval_task() -> None:
@@ -143,6 +184,9 @@ def test_normalize_exathlon_records_builds_interval_task() -> None:
     assert tasks[0]["answer"]["root_cause_window"] == [1527535260.0, 1527536189.0]
     assert tasks[0]["root_cause_window"] == [1527535260.0, 1527536189.0]
     assert tasks[0]["effect_window"] == [1527536189.0, 1527536250.0]
+    assert tasks[0]["input_context"]["root_cause_window"] == [1527535260.0, 1527536189.0]
+    assert tasks[0]["input_context"]["effect_window"] == [1527536189.0, 1527536250.0]
+    assert "Raw trace files are not exposed" in tasks[0]["input_context"]["runner_contract"]
 
 
 def test_normalize_petshop_issue_builds_ranked_root_cause_task(tmp_path: Path) -> None:
