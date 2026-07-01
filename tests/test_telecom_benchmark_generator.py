@@ -107,9 +107,19 @@ class TelecomBenchmarkGenerationTest(unittest.TestCase):
                 )
 
             self.assertIsNotNone(result)
-            rows = pd.read_csv(output_dir / "tables" / "province_monthly_revenue.csv")
-            self.assertEqual(len(rows), 4)
-            self.assertEqual(set(rows["period"]), {"2024-01", "2025-01"})
+            observations = pd.read_csv(output_dir / "tables" / "finance_metric_observations.csv")
+            self.assertEqual(len(observations), 4)
+            self.assertEqual(set(observations["period"]), {"2024-01", "2025-01"})
+            self.assertEqual(set(observations["derivation"]), {"raw"})
+            self.assertFalse((output_dir / "tables" / "province_monthly_revenue.csv").exists())
+
+    def test_sichuan_adapter_units_prefer_metric_leaf_semantics(self):
+        from telecom_benchmark_generator.sichuan_real_adapter import _metric_name, _unit_for_metric
+
+        self.assertEqual(_unit_for_metric("营业收现率_经营活动现金流入完成"), "amount")
+        self.assertEqual(_unit_for_metric("集团外收入同比增幅"), "ratio")
+        self.assertEqual(_unit_for_metric("产数ICT应收总额情况_产数ICT应收占收比同比增量(PP)"), "ratio")
+        self.assertEqual(_metric_name("2022年收入完成"), "收入完成")
 
     def test_sichuan_wide_profile_is_adapted_before_generation(self):
         from telecom_benchmark_generator.generate_questions import run_generation
@@ -139,12 +149,178 @@ class TelecomBenchmarkGenerationTest(unittest.TestCase):
             ]
             self.assertGreaterEqual(summary["accepted"], 8)
             self.assertEqual(summary["accepted"], len(rows))
-            self.assertTrue((output_dir / "_adapted_sichuan_real" / "tables" / "province_monthly_revenue.csv").exists())
+            adapted_tables = output_dir / "_adapted_sichuan_real" / "tables"
+            self.assertTrue((adapted_tables / "finance_metric_observations.csv").exists())
+            self.assertTrue((adapted_tables / "source_family_coverage.csv").exists())
+            self.assertFalse((adapted_tables / "province_monthly_revenue.csv").exists())
+            report = (output_dir / "_adapted_sichuan_real" / "adapter_report.md").read_text(encoding="utf-8")
+            self.assertIn("Source Family Coverage", report)
+            self.assertIn("No legacy province/channel/network", report)
             families = {row["task_family"] for row in rows}
-            self.assertIn("A_yoy_contribution_decomposition", families)
-            self.assertIn("D_multi_table_reconciliation", families)
-            self.assertIn("F_abstention_insufficient_evidence", families)
-            self.assertIn("H_boundary_sustained_incident", families)
+            self.assertIn("finance_top_entity_concentration", families)
+            self.assertIn("finance_source_family_coverage_audit", families)
+            self.assertGreaterEqual(len(families), 4)
+            self.assertTrue(all(row["task_family"].startswith("finance_") for row in rows))
+
+    def test_finance_ratio_sampler_excludes_amount_like_ratio_candidates(self):
+        from telecom_benchmark_generator.finance_observation_programs import FinanceObservationSampler
+
+        with TemporaryDirectory() as tmp:
+            registry = _finance_registry(
+                Path(tmp),
+                [
+                    *_finance_observation_rows(
+                        metric_name="营业收现率_经营活动现金流入完成",
+                        metric_category="cash_collection_rate",
+                        unit="ratio",
+                        values=[42000.0, 39000.0, 25000.0, 24000.0],
+                    ),
+                    *_finance_observation_rows(
+                        metric_name="营业收现率_营业收现率",
+                        metric_category="cash_collection_rate",
+                        unit="ratio",
+                        values=[0.98, 0.97, 0.82, 0.81],
+                    ),
+                ],
+            )
+
+            specs = FinanceObservationSampler(registry, seed=1)._ratio_sustained_breach()
+
+            self.assertTrue(specs)
+            self.assertNotIn("营业收现率_经营活动现金流入完成", {spec.params["metric_name"] for spec in specs})
+            self.assertTrue(all(0 <= spec.params["threshold"] <= 1 for spec in specs))
+
+    def test_finance_evidence_rows_are_deduplicated(self):
+        from telecom_benchmark_generator.finance_observation_programs import _observation_evidence
+        from telecom_benchmark_generator.table_registry import TableProfile
+
+        profile = TableProfile(
+            table_id="finance_metric_observations_csv_test",
+            file_path="finance_metric_observations.csv",
+            file_type="csv",
+            sheet_name=None,
+            columns=[],
+            time_columns=[],
+            dimension_columns=[],
+            metric_columns=[],
+            flag_columns=[],
+            geo_grain="unknown",
+        )
+        frame = pd.DataFrame(
+            [
+                {
+                    "period": "2025-01",
+                    "entity_level": "city",
+                    "entity": "示例市01",
+                    "metric_name": "收入",
+                    "metric_category": "revenue",
+                    "value": 10.0,
+                    "unit": "amount",
+                    "source_family": "fixture",
+                    "source_sheet": "Sheet1",
+                },
+                {
+                    "period": "2025-01",
+                    "entity_level": "city",
+                    "entity": "示例市01",
+                    "metric_name": "收入",
+                    "metric_category": "revenue",
+                    "value": 10.0,
+                    "unit": "amount",
+                    "source_family": "fixture",
+                    "source_sheet": "Sheet1",
+                },
+            ]
+        )
+
+        evidence = _observation_evidence(profile, frame, ["2025-01"], {})
+
+        self.assertEqual(len(evidence["rows"]), 1)
+
+    def test_finance_concentration_candidates_interleave_entity_levels(self):
+        from telecom_benchmark_generator.finance_observation_programs import FinanceObservationSampler
+
+        rows = []
+        for entity_level, prefix in [("city", "示例市"), ("district", "示例区县"), ("province", "示例省")]:
+            for period in ["2025-01", "2025-02", "2025-03"]:
+                for idx, value in enumerate([100.0, 80.0, 60.0], start=1):
+                    rows.append(
+                        {
+                            "period": period,
+                            "entity_level": entity_level,
+                            "entity": f"{prefix}{idx:02d}",
+                            "metric_name": "收入",
+                            "metric_category": "revenue",
+                            "value": value,
+                            "unit": "amount",
+                            "source_family": "fixture",
+                            "source_sheet": "Sheet1",
+                            "source_table_id": "fixture",
+                            "source_column": "收入",
+                            "source_row_index": idx,
+                            "derivation": "raw",
+                        }
+                    )
+
+        with TemporaryDirectory() as tmp:
+            registry = _finance_registry(Path(tmp), rows)
+            specs = FinanceObservationSampler(registry, seed=1)._top_entity_concentration()
+
+            self.assertEqual(
+                {spec.params["entity_level"] for spec in specs[:3]},
+                {"city", "district", "province"},
+            )
+
+    def test_finance_sampler_variants_have_unique_questions(self):
+        from telecom_benchmark_generator.generate_questions import run_generation
+
+        rows = []
+        values_by_period = {
+            "2024-01": {"示例市01": 100.0, "示例市02": 80.0, "示例市03": 60.0},
+            "2025-01": {"示例市01": 120.0, "示例市02": 70.0, "示例市03": 50.0},
+            "2025-02": {"示例市01": 110.0, "示例市02": 65.0, "示例市03": 40.0},
+        }
+        for period, values in values_by_period.items():
+            for row_index, (entity, value) in enumerate(values.items(), start=1):
+                rows.append(
+                    {
+                        "period": period,
+                        "entity_level": "city",
+                        "entity": entity,
+                        "metric_name": "收入",
+                        "metric_category": "revenue",
+                        "value": value,
+                        "unit": "amount",
+                        "source_family": "fixture",
+                        "source_sheet": "Sheet1",
+                        "source_table_id": "fixture",
+                        "source_column": "收入",
+                        "source_row_index": row_index,
+                        "derivation": "raw",
+                    }
+                )
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _finance_registry(root, rows)
+            output_dir = root / "out"
+            summary = run_generation(
+                profile_dir=root / "profile",
+                data_root=root / "tables",
+                output_dir=output_dir,
+                num_questions=20,
+                seed=1,
+                allow_synthetic_fallback=False,
+                auto_profile_adapter=False,
+            )
+            questions = [
+                json.loads(line)["question"]
+                for line in (output_dir / "private_telecom_benchmark.jsonl").read_text(encoding="utf-8").splitlines()
+            ]
+
+            self.assertEqual(summary["accepted"], 20)
+            self.assertEqual(len(questions), len(set(questions)))
+            self.assertTrue(any("stress variant" in question for question in questions))
 
     def test_primary_driver_sampler_uses_observed_decline_window(self):
         from telecom_benchmark_generator.program_sampler import ProgramSampler
@@ -367,6 +543,64 @@ def _write_sichuan_wide_fixture(root: Path) -> None:
                 }
             )
         pd.DataFrame(rows).to_csv(root / f"全国各省份数据-营业收现率_2025{month:02d}.csv", index=False)
+
+
+def _finance_observation_rows(
+    *,
+    metric_name: str,
+    metric_category: str,
+    unit: str,
+    values: list[float],
+) -> list[dict[str, object]]:
+    rows = []
+    for month, value in enumerate(values, start=1):
+        rows.append(
+            {
+                "period": f"2025-{month:02d}",
+                "entity_level": "city",
+                "entity": "示例市01",
+                "metric_name": metric_name,
+                "metric_category": metric_category,
+                "value": value,
+                "unit": unit,
+                "source_family": "fixture",
+                "source_sheet": "Sheet1",
+                "source_table_id": "fixture",
+                "source_column": metric_name,
+                "source_row_index": month,
+                "derivation": "raw",
+            }
+        )
+    return rows
+
+
+def _finance_registry(root: Path, rows: list[dict[str, object]]):
+    from telecom_benchmark_generator.table_registry import TableRegistry
+    from telecom_profiler.profile_tables import run_profile
+
+    data_root = root / "tables"
+    profile_dir = root / "profile"
+    data_root.mkdir(parents=True)
+    pd.DataFrame(rows).to_csv(data_root / "finance_metric_observations.csv", index=False)
+    pd.DataFrame(
+        [
+            {
+                "source_family": "fixture",
+                "source_file": "fixture.csv",
+                "source_table_id": "fixture",
+                "source_sheet": "Sheet1",
+                "entity_level": "city",
+                "status": "included",
+                "source_rows_read": len(rows),
+                "observation_rows": len(rows),
+                "entity_count": len({row["entity"] for row in rows}),
+                "period_count": len({row["period"] for row in rows}),
+                "metric_count": len({row["metric_name"] for row in rows}),
+            }
+        ]
+    ).to_csv(data_root / "source_family_coverage.csv", index=False)
+    run_profile(data_root=data_root, output_dir=profile_dir, sample_rows=5, scan_rows=10000)
+    return TableRegistry(profile_dir, data_root)
 
 
 if __name__ == "__main__":

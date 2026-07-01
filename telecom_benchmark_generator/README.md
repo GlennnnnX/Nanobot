@@ -29,6 +29,20 @@ than canonical generator tables, the CLI automatically writes adapter staging
 tables under `<output-dir>/_adapted_sichuan_real/` and profiles those tables
 before sampling programs. Use `--no-profile-adapter` to disable that behavior.
 
+The Sichuan adapter first unfolds source tables into
+`tables/finance_metric_observations.csv`, then writes
+`tables/source_family_coverage.csv`, `tables/adapter_manifest.json`, and
+`adapter_report.md` so coverage is auditable. Real Sichuan generation reads
+these observation/audit tables directly through finance-specific program
+families; it does not emit or rely on the legacy province/channel/network
+canonical staging views. The legacy canonical tables are only used by synthetic
+smoke fixtures and older canonical inputs.
+
+Finance-specific sampling filters amount-like fields out of ratio breach tasks,
+deduplicates bounded evidence rows, and interleaves candidate questions across
+available entity grains/source families before applying the requested sample
+count.
+
 ## Inputs
 
 - `metadata_catalog.jsonl`

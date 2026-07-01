@@ -152,7 +152,7 @@ class TableRegistry:
         path = self._resolve_path(profile.file_path)
         suffix = path.suffix.lower()
         if suffix in {".csv", ".tsv"}:
-            frame = pd.read_csv(path, sep="\t" if suffix == ".tsv" else ",")
+            frame = pd.read_csv(path, sep="\t" if suffix == ".tsv" else ",", low_memory=False)
         elif suffix in {".jsonl", ".ndjson"}:
             frame = pd.read_json(path, lines=True)
         elif suffix == ".json":

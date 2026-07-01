@@ -97,6 +97,88 @@ FAMILY_SCHEMAS: dict[str, dict[str, Any]] = {
             "threshold",
         ],
     },
+    "finance_top_entity_concentration": {
+        "type": "object",
+        "required": [
+            "period",
+            "metric",
+            "entity_level",
+            "top_entities",
+            "total_value",
+            "top_k_share",
+        ],
+    },
+    "finance_yoy_entity_contribution": {
+        "type": "object",
+        "required": [
+            "entity",
+            "entity_level",
+            "period",
+            "previous_period",
+            "metric",
+            "direction",
+            "current_value",
+            "previous_value",
+            "delta",
+            "total_delta",
+            "contribution_rate",
+        ],
+    },
+    "finance_mom_decline_driver": {
+        "type": "object",
+        "required": [
+            "period",
+            "previous_period",
+            "metric",
+            "drivers",
+            "total_decline",
+            "hedge",
+        ],
+    },
+    "finance_ratio_sustained_breach": {
+        "type": "object",
+        "required": [
+            "metric",
+            "entity",
+            "entity_level",
+            "direction",
+            "threshold",
+            "start_period",
+            "end_period",
+            "length",
+        ],
+    },
+    "finance_grain_scope_guard": {
+        "type": "object",
+        "required": [
+            "period",
+            "metric",
+            "by_grain",
+            "scope_warning",
+        ],
+    },
+    "finance_insufficient_period_abstention": {
+        "type": "object",
+        "required": [
+            "abstain",
+            "reason",
+            "missing_evidence",
+            "available_evidence",
+        ],
+    },
+    "finance_source_family_coverage_audit": {
+        "type": "object",
+        "required": [
+            "source_family",
+            "observation_rows",
+            "total_profiles",
+            "included_profiles",
+            "skipped_profiles",
+            "max_entities",
+            "max_metrics",
+            "observation_rank",
+        ],
+    },
 }
 
 

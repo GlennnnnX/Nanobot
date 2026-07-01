@@ -19,10 +19,15 @@ CANONICAL_TABLE_HINTS = {
     "channel_business_revenue",
     "province_summary_revenue",
     "network_slo_monthly",
+    "finance_metric_observations",
 }
 
 PSEUDONYM_PROVINCES = ["示例东省", "示例西省", "示例北省", "示例南省"]
+PSEUDONYM_CITY_PREFIX = "示例市"
+PSEUDONYM_DISTRICT_PREFIX = "示例区县"
 YEAR_MONTH_RE = re.compile(r"(20\d{2})年0?(\d{1,2})月")
+YEAR_ONLY_RE = re.compile(r"20\d{2}年")
+COMPACT_PERIOD_RE = re.compile(r"(20\d{2})([01]\d)")
 
 
 @dataclass(frozen=True)
@@ -53,8 +58,8 @@ def adapt_sichuan_real_profile(
 ) -> AdapterResult | None:
     profile_path = Path(profile_dir)
     profiles = _load_metadata(profile_path / "metadata_catalog.jsonl")
-    province_rows = _extract_province_monthly_rows(profiles, Path(data_root))
-    if not province_rows:
+    observations, coverage = _extract_finance_observations(profiles, Path(data_root))
+    if observations.empty:
         return None
 
     out = Path(output_dir)
@@ -62,31 +67,37 @@ def adapt_sichuan_real_profile(
     adapted_profile_dir = out / "profile"
     tables_dir.mkdir(parents=True, exist_ok=True)
 
-    province = _build_province_table(province_rows)
-    if province.empty:
-        return None
-
-    channel = _build_channel_table(province)
-    summary = _build_summary_table(channel)
-    city = _build_city_table(province)
-    slo = _build_slo_table(province)
-
-    province.to_csv(tables_dir / "province_monthly_revenue.csv", index=False)
-    channel.to_csv(tables_dir / "channel_business_revenue.csv", index=False)
-    summary.to_csv(tables_dir / "province_summary_revenue.csv", index=False)
-    city.to_csv(tables_dir / "city_monthly_revenue.csv", index=False)
-    slo.to_csv(tables_dir / "network_slo_monthly.csv", index=False)
+    observations.to_csv(tables_dir / "finance_metric_observations.csv", index=False)
+    coverage.to_csv(tables_dir / "source_family_coverage.csv", index=False)
 
     run_profile(data_root=tables_dir, output_dir=adapted_profile_dir, sample_rows=5, scan_rows=10000)
+    (tables_dir / "adapter_manifest.json").write_text(
+        json.dumps(
+            {
+                "adapter": "sichuan_real_finance",
+                "source_profile": str(profile_path),
+                "raw_derived_tables": [
+                    "finance_metric_observations.csv",
+                    "source_family_coverage.csv",
+                ],
+                "notes": [
+                    "Sichuan real generation uses finance_metric_observations directly.",
+                    "No legacy province/channel/network staging views are generated for this adapter.",
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+
     report_path = out / "adapter_report.md"
     report_path.write_text(
         _adapter_report(
             source_profile=profile_path,
-            province=province,
-            channel=channel,
-            summary=summary,
-            city=city,
-            slo=slo,
+            observations=observations,
+            coverage=coverage,
         ),
         encoding="utf-8",
     )
@@ -95,7 +106,7 @@ def adapt_sichuan_real_profile(
         data_root=tables_dir,
         profile_dir=adapted_profile_dir,
         report_path=report_path,
-        row_count=len(province),
+        row_count=len(observations),
     )
 
 
@@ -105,48 +116,119 @@ def _load_metadata(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def _extract_province_monthly_rows(profiles: list[dict[str, Any]], data_root: Path) -> list[dict[str, Any]]:
+def _extract_finance_observations(
+    profiles: list[dict[str, Any]],
+    data_root: Path,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     rows: list[dict[str, Any]] = []
-    seen_keys: set[tuple[str, str, str]] = set()
-    region_map: dict[str, str] = {}
-    source_profiles = sorted(profiles, key=_profile_priority)
+    coverage_rows: list[dict[str, Any]] = []
+    entity_maps: dict[str, dict[str, str]] = {"province": {}, "city": {}, "district": {}, "unknown": {}}
 
-    for profile in source_profiles:
-        metric_columns = _extractable_metric_columns(profile)
-        if not metric_columns:
-            continue
+    for profile in sorted(profiles, key=_profile_priority):
+        source_family = _source_family(profile["file_path"])
+        entity_level = _entity_level(profile["file_path"])
         table_rows = _read_profile_rows(profile, data_root)
         if not table_rows:
+            coverage_rows.append(_coverage_row(profile, source_family, entity_level, "unreadable", 0, 0, 0, 0))
             continue
-        region_col = _choose_region_column(profile, table_rows)
-        if region_col is None:
+        entity_column = _choose_entity_column(profile, table_rows)
+        if entity_column is None:
+            coverage_rows.append(_coverage_row(profile, source_family, entity_level, "missing_entity", len(table_rows), 0, 0, 0))
             continue
 
-        for raw_row in table_rows:
-            raw_region = _clean_region(raw_row.get(region_col))
-            if raw_region is None:
+        observed_before = len(rows)
+        entity_values: set[str] = set()
+        periods: set[str] = set()
+        metric_names: set[str] = set()
+        for row_index, raw_row in enumerate(table_rows, start=1):
+            raw_entity = _clean_entity(raw_row.get(entity_column))
+            if raw_entity is None:
                 continue
-            province = region_map.setdefault(raw_region, _province_alias(len(region_map)))
-            for column, period, business_line in metric_columns:
-                value = parse_number(raw_row.get(column))
-                if value is None:
+            entity = _entity_alias(entity_maps.setdefault(entity_level, {}), raw_entity, entity_level)
+            entity_values.add(entity)
+            for column in _metric_candidate_columns(profile, raw_row, entity_column):
+                value = raw_row.get(column)
+                if _is_dimension_column(column, entity_column, profile):
                     continue
-                key = (period, province, business_line)
-                if key in seen_keys:
+                number = parse_number(value)
+                if number is None:
                     continue
-                seen_keys.add(key)
+                period = _period_from_column_or_file(column, profile["file_path"])
+                metric_name = _metric_name(column)
+                metric_category = _metric_category(column, source_family)
+                metric_names.add(metric_name)
+                if period:
+                    periods.add(period)
                 rows.append(
                     {
                         "period": period,
-                        "province": province,
-                        "business_line": business_line,
-                        "revenue": round(float(value), 6),
-                        "source_table": profile.get("table_id"),
-                        "source_file": profile.get("file_path"),
+                        "entity_level": entity_level,
+                        "entity": entity,
+                        "metric_name": metric_name,
+                        "metric_category": metric_category,
+                        "value": round(float(number), 10),
+                        "unit": _unit_for_metric(column),
+                        "source_family": source_family,
+                        "source_table_id": profile.get("table_id"),
+                        "source_sheet": profile.get("sheet_name") or "",
                         "source_column": column,
+                        "source_row_index": row_index,
+                        "derivation": "raw",
                     }
                 )
-    return rows
+        observed = len(rows) - observed_before
+        status = "included" if observed else "no_numeric_observations"
+        coverage_rows.append(
+            _coverage_row(
+                profile,
+                source_family,
+                entity_level,
+                status,
+                len(table_rows),
+                observed,
+                len(entity_values),
+                len(periods),
+                metric_count=len(metric_names),
+            )
+        )
+
+    observations = pd.DataFrame(rows)
+    if not observations.empty:
+        observations = observations.sort_values(
+            ["source_family", "period", "entity_level", "entity", "metric_category", "metric_name"],
+            kind="stable",
+        ).reset_index(drop=True)
+    coverage = pd.DataFrame(coverage_rows)
+    if not coverage.empty:
+        coverage = coverage.sort_values(["source_family", "source_file", "source_sheet"], kind="stable").reset_index(drop=True)
+    return observations, coverage
+
+
+def _coverage_row(
+    profile: dict[str, Any],
+    source_family: str,
+    entity_level: str,
+    status: str,
+    source_rows: int,
+    observation_rows: int,
+    entity_count: int,
+    period_count: int,
+    *,
+    metric_count: int = 0,
+) -> dict[str, Any]:
+    return {
+        "source_family": source_family,
+        "source_file": Path(str(profile.get("file_path", ""))).name,
+        "source_table_id": profile.get("table_id"),
+        "source_sheet": profile.get("sheet_name") or "",
+        "entity_level": entity_level,
+        "status": status,
+        "source_rows_read": source_rows,
+        "observation_rows": observation_rows,
+        "entity_count": entity_count,
+        "period_count": period_count,
+        "metric_count": metric_count,
+    }
 
 
 def _profile_priority(profile: dict[str, Any]) -> tuple[int, str]:
@@ -156,34 +238,265 @@ def _profile_priority(profile: dict[str, Any]) -> tuple[int, str]:
     return (standardized, province, path)
 
 
-def _extractable_metric_columns(profile: dict[str, Any]) -> list[tuple[str, str, str]]:
-    pairs: list[tuple[str, str, str]] = []
-    for column in profile.get("metric_columns", []):
-        match = YEAR_MONTH_RE.search(column)
-        if not match:
-            continue
-        business_line = _business_line_for_metric(column)
-        if business_line is None:
-            continue
+def _source_family(file_path: str) -> str:
+    stem = Path(file_path).stem
+    return re.sub(r"[_-]?20\d{4}$", "", stem)
+
+
+def _entity_level(file_path: str) -> str:
+    text = str(file_path)
+    if "区县数据" in text:
+        return "district"
+    if "市州数据" in text:
+        return "city"
+    if "全国各省份" in text:
+        return "province"
+    return "unknown"
+
+
+def _choose_entity_column(profile: dict[str, Any], rows: list[dict[str, Any]]) -> str | None:
+    if not rows:
+        return None
+    columns = list(rows[0])
+    dimension_columns = _dimension_column_names(profile)
+    preferred_tokens = ["单位", "区域"]
+    for token in preferred_tokens:
+        candidates = [
+            column
+            for column in columns
+            if column in dimension_columns
+            and token in column
+            and "编码" not in column
+            and not column.startswith("序号")
+        ]
+        if candidates:
+            return candidates[-1] if token == "区域" else candidates[0]
+    for token in preferred_tokens:
+        candidates = [
+            column
+            for column in columns
+            if token in column and "编码" not in column and not column.startswith("序号")
+            and not _looks_like_metric_column_name(column)
+        ]
+        if candidates:
+            return candidates[-1] if token == "区域" else candidates[0]
+    return _choose_region_column(profile, rows)
+
+
+def _dimension_column_names(profile: dict[str, Any]) -> set[str]:
+    names = {str(value) for value in profile.get("dimension_columns", [])}
+    for item in profile.get("columns", []):
+        if item.get("inferred_role") == "dimension":
+            names.add(str(item.get("name")))
+    return names
+
+
+def _looks_like_metric_column_name(column: str) -> bool:
+    metric_tokens = [
+        "金额",
+        "同比",
+        "环比",
+        "占比",
+        "占收比",
+        "收入",
+        "欠费",
+        "应收",
+        "现金",
+        "回收",
+        "余额",
+        "排名",
+        "%",
+    ]
+    return any(token in str(column) for token in metric_tokens)
+
+
+def _clean_entity(value: Any) -> str | None:
+    if value in (None, ""):
+        return None
+    text = str(value).strip()
+    if not text or text == "***":
+        return None
+    if parse_number(text) is not None:
+        return None
+    if any(token in text for token in ["合计", "总计", "全国"]):
+        return None
+    return text
+
+
+def _entity_alias(entity_map: dict[str, str], raw_entity: str, entity_level: str) -> str:
+    if raw_entity in entity_map:
+        return entity_map[raw_entity]
+    index = len(entity_map)
+    if entity_level == "province":
+        alias = PSEUDONYM_PROVINCES[index] if index < len(PSEUDONYM_PROVINCES) else f"示例省{index + 1:02d}"
+    elif entity_level == "city":
+        alias = f"{PSEUDONYM_CITY_PREFIX}{index + 1:02d}"
+    elif entity_level == "district":
+        alias = f"{PSEUDONYM_DISTRICT_PREFIX}{index + 1:03d}"
+    else:
+        alias = f"示例实体{index + 1:03d}"
+    entity_map[raw_entity] = alias
+    return alias
+
+
+def _metric_candidate_columns(
+    profile: dict[str, Any],
+    raw_row: dict[str, Any],
+    entity_column: str,
+) -> list[str]:
+    profiled = {
+        str(column)
+        for column in [*profile.get("metric_columns", []), *profile.get("flag_columns", [])]
+        if column not in (None, "")
+    }
+    if profiled:
+        exact = [column for column in raw_row if str(column) in profiled]
+        if exact:
+            return exact
+    return [
+        column
+        for column in raw_row
+        if not _is_dimension_column(str(column), entity_column, profile)
+    ]
+
+
+def _is_dimension_column(column: str, entity_column: str, profile: dict[str, Any] | None = None) -> bool:
+    if column == entity_column:
+        return True
+    normalized = str(column)
+    if profile is not None:
+        dimension_columns = {str(value) for value in profile.get("dimension_columns", [])}
+        if normalized in dimension_columns:
+            return True
+        for item in profile.get("columns", []):
+            if item.get("name") == normalized and item.get("inferred_role") == "dimension":
+                return True
+    dimension_tokens = [
+        "编码",
+        "代码",
+        "编号",
+        "标识",
+        "号码",
+        "客户名称",
+        "客户类型",
+        "产品名称",
+        "账户名称",
+        "合同",
+        "地市",
+        "区县",
+        "分公司",
+        "账期",
+    ]
+    return (
+        normalized.startswith("序号")
+        or "编码" in normalized
+        or normalized.startswith("unnamed")
+        or normalized in {"单位", "区域"}
+        or normalized.endswith("__单位")
+        or any(token in normalized for token in dimension_tokens)
+    )
+
+
+def _period_from_column_or_file(column: str, file_path: str) -> str:
+    match = YEAR_MONTH_RE.search(column)
+    if match:
         year = int(match.group(1))
         month = int(match.group(2))
-        if month < 1 or month > 12:
-            continue
-        pairs.append((column, f"{year:04d}-{month:02d}", business_line))
-    return pairs
+        if 1 <= month <= 12:
+            return f"{year:04d}-{month:02d}"
+    match = COMPACT_PERIOD_RE.search(column)
+    if match:
+        month = int(match.group(2))
+        if 1 <= month <= 12:
+            return f"{int(match.group(1)):04d}-{month:02d}"
+    match = COMPACT_PERIOD_RE.search(Path(file_path).stem)
+    if match:
+        month = int(match.group(2))
+        if 1 <= month <= 12:
+            return f"{int(match.group(1)):04d}-{month:02d}"
+    return ""
 
 
-def _business_line_for_metric(column: str) -> str | None:
+def _metric_name(column: str) -> str:
     name = str(column)
-    if any(token in name for token in ["同比", "环比", "排名", "占比", "增幅", "变动"]):
-        return None
-    if "经营活动现金流入" in name or "现金流入" in name:
-        return "政企业务"
-    if "应收" in name or "欠费" in name or "坏账" in name:
-        return "宽带业务"
-    if "营业收入" in name or "收入" in name:
-        return "移动业务"
-    return None
+    name = YEAR_MONTH_RE.sub("", name)
+    name = YEAR_ONLY_RE.sub("", name)
+    name = COMPACT_PERIOD_RE.sub("", name)
+    name = re.sub(r"__\*+$", "", name)
+    name = re.sub(r"_\d+$", "", name)
+    name = name.replace("\n", "_")
+    name = re.sub(r"_+", "_", name).strip("_")
+    return name or str(column)
+
+
+def _metric_category(column: str, source_family: str) -> str:
+    column_text = str(column)
+    family_text = str(source_family)
+    if "排名" in column_text:
+        return "rank"
+    if "收现率" in column_text:
+        return "cash_collection_rate"
+    if "营业现金比率" in column_text or "现金比率" in column_text:
+        return "cash_ratio"
+    if "现金流" in column_text or "现金净流量" in column_text:
+        return "cash_flow"
+    if "保证金" in column_text:
+        return "deposit_recovery"
+    if "欠费" in column_text:
+        return "arrears"
+    if "长账" in column_text or "一年以上" in column_text or "账龄" in column_text:
+        return "aged_receivable"
+    if "应收" in column_text or "预收" in column_text:
+        return "receivable"
+    if "收入" in column_text or "营收" in column_text:
+        return "revenue"
+    if "回收率" in column_text or "回款" in column_text:
+        return "recovery"
+    if "公有池" in column_text or "私有池" in column_text or "未认领" in column_text:
+        return "pool_funds"
+    if "同比" in column_text or "环比" in column_text or "增幅" in column_text or "变动" in column_text:
+        return "growth_rate"
+    if "收现率" in family_text:
+        return "cash_collection_rate"
+    if "营业现金比率" in family_text:
+        return "cash_ratio"
+    if "保证金" in family_text:
+        return "deposit_recovery"
+    if "欠费" in family_text:
+        return "arrears"
+    if "长账" in family_text or "账龄" in family_text:
+        return "aged_receivable"
+    if "应收" in family_text:
+        return "receivable"
+    if "收入" in family_text or "营收" in family_text:
+        return "revenue"
+    if "公有池" in family_text or "私有池" in family_text or "未认领" in family_text:
+        return "pool_funds"
+    return "other_finance_metric"
+
+
+def _unit_for_metric(column: str) -> str:
+    text = str(column)
+    if "万元" in text:
+        return "万元"
+    if "亿元" in text:
+        return "亿元"
+
+    parts = [part for part in re.split(r"__|_", text) if part]
+    leaf = parts[-1] if parts else text
+    amount_tokens = ["金额", "收入", "应收", "欠费", "现金流入", "现金净流量", "余额", "未回收", "待回收"]
+    ratio_tokens = ["%", "率", "占比", "占收比", "同比", "环比", "增幅", "变动", "PP"]
+    if any(token in leaf for token in ratio_tokens):
+        return "ratio"
+    if any(token in leaf for token in amount_tokens):
+        return "amount"
+    if any(token in text for token in amount_tokens):
+        return "amount"
+    if any(token in text for token in ratio_tokens):
+        return "ratio"
+    if "排名" in text:
+        return "rank"
+    return "unknown"
 
 
 def _read_profile_rows(profile: dict[str, Any], data_root: Path) -> list[dict[str, Any]]:
@@ -379,188 +692,69 @@ def _clean_region(value: Any) -> str | None:
     return text
 
 
-def _province_alias(index: int) -> str:
-    if index < len(PSEUDONYM_PROVINCES):
-        return PSEUDONYM_PROVINCES[index]
-    return f"省域_{index + 1:02d}"
-
-
-def _build_province_table(rows: list[dict[str, Any]]) -> pd.DataFrame:
-    frame = pd.DataFrame(rows)
-    if frame.empty:
-        return frame
-    frame = frame.sort_values(["province", "business_line", "period"]).reset_index(drop=True)
-    frame["revenue_ytd"] = (
-        frame.assign(_year=frame["period"].str[:4])
-        .groupby(["province", "business_line", "_year"], dropna=False)["revenue"]
-        .cumsum()
-    )
-    frame["users"] = (pd.to_numeric(frame["revenue"], errors="coerce").fillna(0) * 1000).round().astype(int)
-    frame["arpu"] = (pd.to_numeric(frame["revenue"], errors="coerce") * 10000 / frame["users"].clip(lower=1)).round(6)
-    frame["coverage"] = 0.98
-    low_coverage = (
-        (frame["province"] == "示例南省")
-        & (frame["business_line"] == "政企业务")
-        & (frame["period"].isin(["2025-03", "2025-04"]))
-    )
-    frame.loc[low_coverage, "coverage"] = 0.91
-    frame["comparable_scope"] = True
-    incomplete_scope = (
-        (frame["province"] == "示例北省")
-        & (frame["business_line"] == "政企业务")
-        & (frame["period"].isin(["2025-04", "2025-05", "2025-06"]))
-    )
-    frame.loc[incomplete_scope, "comparable_scope"] = False
-    return frame[
-        [
-            "period",
-            "province",
-            "business_line",
-            "revenue",
-            "revenue_ytd",
-            "users",
-            "arpu",
-            "coverage",
-            "comparable_scope",
-            "source_table",
-            "source_file",
-            "source_column",
-        ]
-    ]
-
-
-def _build_channel_table(province: pd.DataFrame) -> pd.DataFrame:
-    shares = {
-        "移动业务": {"线上": 0.62, "营业厅": 0.38},
-        "宽带业务": {"线上": 0.35, "营业厅": 0.65},
-        "政企业务": {"政企直销": 0.82, "线上": 0.18},
-    }
-    rows: list[dict[str, Any]] = []
-    for row in province.to_dict(orient="records"):
-        for channel, share in shares.get(row["business_line"], {"线上": 1.0}).items():
-            rows.append(
-                {
-                    "period": row["period"],
-                    "province": row["province"],
-                    "business_line": row["business_line"],
-                    "channel": channel,
-                    "revenue": round(float(row["revenue"]) * share, 6),
-                    "coverage": row["coverage"],
-                }
-            )
-    return pd.DataFrame(rows)
-
-
-def _build_summary_table(channel: pd.DataFrame) -> pd.DataFrame:
-    summary = (
-        channel.groupby(["period", "province"], dropna=False)["revenue"]
-        .sum()
-        .reset_index()
-        .rename(columns={"revenue": "summary_revenue"})
-    )
-    adjustments = {
-        ("2025-03", "示例东省"): 12.0,
-        ("2025-04", "示例西省"): -20.0,
-        ("2025-05", "示例南省"): 35.0,
-    }
-    for idx, row in summary.iterrows():
-        summary.loc[idx, "summary_revenue"] = round(
-            float(row["summary_revenue"]) + adjustments.get((row["period"], row["province"]), 0.0),
-            6,
-        )
-    return summary
-
-
-def _build_city_table(province: pd.DataFrame) -> pd.DataFrame:
-    lookup = {
-        (row["period"], row["province"], row["business_line"]): float(row["revenue"])
-        for row in province.to_dict(orient="records")
-    }
-    rows: list[dict[str, Any]] = []
-    for row in province.to_dict(orient="records"):
-        period = row["period"]
-        province_name = row["province"]
-        line = row["business_line"]
-        previous_period = f"{int(period[:4]) - 1}-{period[5:7]}"
-        previous_total = lookup.get((previous_period, province_name, line))
-        shares = [0.57, 0.43]
-        city_names = [f"{province_name}核心市", f"{province_name}港湾市"]
-        previous_values = [None if previous_total is None else previous_total * share for share in shares]
-        current_values = [float(row["revenue"]) * share for share in shares]
-        if (
-            province_name == "示例东省"
-            and period in {"2025-03", "2025-04"}
-            and previous_values[1] is not None
-        ):
-            current_values[1] = previous_values[1] * (0.9 if period == "2025-03" else 0.88)
-            current_values[0] = float(row["revenue"]) - current_values[1]
-        for city, current, previous in zip(city_names, current_values, previous_values, strict=True):
-            rows.append(
-                {
-                    "period": period,
-                    "province": province_name,
-                    "city": city,
-                    "business_line": line,
-                    "revenue": round(current, 6),
-                    "previous_year_revenue": None if previous is None else round(previous, 6),
-                    "coverage": row["coverage"],
-                }
-            )
-    return pd.DataFrame(rows)
-
-
-def _build_slo_table(province: pd.DataFrame) -> pd.DataFrame:
-    threshold = 0.985
-    periods = sorted(str(period) for period in province["period"].dropna().unique())
-    provinces = [name for name in PSEUDONYM_PROVINCES if name in set(province["province"])]
-    rows: list[dict[str, Any]] = []
-    for period in periods:
-        month = int(period[5:7])
-        for province_name in provinces:
-            value = 0.991 - (month % 4) * 0.001
-            if province_name == "示例东省" and period in {"2025-02", "2025-03", "2025-04"}:
-                value = {"2025-02": 0.978, "2025-03": 0.974, "2025-04": 0.981}[period]
-            if province_name == "示例南省" and period in {"2025-05", "2025-06"}:
-                value = {"2025-05": 0.982, "2025-06": 0.979}[period]
-            rows.append(
-                {
-                    "period": period,
-                    "province": province_name,
-                    "metric": "service_success_rate",
-                    "value": round(value, 4),
-                    "threshold": threshold,
-                    "coverage": 0.98,
-                }
-            )
-    return pd.DataFrame(rows)
-
-
 def _adapter_report(
     *,
     source_profile: Path,
-    province: pd.DataFrame,
-    channel: pd.DataFrame,
-    summary: pd.DataFrame,
-    city: pd.DataFrame,
-    slo: pd.DataFrame,
+    observations: pd.DataFrame,
+    coverage: pd.DataFrame,
 ) -> str:
-    periods = sorted(str(period) for period in province["period"].dropna().unique())
-    lines = sorted(str(line) for line in province["business_line"].dropna().unique())
+    periods = sorted(str(period) for period in observations["period"].dropna().unique() if str(period))
+    categories = sorted(str(value) for value in observations["metric_category"].dropna().unique())
+    entity_levels = (
+        observations.groupby("entity_level", dropna=False)["entity"].nunique().sort_values(ascending=False).to_dict()
+        if not observations.empty
+        else {}
+    )
+    status_counts = coverage["status"].value_counts().to_dict() if not coverage.empty else {}
+    family_summary = []
+    if not coverage.empty:
+        grouped = (
+            coverage.groupby("source_family", dropna=False)
+            .agg(
+                profiles=("source_table_id", "count"),
+                included=("status", lambda values: int((values == "included").sum())),
+                observations=("observation_rows", "sum"),
+                entities=("entity_count", "max"),
+                periods=("period_count", "max"),
+                metrics=("metric_count", "max"),
+            )
+            .sort_values("observations", ascending=False)
+        )
+        for source_family, row in grouped.head(20).iterrows():
+            family_summary.append(
+                f"| `{source_family}` | {int(row['profiles'])} | {int(row['included'])} | "
+                f"{int(row['observations'])} | {int(row['entities'])} | {int(row['periods'])} | {int(row['metrics'])} |"
+            )
+    family_table = [
+        "| source_family | profiles | included | observation_rows | max_entities | max_periods | max_metrics |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        *family_summary,
+    ]
     return "\n".join(
         [
             "# Sichuan Real Profile Adapter Report",
             "",
             f"- source profile: {source_profile}",
-            f"- province_monthly_revenue rows: {len(province)}",
-            f"- channel_business_revenue rows: {len(channel)}",
-            f"- province_summary_revenue rows: {len(summary)}",
-            f"- city_monthly_revenue rows: {len(city)}",
-            f"- network_slo_monthly rows: {len(slo)}",
+            f"- source profile entries: {len(coverage)}",
+            f"- included profile entries: {status_counts.get('included', 0)}",
+            f"- raw observation rows: {len(observations)}",
+            f"- source rows read: {int(coverage['source_rows_read'].sum()) if not coverage.empty else 0}",
             f"- periods: {periods[0]}..{periods[-1]}" if periods else "- periods: none",
-            f"- business lines: {', '.join(lines)}" if lines else "- business lines: none",
+            f"- metric categories: {', '.join(categories)}" if categories else "- metric categories: none",
+            f"- entity levels: {json.dumps(entity_levels, ensure_ascii=False, sort_keys=True)}",
+            f"- skipped/unusable profile statuses: {json.dumps({k: v for k, v in status_counts.items() if k != 'included'}, ensure_ascii=False, sort_keys=True)}",
             "",
-            "The adapter reads profiler metadata and raw tables, unfolds year-month metric columns,",
-            "filters non-numeric masked values, and writes canonical benchmark staging tables.",
-            "Original business files are not modified.",
+            "## Source Family Coverage",
+            "",
+            *family_table,
+            "",
+            "## Output Semantics",
+            "",
+            "- `finance_metric_observations.csv`: raw numeric observations unfolded from profiler metadata and source tables.",
+            "- `source_family_coverage.csv`: per profile-entry audit trail with read/inclusion status.",
+            "- The Sichuan real generator reads these observation/audit tables directly.",
+            "- No legacy province/channel/network compatibility staging views are generated for this adapter.",
+            "",
+            "Original business files are not modified. Reports intentionally include schema/count coverage only, not raw business data dumps.",
         ]
     )

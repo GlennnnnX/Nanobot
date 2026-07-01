@@ -472,6 +472,12 @@ Private-data workflow 建议始终加 `--no-synthetic-fallback`。如果 `output
 <output-dir>/_adapted_sichuan_real/
 ```
 
+这个 adapter 会先展开 raw source tables 到 `tables/finance_metric_observations.csv`，再写出 `tables/source_family_coverage.csv`、`tables/adapter_manifest.json` 和 `adapter_report.md`。报告只记录 coverage、row count、source family 和 output semantics，不 dump raw business rows。
+
+真实 Sichuan generation 会直接基于 `finance_metric_observations.csv` 和 `source_family_coverage.csv` 的 finance-specific program families 生成问题，不再写入或依赖旧的 province/channel/network canonical staging views。旧 canonical tables 只服务 synthetic smoke fixture 或已经是 canonical shape 的输入。
+
+Finance-specific sampler 会过滤明显 amount-like 的 ratio breach 候选、去重 bounded evidence rows，并在抽样前尽量交错 entity grain / source family，降低单一 city/source family 过度集中。
+
 如需禁用：
 
 ```bash

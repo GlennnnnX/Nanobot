@@ -14,18 +14,18 @@ def render_question(spec: ProgramSpec, *, mode: str = "explicit_tables", data_fi
     if family == "A_yoy_contribution_decomposition":
         body = (
             f"在 coverage >= 95% 且 comparable_scope 为真的省份中，"
-            f"{params['period']} {params['business_line']}收入同比增长由哪个省贡献最大？"
-            "请给出该省当前收入、去年同期收入、增长额、全国增长额和贡献率。"
+            f"{params['period']} {params['business_line']}指标值同比增长由哪个省贡献最大？"
+            "请给出该省当前值、去年同期值、增长额、全国增长额和贡献率。"
         )
     elif family == "B_hierarchical_reversal":
         body = (
-            f"{params['province']}在{params['period']}整体收入同比为正时，"
+            f"{params['province']}在{params['period']}整体指标值同比为正时，"
             f"地市层面是否存在连续{params['min_len']}个月同比为负的地市？"
             "如果存在，请列出这些地市及其负增长合计。"
         )
     elif family == "C_cumulative_to_monthly_definition_switch":
         body = (
-            f"如果表中收入字段是累计值，请先转换为当月值，再判断"
+            f"如果表中指标字段是累计值，请先转换为当月值，再判断"
             f"{params['period']} {params['business_line']}哪个省环比下降最大。"
             "请给出当月值、上月值、下降额和环比。"
         )
@@ -37,8 +37,8 @@ def render_question(spec: ProgramSpec, *, mode: str = "explicit_tables", data_fi
     elif family == "E_coverage_rule_scope":
         body = (
             "只在计算 SLO/coverage-sensitive 指标时使用 coverage >= 95% 过滤。"
-            f"对于普通收入 accounting calculation，不应错误过滤。请计算{params['period']} "
-            f"{params['business_line']}全国收入，并说明 coverage rule 是否适用。"
+            f"对于普通财务指标 accounting calculation，不应错误过滤。请计算{params['period']} "
+            f"{params['business_line']}全国指标值，并说明 coverage rule 是否适用。"
         )
     elif family == "F_abstention_insufficient_evidence":
         body = (
@@ -48,7 +48,7 @@ def render_question(spec: ProgramSpec, *, mode: str = "explicit_tables", data_fi
         )
     elif family == "G_primary_driver_ranking_with_hedge":
         body = (
-            f"{params['period']}全国收入较{params['previous_period']}下降主要由哪些省/业务线驱动？"
+            f"{params['period']}全国指标值较{params['previous_period']}下降主要由哪些省/指标线驱动？"
             f"请排名 top-{params['k']} 并用贡献率支持；注意不能把贡献排名写成确定因果。"
         )
     elif family == "H_boundary_sustained_incident":
