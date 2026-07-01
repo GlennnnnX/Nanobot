@@ -3,6 +3,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 from hybrid_benchmark.io_utils import write_jsonl
 from hybrid_benchmark.review_report import build_review_report_html, load_session_rows
 from hybrid_benchmark.scripts.build_review_report import main
@@ -384,3 +386,58 @@ def test_build_review_report_cli_writes_html(monkeypatch, tmp_path: Path, capsys
     assert "missing_final_answer" in html
     assert "visible output" in html
     assert "wrote review report" in capsys.readouterr().out
+
+
+def test_build_review_report_cli_requires_task_metadata(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    results_path = tmp_path / "results.jsonl"
+    scores_path = tmp_path / "scores.jsonl"
+    out_path = tmp_path / "review.html"
+    write_jsonl(
+        results_path,
+        [
+            {
+                "task_id": "timeseries_exam:timeseries_exam_2",
+                "source": "timeseries_exam",
+                "track": "ts_exam",
+                "run_status": "ok",
+                "run_error": "",
+                "duration_s": 6.3,
+                "stdout": "Final answer: No",
+                "stderr": "",
+            }
+        ],
+    )
+    write_jsonl(
+        scores_path,
+        [
+            {
+                "task_id": "timeseries_exam:timeseries_exam_2",
+                "status": "needs_review",
+                "reason": "free-form heuristic review",
+            }
+        ],
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "build_review_report.py",
+            "--results",
+            str(results_path),
+            "--scores",
+            str(scores_path),
+            "--out",
+            str(out_path),
+        ],
+    )
+
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+
+    assert exc_info.value.code == 2
+    assert "--tasks or --pool" in capsys.readouterr().err
+    assert not out_path.exists()

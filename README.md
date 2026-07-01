@@ -328,15 +328,15 @@ Summary 会报告：
 
 ```bash
 python3 -m hybrid_benchmark.scripts.build_review_report \
+  --pool outputs/benchmark_pool/benchmark_pool.jsonl \
   --results /tmp/nanobot_public_baseline_probe_results.jsonl \
   --scores /tmp/nanobot_public_baseline_probe_scores.jsonl \
-  --tasks data/raw/timeseries_exam/tasks.jsonl \
   --summary /tmp/nanobot_public_baseline_probe_summary.md \
   --sessions /tmp/nanobot_public_baseline_probe_workspace/sessions \
   --out /tmp/nanobot_public_baseline_probe_review.html
 ```
 
-如果已经有 canonical pool，也可以用 `--pool outputs/benchmark_pool/benchmark_pool.jsonl` 代替 `--tasks`。生成的 HTML 可以直接用浏览器打开，不需要启动 dev server。
+也可以用 source-specific `--tasks data/raw/<source>/tasks.jsonl` 代替 canonical `--pool`。`--pool` / `--tasks` 必须覆盖 `results.jsonl` 中的 task ids；否则命令会 fail fast，避免生成 Question / Gold answer 为空的 review report。生成的 HTML 可以直接用浏览器打开，不需要启动 dev server。
 
 Report 会聚合：
 

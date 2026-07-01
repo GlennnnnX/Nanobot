@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from typing import Any
 
 if __package__ in {None, ""}:
     import sys
@@ -24,6 +25,39 @@ def _read_optional_text(path: Path | None) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def _task_lookup(tasks: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    lookup: dict[str, dict[str, Any]] = {}
+    for task in tasks:
+        task_id = task.get("task_id")
+        raw_id = task.get("id")
+        source = task.get("source")
+        if task_id:
+            lookup[str(task_id)] = task
+        if raw_id:
+            lookup[str(raw_id)] = task
+        if source and raw_id:
+            lookup[f"{source}:{raw_id}"] = task
+    return lookup
+
+
+def _has_task_metadata(task_id: str, lookup: dict[str, dict[str, Any]]) -> bool:
+    if task_id in lookup:
+        return True
+    if ":" in task_id:
+        suffix = task_id.rsplit(":", 1)[1]
+        return suffix in lookup
+    return False
+
+
+def _missing_task_ids(results: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> list[str]:
+    lookup = _task_lookup(tasks)
+    return [
+        str(result.get("task_id") or "unknown")
+        for result in results
+        if not _has_task_metadata(str(result.get("task_id") or ""), lookup)
+    ]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--results", type=Path, required=True)
@@ -35,11 +69,28 @@ def main() -> int:
     parser.add_argument("--sessions", type=Path)
     args = parser.parse_args()
 
+    results = read_jsonl(args.results)
+    scores = read_jsonl(args.scores)
     task_path = args.tasks or args.pool
+    if results and task_path is None:
+        parser.error(
+            "review report requires --tasks or --pool so Question, Gold answer, "
+            "and Input context can be populated."
+        )
+    tasks = _read_optional_jsonl(task_path)
+    missing_task_ids = _missing_task_ids(results, tasks)
+    if missing_task_ids:
+        preview = ", ".join(missing_task_ids[:5])
+        suffix = "" if len(missing_task_ids) <= 5 else f", ... (+{len(missing_task_ids) - 5} more)"
+        parser.error(
+            f"task metadata missing for {len(missing_task_ids)} result task(s): "
+            f"{preview}{suffix}. Pass the matching --pool or --tasks file."
+        )
+
     html = build_review_report_html(
-        results=read_jsonl(args.results),
-        scores=read_jsonl(args.scores),
-        tasks=_read_optional_jsonl(task_path),
+        results=results,
+        scores=scores,
+        tasks=tasks,
         sessions_by_task_id=load_session_rows(args.sessions),
         summary_markdown=_read_optional_text(args.summary),
         results_path=str(args.results),
