@@ -94,6 +94,8 @@ def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path
     assert result["returncode"] == 0
     assert result["stdout"] == "Reasoning\nFinal answer: OK"
     assert result["stderr"] == ""
+    assert result["final_answer"] == "OK"
+    assert result["final_answer_source"] == "stdout"
     assert result["runner_backend"] == "nanobot"
     assert result["run_status"] == "ok"
     assert result["run_error"] == ""
@@ -101,6 +103,38 @@ def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path
     assert result["prompt_metadata"]["input_file_count"] == 1
     assert result["timeout_s"] == 10
     assert result["timed_out"] is False
+
+
+def test_run_task_with_nanobot_prefers_session_final_answer(monkeypatch, tmp_path: Path) -> None:
+    task = canonical_task(tmp_path, task_id="ts_skill:session-final")
+    workspace = tmp_path / "workspace"
+
+    def fake_run(*args, **kwargs):
+        session_dir = workspace / "sessions"
+        session_dir.mkdir(parents=True)
+        (session_dir / "hybrid_ts_skill_session-final.jsonl").write_text(
+            json.dumps({"role": "assistant", "content": "Draft\nFinal answer: session-ok"}) + "\n",
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="Wrapper banner\nFinal answer: stdout-wrong\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=task,
+        config_path=tmp_path / "config.json",
+        workspace=workspace,
+        timeout_s=10,
+    )
+
+    assert result["run_status"] == "ok"
+    assert result["final_answer"] == "session-ok"
+    assert result["final_answer_source"] == "session"
 
 
 def test_run_task_with_nanobot_returns_timeout_result(monkeypatch, tmp_path: Path) -> None:
@@ -332,6 +366,199 @@ def test_cli_writes_filtered_results(monkeypatch, tmp_path: Path, capsys) -> Non
     rows = read_jsonl(out_path)
     assert [row["task_id"] for row in rows] == ["ts_skill:001"]
     assert "wrote 1 results" in capsys.readouterr().out
+
+
+def test_cli_incremental_resume_skips_existing_results(monkeypatch, tmp_path: Path, capsys) -> None:
+    pool_path = tmp_path / "pool.jsonl"
+    write_jsonl(
+        pool_path,
+        [
+            canonical_task(tmp_path, task_id="ts_skill:001"),
+            canonical_task(tmp_path, task_id="ts_skill:002"),
+        ],
+    )
+    out_path = tmp_path / "results.jsonl"
+    write_jsonl(out_path, [{"task_id": "ts_skill:001", "run_status": "ok"}])
+    called_task_ids: list[str] = []
+
+    def fake_run_task_with_nanobot(**kwargs):
+        called_task_ids.append(kwargs["task"]["task_id"])
+        return {
+            "task_id": kwargs["task"]["task_id"],
+            "source": kwargs["task"]["source"],
+            "track": kwargs["task"]["track"],
+            "returncode": 0,
+            "duration_s": 0.01,
+            "stdout": "Final answer: OK",
+            "stderr": "",
+            "final_answer": "OK",
+            "final_answer_source": "stdout",
+            "runner_backend": "nanobot",
+            "run_status": "ok",
+            "run_error": "",
+            "prompt_metadata": {"answer_contract": kwargs["task"]["answer_contract"]},
+        }
+
+    monkeypatch.setattr(
+        "hybrid_benchmark.scripts.run_nanobot_pool.run_task_with_nanobot",
+        fake_run_task_with_nanobot,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nanobot_pool.py",
+            "--pool",
+            str(pool_path),
+            "--config",
+            str(tmp_path / "config.json"),
+            "--workspace",
+            str(tmp_path / "workspace"),
+            "--out",
+            str(out_path),
+            "--incremental",
+            "--resume",
+        ],
+    )
+
+    assert main() == 0
+
+    rows = read_jsonl(out_path)
+    assert called_task_ids == ["ts_skill:002"]
+    assert [row["task_id"] for row in rows] == ["ts_skill:001", "ts_skill:002"]
+    assert "1 resumed, 1 newly run" in capsys.readouterr().out
+
+
+def test_cli_incremental_resume_repairs_trailing_partial_jsonl(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    pool_path = tmp_path / "pool.jsonl"
+    write_jsonl(
+        pool_path,
+        [
+            canonical_task(tmp_path, task_id="ts_skill:001"),
+            canonical_task(tmp_path, task_id="ts_skill:002"),
+        ],
+    )
+    out_path = tmp_path / "results.jsonl"
+    out_path.write_text(
+        json.dumps({"task_id": "ts_skill:001", "run_status": "ok"}) + "\n"
+        '{"task_id": "ts_skill:partial"',
+        encoding="utf-8",
+    )
+    called_task_ids: list[str] = []
+
+    def fake_run_task_with_nanobot(**kwargs):
+        called_task_ids.append(kwargs["task"]["task_id"])
+        return {
+            "task_id": kwargs["task"]["task_id"],
+            "source": kwargs["task"]["source"],
+            "track": kwargs["task"]["track"],
+            "returncode": 0,
+            "duration_s": 0.01,
+            "stdout": "Final answer: OK",
+            "stderr": "",
+            "final_answer": "OK",
+            "final_answer_source": "stdout",
+            "runner_backend": "nanobot",
+            "run_status": "ok",
+            "run_error": "",
+            "prompt_metadata": {"answer_contract": kwargs["task"]["answer_contract"]},
+        }
+
+    monkeypatch.setattr(
+        "hybrid_benchmark.scripts.run_nanobot_pool.run_task_with_nanobot",
+        fake_run_task_with_nanobot,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nanobot_pool.py",
+            "--pool",
+            str(pool_path),
+            "--config",
+            str(tmp_path / "config.json"),
+            "--workspace",
+            str(tmp_path / "workspace"),
+            "--out",
+            str(out_path),
+            "--incremental",
+            "--resume",
+        ],
+    )
+
+    assert main() == 0
+
+    rows = read_jsonl(out_path)
+    assert called_task_ids == ["ts_skill:002"]
+    assert [row["task_id"] for row in rows] == ["ts_skill:001", "ts_skill:002"]
+    assert "1 resumed, 1 newly run" in capsys.readouterr().out
+
+
+def test_cli_parallel_workers_use_per_task_workspaces(monkeypatch, tmp_path: Path) -> None:
+    pool_path = tmp_path / "pool.jsonl"
+    write_jsonl(
+        pool_path,
+        [
+            canonical_task(tmp_path, task_id="ts_skill:001"),
+            canonical_task(tmp_path, task_id="tablebench:002"),
+        ],
+    )
+    out_path = tmp_path / "results.jsonl"
+    used_workspaces: list[Path] = []
+
+    def fake_run_task_with_nanobot(**kwargs):
+        used_workspaces.append(kwargs["workspace"])
+        return {
+            "task_id": kwargs["task"]["task_id"],
+            "source": kwargs["task"]["source"],
+            "track": kwargs["task"]["track"],
+            "returncode": 0,
+            "duration_s": 0.01,
+            "stdout": "Final answer: OK",
+            "stderr": "",
+            "final_answer": "OK",
+            "final_answer_source": "stdout",
+            "runner_backend": "nanobot",
+            "run_status": "ok",
+            "run_error": "",
+            "prompt_metadata": {"answer_contract": kwargs["task"]["answer_contract"]},
+        }
+
+    monkeypatch.setattr(
+        "hybrid_benchmark.scripts.run_nanobot_pool.run_task_with_nanobot",
+        fake_run_task_with_nanobot,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nanobot_pool.py",
+            "--pool",
+            str(pool_path),
+            "--config",
+            str(tmp_path / "config.json"),
+            "--workspace",
+            str(tmp_path / "workspace"),
+            "--out",
+            str(out_path),
+            "--incremental",
+            "--parallel-workers",
+            "2",
+        ],
+    )
+
+    assert main() == 0
+
+    rows = read_jsonl(out_path)
+    assert {row["task_id"] for row in rows} == {"ts_skill:001", "tablebench:002"}
+    assert set(used_workspaces) == {
+        tmp_path / "workspace/parallel_workspaces/ts_skill_001",
+        tmp_path / "workspace/parallel_workspaces/tablebench_002",
+    }
 
 
 def test_run_nanobot_pool_script_direct_help_works() -> None:

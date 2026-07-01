@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +12,7 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
-from hybrid_benchmark.runner import run_task_with_nanobot
+from hybrid_benchmark.runner import run_task_with_nanobot, _sanitize_task_id
 
 
 def filter_tasks(
@@ -34,6 +36,64 @@ def filter_tasks(
     return selected
 
 
+def _read_existing_results(path: Path, *, repair_trailing_partial: bool = False) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    truncate_at: int | None = None
+    with path.open("rb") as handle:
+        line_number = 0
+        while True:
+            offset = handle.tell()
+            line = handle.readline()
+            if not line:
+                break
+            line_number += 1
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                rows.append(json.loads(stripped.decode("utf-8")))
+            except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+                remainder = handle.read()
+                if repair_trailing_partial and not remainder.strip():
+                    truncate_at = offset
+                    break
+                raise ValueError(f"{path}:{line_number}: invalid JSONL: {exc}") from exc
+    if truncate_at is not None:
+        with path.open("r+b") as handle:
+            handle.truncate(truncate_at)
+    return rows
+
+
+def _append_jsonl(path: Path, row: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        handle.flush()
+
+
+def _workspace_for_task(base_workspace: Path, task: dict[str, Any], *, parallel: bool) -> Path:
+    if not parallel:
+        return base_workspace
+    return base_workspace / "parallel_workspaces" / _sanitize_task_id(str(task["task_id"]))
+
+
+def _run_one(
+    *,
+    task: dict[str, Any],
+    config_path: Path,
+    workspace: Path,
+    timeout_s: int,
+) -> dict[str, Any]:
+    return run_task_with_nanobot(
+        task=task,
+        config_path=config_path,
+        workspace=workspace,
+        timeout_s=timeout_s,
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pool", type=Path, default=Path("data/pool/benchmark_pool.jsonl"))
@@ -45,6 +105,17 @@ def main() -> int:
     parser.add_argument("--track")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--timeout-s", type=int, default=300)
+    parser.add_argument(
+        "--incremental",
+        action="store_true",
+        help="Append each result as soon as a task finishes instead of writing only at the end.",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Skip task_ids already present in --out and preserve existing rows.",
+    )
+    parser.add_argument("--parallel-workers", type=int, default=1)
     args = parser.parse_args()
 
     tasks = filter_tasks(
@@ -54,17 +125,65 @@ def main() -> int:
         track=args.track,
         limit=args.limit,
     )
-    results = [
-        run_task_with_nanobot(
+    if args.parallel_workers < 1:
+        parser.error("--parallel-workers must be >= 1")
+    existing_results = (
+        _read_existing_results(args.out, repair_trailing_partial=True) if args.resume else []
+    )
+    completed_ids = {str(result.get("task_id")) for result in existing_results}
+    remaining_tasks = [
+        task for task in tasks if not args.resume or str(task["task_id"]) not in completed_ids
+    ]
+    results = list(existing_results)
+    parallel = args.parallel_workers > 1
+
+    if args.incremental and not args.resume:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text("", encoding="utf-8")
+
+    def run_task(task: dict[str, Any]) -> dict[str, Any]:
+        return _run_one(
             task=task,
             config_path=args.config,
-            workspace=args.workspace,
+            workspace=_workspace_for_task(args.workspace, task, parallel=parallel),
             timeout_s=args.timeout_s,
         )
-        for task in tasks
-    ]
-    write_jsonl(args.out, results)
-    print(f"wrote {len(results)} results to {args.out}")
+
+    if parallel:
+        with ThreadPoolExecutor(max_workers=args.parallel_workers) as executor:
+            future_to_task = {executor.submit(run_task, task): task for task in remaining_tasks}
+            for future in as_completed(future_to_task):
+                result = future.result()
+                results.append(result)
+                if args.incremental:
+                    _append_jsonl(args.out, result)
+                print(
+                    "completed "
+                    f"{len(results)}/{len(tasks)} {result['task_id']} "
+                    f"run_status={result.get('run_status')} "
+                    f"run_error={result.get('run_error') or 'none'}",
+                    flush=True,
+                )
+    else:
+        for task in remaining_tasks:
+            result = run_task(task)
+            results.append(result)
+            if args.incremental:
+                _append_jsonl(args.out, result)
+            print(
+                "completed "
+                f"{len(results)}/{len(tasks)} {result['task_id']} "
+                f"run_status={result.get('run_status')} "
+                f"run_error={result.get('run_error') or 'none'}",
+                flush=True,
+            )
+
+    if not args.incremental:
+        write_jsonl(args.out, results)
+    print(
+        f"wrote {len(results)} results to {args.out} "
+        f"({len(existing_results)} resumed, {len(remaining_tasks)} newly run)"
+    )
     return 0
 
 

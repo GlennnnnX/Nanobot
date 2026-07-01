@@ -67,6 +67,34 @@ def test_raw_json_evaluator_accepts_final_answer_json() -> None:
     assert scored["status"] == "pass"
 
 
+def test_raw_json_evaluator_prefers_result_final_answer_field() -> None:
+    task = {
+        "task_id": "j4",
+        "answer_contract": "raw_json",
+        "gold_answer": {},
+        "validation": {},
+    }
+    result = {"stdout": "Wrapper text without JSON", "final_answer": '{"a": 1}'}
+
+    scored = evaluate_one(task, result)
+
+    assert scored["status"] == "pass"
+
+
+def test_raw_json_evaluator_uses_last_final_answer_marker() -> None:
+    task = {
+        "task_id": "j5",
+        "answer_contract": "raw_json",
+        "gold_answer": {},
+        "validation": {},
+    }
+    result = {"stdout": "Final answer: not json\nRetry\nFinal answer: {\"a\": 1}"}
+
+    scored = evaluate_one(task, result)
+
+    assert scored["status"] == "pass"
+
+
 def test_ranked_list_evaluator_top1() -> None:
     task = {
         "task_id": "r1",
@@ -92,7 +120,28 @@ def test_interval_evaluator_matches_evidence_terms() -> None:
     assert evaluate_one(task, result)["status"] == "pass"
 
 
-def test_sql_evaluator_needs_review() -> None:
+def test_interval_evaluator_matches_gold_answer_terms() -> None:
+    task = {
+        "task_id": "i2",
+        "answer_contract": "interval",
+        "gold_answer": {
+            "root_cause_window": [1527535260.0, 1527536189.0],
+            "effect_window": [1527536189.0, 1527536250.0],
+        },
+        "gold_evidence": [],
+        "validation": {},
+    }
+    result = {
+        "final_answer": (
+            "root cause: 1527535260.0 to 1527536189.0; "
+            "effect: 1527536189.0 to 1527536250.0"
+        )
+    }
+
+    assert evaluate_one(task, result)["status"] == "pass"
+
+
+def test_sql_evaluator_passes_normalized_exact_match() -> None:
     task = {
         "task_id": "s1",
         "answer_contract": "sql",
@@ -100,7 +149,21 @@ def test_sql_evaluator_needs_review() -> None:
         "validation": {},
     }
 
-    scored = evaluate_one(task, {"stdout": "select 1"})
+    scored = evaluate_one(task, {"final_answer": "SELECT 1;"})
+
+    assert scored["status"] == "pass"
+    assert scored["reason"] == "sql normalized exact match"
+
+
+def test_sql_evaluator_still_needs_review_without_exact_match() -> None:
+    task = {
+        "task_id": "s2",
+        "answer_contract": "sql",
+        "gold_answer": "select 1",
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"stdout": "select 2"})
 
     assert scored["status"] == "needs_review"
     assert "sql execution evaluator not wired" in scored["reason"]
@@ -110,7 +173,7 @@ def test_free_form_evaluator_needs_review() -> None:
     task = {
         "task_id": "f1",
         "answer_contract": "free_form",
-        "gold_answer": "review manually",
+        "gold_answer": {"expected": "review manually"},
         "validation": {},
     }
 
@@ -118,6 +181,57 @@ def test_free_form_evaluator_needs_review() -> None:
 
     assert scored["status"] == "needs_review"
     assert "free-form" in scored["reason"]
+
+
+def test_free_form_scalar_evaluator_passes_exact_tablebench_answer() -> None:
+    task = {
+        "task_id": "tb1",
+        "source": "tablebench",
+        "answer_contract": "free_form",
+        "gold_answer": "58.31",
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": "58.31"})
+
+    assert scored["status"] == "pass"
+    assert scored["reason"] == "scalar numeric matched"
+
+
+def test_free_form_scalar_evaluator_does_not_pass_first_number_in_prose() -> None:
+    task = {
+        "task_id": "tb2",
+        "source": "tablebench",
+        "answer_contract": "free_form",
+        "gold_answer": "58.31",
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {"final_answer": "58.31 was an intermediate value; final answer is 60"},
+    )
+
+    assert scored["status"] == "needs_review"
+    assert scored["reason"] == "free-form heuristic review"
+
+
+def test_free_form_multiple_choice_accepts_underscore_question_type() -> None:
+    task = {
+        "task_id": "mc0",
+        "answer_contract": "free_form",
+        "gold_answer": "Increase",
+        "input_context": {
+            "question_type": "multiple_choice",
+            "options": ["Increase", "Remain the same", "Decrease"],
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": "Increase"})
+
+    assert scored["status"] == "pass"
+    assert scored["reason"] == "multiple-choice option matched"
 
 
 def test_free_form_multiple_choice_evaluator_fails_wrong_option() -> None:

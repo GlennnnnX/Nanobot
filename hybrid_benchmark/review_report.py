@@ -85,10 +85,17 @@ def _find_task(task_id: str, lookup: dict[str, dict[str, Any]]) -> dict[str, Any
 
 
 def _final_answer_payload(stdout: str) -> str:
-    match = _FINAL_ANSWER_RE.search(stdout)
-    if match is None:
+    matches = list(_FINAL_ANSWER_RE.finditer(stdout))
+    if not matches:
         return ""
-    return stdout[match.end() :].strip()
+    return stdout[matches[-1].end() :].strip()
+
+
+def _answer_text(result: dict[str, Any]) -> str:
+    final_answer = result.get("final_answer")
+    if isinstance(final_answer, str) and final_answer.strip():
+        return final_answer.strip()
+    return _final_answer_payload(str(result.get("stdout") or ""))
 
 
 def _normalize_option_text(value: Any) -> str:
@@ -110,9 +117,10 @@ def _matched_multiple_choice_option(text: str, options: list[Any]) -> str | None
 def _multiple_choice_content_taxonomy(stdout: str, task: dict[str, Any]) -> str:
     input_context = task.get("input_context") or {}
     options = input_context.get("options") or []
-    if input_context.get("question_type") != "multiple-choice" or not isinstance(options, list):
+    question_type = _normalize_option_text(input_context.get("question_type"))
+    if question_type not in {"multiple-choice", "multiple_choice"} or not isinstance(options, list):
         return ""
-    observed = _matched_multiple_choice_option(_final_answer_payload(stdout), options)
+    observed = _matched_multiple_choice_option(stdout, options)
     expected = _normalize_option_text(task.get("gold_answer"))
     if observed is None or not expected:
         return ""
@@ -124,16 +132,16 @@ def _multiple_choice_content_taxonomy(stdout: str, task: dict[str, Any]) -> str:
 def _suggest_taxonomy(result: dict[str, Any], score: dict[str, Any], task: dict[str, Any]) -> str:
     run_error = str(result.get("run_error") or "")
     run_status = str(result.get("run_status") or "")
-    stdout = str(result.get("stdout") or "")
+    answer_text = _answer_text(result)
     score_status = str(score.get("status") or "")
 
     if run_error:
         return run_error
     if run_status and run_status != "ok":
         return "format_contract_failure"
-    if stdout and not _FINAL_ANSWER_RE.search(stdout):
+    if str(result.get("stdout") or "") and not answer_text:
         return "format_contract_failure"
-    content_taxonomy = _multiple_choice_content_taxonomy(stdout, task)
+    content_taxonomy = _multiple_choice_content_taxonomy(answer_text, task)
     if content_taxonomy:
         return content_taxonomy
     if score_status == "needs_review":
@@ -209,7 +217,7 @@ def _render_task_card(
     task_id = str(result.get("task_id") or "unknown")
     taxonomy = _suggest_taxonomy(result, score, task)
     stdout = str(result.get("stdout") or "")
-    final_answer = _final_answer_payload(stdout)
+    final_answer = _answer_text(result)
     if not final_answer:
         final_answer = "未检测到 Final answer: 行"
     question = task.get("question") or task.get("prompt") or ""

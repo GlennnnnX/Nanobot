@@ -167,7 +167,7 @@ PYTHON=/path/to/python ./scripts/bootstrap_public_benchmarks.sh --help
 
 | source id | 上游公开来源 | 当前读取内容 | 本地 raw / canonical 输出 | 默认 public baseline |
 | --- | --- | --- | --- | --- |
-| `ts_skill` | Hugging Face dataset `Anonymous-Dataset-H/TS-Skill` | `ts_skill_qa.jsonl`，并记录可选 time-series asset URL | `data/raw/ts_skill/tasks.jsonl` -> `outputs/benchmark_pool/canonical/ts_skill.jsonl` | 默认排除，留给 skill/intervention 对照 |
+| `ts_skill` | Hugging Face dataset `Anonymous-Dataset-H/TS-Skill` | `ts_skill_qa.jsonl`，并下载对应 `.h5` time-series assets 到本地 | `data/raw/ts_skill/tasks.jsonl` -> `outputs/benchmark_pool/canonical/ts_skill.jsonl` | 默认排除，留给 skill/intervention 对照 |
 | `timeseries_exam` | Hugging Face dataset `AutonLab/TimeSeriesExam1` | `qa_dataset.json`，包含 time-series pattern / distribution / multiple-choice 问题 | `data/raw/timeseries_exam/tasks.jsonl` -> `outputs/benchmark_pool/canonical/timeseries_exam.jsonl` | 默认纳入 |
 | `tablebench` | Hugging Face dataset `Multilingual-Multimodal-NLP/TableBench` | `TableBench.jsonl`，包含 table QA / table protocol 类任务 | `data/raw/tablebench/tasks.jsonl` -> `outputs/benchmark_pool/canonical/tablebench.jsonl` | 默认纳入 |
 | `bird_interact` | Hugging Face dataset `birdsql/bird-interact-lite` | `bird_interact_data.jsonl`，并下载 schema / KB / column meaning support files | `data/raw/bird_interact_mini/tasks.jsonl` -> `outputs/benchmark_pool/canonical/bird_interact.jsonl` | 默认纳入 |
@@ -279,8 +279,13 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
   --workspace outputs/benchmark_pool/public50_baseline_workspace \
   --out outputs/benchmark_pool/public50_baseline_results.jsonl \
   --ids "$IDS" \
-  --timeout-s 240
+  --timeout-s 300 \
+  --incremental \
+  --resume \
+  --parallel-workers 3
 ```
+
+`--incremental` 会在每条 task 结束后立刻 append 到 `--out`，避免长跑中断后丢掉已完成结果；`--resume` 会跳过 `--out` 里已有的 `task_id`；`--parallel-workers` 会给每条 task 分配独立子 workspace，适合小并发跑 baseline slice。
 
 推荐 baseline 使用入库的 `nanobot_probe/configs/volcengine_no_thinking_100k.json`：它显式设置 `maxTokens: 100000` 和 `reasoningEffort: none`，避免长题目被 reasoning budget 吃完后只留下 empty visible content。`nanobot/configs/volcengine.json` 是本地 ignored runtime config，不随仓库提交；如果临时使用它，必须确认同样设置了 `maxTokens: 100000` 和 `reasoningEffort: none`。
 
@@ -343,7 +348,7 @@ Report 会聚合：
 
 Review 时建议先判断 runner 是否正常产出，再判断答案内容是否正确。`missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted` 这类 case 属于 runner / agent control failure，不要和 domain correctness 混在一起。Report 只展示 visible prompt / visible assistant output / tool calls metadata；即使 session row 里存在 `reasoning_content` 等字段，也不会渲染到 HTML。
 
-对于 `free_form` 但 `input_context.question_type == "multiple-choice"` 的 task，evaluator 和 report 会做保守的 exact option matching：如果 `Final answer:` 精确匹配某个 option，就和 `gold_answer` 比较，匹配则 `pass` / `content_correct_needs_review`，不匹配则 `fail` / `content_wrong`；无法唯一匹配 option 时仍保留 `needs_review`，交给人工 review。
+Runner 会优先从 Nanobot session trajectory 里读取最后一个 assistant `Final answer:`，找不到时才回退到 wrapped stdout；review report 和 evaluator 都使用这个解析后的 `final_answer` 字段。Evaluator 目前会自动处理：`numeric` tolerance、`raw_json` parse、`ranked_list` top item、`interval` evidence term matching、SQL normalized exact match、TimeSeriesExam multiple-choice exact option matching、TableBench-style scalar exact / numeric matching；剩余 free-form 或 SQL non-exact case 仍保留 `needs_review`。
 
 ## Evaluation harness：mock 和 real Nanobot
 
