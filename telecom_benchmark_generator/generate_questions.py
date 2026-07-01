@@ -7,6 +7,14 @@ from typing import Any
 import argparse
 import json
 
+from .finance_observation_programs import (
+    FINANCE_FAMILIES,
+    FINANCE_FAMILY_LABELS,
+    FinanceObservationExecutor,
+    FinanceObservationSampler,
+    finance_profile_has_observations,
+    render_finance_question,
+)
 from .program_executor import ProgramExecutor
 from .program_sampler import FAMILIES, ProgramSampler, ProgramSpec
 from .question_templates import render_question
@@ -52,8 +60,19 @@ def run_generation(
             profile_path = adapter.profile_dir
 
     registry = TableRegistry(profile_path, data_path)
-    sampler = ProgramSampler(registry, seed=seed)
-    executor = ProgramExecutor(registry)
+    use_finance_observations = finance_profile_has_observations(profile_path)
+    if use_finance_observations:
+        sampler = FinanceObservationSampler(registry, seed=seed)
+        executor = FinanceObservationExecutor(registry)
+        families = FINANCE_FAMILIES
+        family_labels = FINANCE_FAMILY_LABELS
+        question_renderer = render_finance_question
+    else:
+        sampler = ProgramSampler(registry, seed=seed)
+        executor = ProgramExecutor(registry)
+        families = FAMILIES
+        family_labels = LEGACY_FAMILY_LABELS
+        question_renderer = render_question
     strict_count = 30 if strict_schema_questions is None and num_questions >= 120 else strict_schema_questions or 0
     strict_count = max(0, min(strict_count, num_questions))
     normal_target = num_questions - strict_count
@@ -65,7 +84,7 @@ def run_generation(
     logs: list[dict[str, Any]] = []
 
     for spec in specs:
-        if len(accepted) >= normal_target and _family_floor_satisfied(accepted, min_per_family):
+        if len(accepted) >= normal_target and _family_floor_satisfied(accepted, min_per_family, families):
             break
         try:
             result = executor.execute(spec)
@@ -75,6 +94,7 @@ def run_generation(
                 item_index=len(accepted) + 1,
                 executor=executor,
                 mode=mode,
+                question_renderer=question_renderer,
             )
             errors = validate_benchmark_item(item)
             if errors:
@@ -98,11 +118,17 @@ def run_generation(
                 }
             )
 
+    if len(accepted) > normal_target:
+        accepted = accepted[:normal_target]
+        accepted_ids = {item["id"] for item in accepted}
+        logs = [item for item in logs if item["id"] in accepted_ids]
+
     accepted.extend(
         _backfill_family_minimum(
             accepted,
             start_index=len(accepted) + 1,
             min_per_family=min_per_family,
+            families=families,
         )
     )
     strict_items = _build_strict_schema_items(accepted, start_index=len(accepted) + 1, count=strict_count)
@@ -121,7 +147,7 @@ def run_generation(
     _write_jsonl(out / "rejected_candidates.jsonl", rejected)
     _write_jsonl(out / "gold_execution_logs.jsonl", logs)
     (out / "generation_report.md").write_text(
-        _build_report(accepted, rejected),
+        _build_report(accepted, rejected, families=families, family_labels=family_labels),
         encoding="utf-8",
     )
     return {
@@ -133,11 +159,23 @@ def run_generation(
     }
 
 
-def _family_floor_satisfied(items: list[dict[str, Any]], min_per_family: int) -> bool:
+LEGACY_FAMILY_LABELS = {
+    "A_yoy_contribution_decomposition": "Family A",
+    "B_hierarchical_reversal": "Family B",
+    "C_cumulative_to_monthly_definition_switch": "Family C",
+    "D_multi_table_reconciliation": "Family D",
+    "E_coverage_rule_scope": "Family E",
+    "F_abstention_insufficient_evidence": "Family F",
+    "G_primary_driver_ranking_with_hedge": "Family G",
+    "H_boundary_sustained_incident": "Family H",
+}
+
+
+def _family_floor_satisfied(items: list[dict[str, Any]], min_per_family: int, families: list[str]) -> bool:
     if min_per_family <= 0:
         return True
     counts = Counter(item["task_family"] for item in items)
-    return all(counts[family] >= min_per_family for family in FAMILIES)
+    return all(counts[family] >= min_per_family for family in families)
 
 
 def _backfill_family_minimum(
@@ -145,13 +183,14 @@ def _backfill_family_minimum(
     *,
     start_index: int,
     min_per_family: int,
+    families: list[str],
 ) -> list[dict[str, Any]]:
     if min_per_family <= 0:
         return []
     counts = Counter(item["task_family"] for item in items)
     additions: list[dict[str, Any]] = []
     item_index = start_index
-    for family in FAMILIES:
+    for family in families:
         bases = [item for item in items if item["task_family"] == family]
         if not bases:
             continue
@@ -192,8 +231,9 @@ def _build_item(
     item_index: int,
     executor: ProgramExecutor,
     mode: str,
+    question_renderer: Any = render_question,
 ) -> dict[str, Any]:
-    question = render_question(spec, mode=mode, data_files=[Path(path).name for path in result.data_files])
+    question = question_renderer(spec, mode=mode, data_files=[Path(path).name for path in result.data_files])
     return {
         "id": f"private_telecom_{item_index:04d}",
         "source": "private_telecom",
@@ -350,7 +390,13 @@ def _strict_schema_contract() -> dict[str, Any]:
     }
 
 
-def _build_report(accepted: list[dict[str, Any]], rejected: list[dict[str, Any]]) -> str:
+def _build_report(
+    accepted: list[dict[str, Any]],
+    rejected: list[dict[str, Any]],
+    *,
+    families: list[str],
+    family_labels: dict[str, str],
+) -> str:
     accepted_by_family = Counter(item["task_family"] for item in accepted)
     rejected_by_family = Counter(item["task_family"] for item in rejected)
     skills = Counter(skill for item in accepted for skill in item["required_skills"])
@@ -379,21 +425,11 @@ def _build_report(accepted: list[dict[str, Any]], rejected: list[dict[str, Any]]
         "| Family | Generated | Rejected |",
         "| --- | ---: | ---: |",
     ]
-    family_labels = {
-        "A_yoy_contribution_decomposition": "Family A",
-        "B_hierarchical_reversal": "Family B",
-        "C_cumulative_to_monthly_definition_switch": "Family C",
-        "D_multi_table_reconciliation": "Family D",
-        "E_coverage_rule_scope": "Family E",
-        "F_abstention_insufficient_evidence": "Family F",
-        "G_primary_driver_ranking_with_hedge": "Family G",
-        "H_boundary_sustained_incident": "Family H",
-    }
-    for family in FAMILIES:
+    for family in families:
         lines.append(
             f"| {family_labels[family]} `{family}` | {accepted_by_family[family]} | {rejected_by_family[family]} |"
         )
-    for family in sorted(set(accepted_by_family) - set(FAMILIES)):
+    for family in sorted(set(accepted_by_family) - set(families)):
         lines.append(f"| Extra `{family}` | {accepted_by_family[family]} | {rejected_by_family[family]} |")
 
     lines.extend(["", "## Distribution", ""])

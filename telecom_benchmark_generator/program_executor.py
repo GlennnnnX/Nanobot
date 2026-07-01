@@ -276,12 +276,12 @@ class ProgramExecutor:
         else:
             incorrect = value_without
         answer = {
-            "metric": "revenue",
+            "metric": "value",
             "period": period,
             "coverage_rule_applies": False,
             "value_without_coverage_filter": value_without,
             "incorrect_value_if_filtered": incorrect,
-            "explanation": "普通收入 accounting calculation 不属于 coverage-sensitive 指标，coverage rule 不应作用到收入分母。",
+            "explanation": "普通财务指标 accounting calculation 不属于 coverage-sensitive 指标，coverage rule 不应作用到该指标分母。",
         }
         evidence = build_evidence(
             tables=[profile.table_id],
@@ -289,7 +289,7 @@ class ProgramExecutor:
             rows=_evidence_rows(subset, [c["period"], c["province"], c["business_line"], c["revenue"], c.get("coverage")]),
             time_windows=[period],
             intermediate_values={"coverage_filtered_counterfactual": incorrect},
-            assumptions=["Coverage is shown as a red-herring rule because the requested metric is ordinary revenue."],
+            assumptions=["Coverage is shown as a red-herring rule because the requested metric is an ordinary finance metric."],
         )
         return self._result(answer, evidence, [profile])
 
@@ -351,7 +351,7 @@ class ProgramExecutor:
             "period": period,
             "drivers": drivers[[c["province"], c["business_line"], "current", "previous", "delta", "decline_contribution_rate"]].to_dict(orient="records"),
             "total_decline": total_delta,
-            "hedge": "该排名是收入下降的 accounting contribution，不构成确定因果判断。",
+            "hedge": "该排名是指标值下降的 accounting contribution，不构成确定因果判断。",
         }
         evidence = build_evidence(
             tables=[profile.table_id],
