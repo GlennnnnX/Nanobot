@@ -144,6 +144,140 @@ def test_raw_json_evaluator_accepts_percent_and_comma_numeric_specs() -> None:
     assert scored["reason"] == "raw JSON structured specs matched"
 
 
+def test_raw_json_evaluator_checks_evidence_required_tables_and_columns() -> None:
+    task = {
+        "task_id": "j2evidence",
+        "answer_contract": "raw_json",
+        "expected_output_schema": {
+            "type": "object",
+            "required": ["answer", "evidence", "causal_language"],
+            "properties": {
+                "answer": {"type": "object"},
+                "evidence": {"type": "array"},
+                "causal_language": {"type": "string"},
+            },
+        },
+        "gold_answer": {
+            "evidence": {
+                "required_tables": ["sales_train_validation.csv", "calendar.csv"],
+                "required_columns": ["store_id", "date", "sales"],
+            },
+            "numeric_answers": [
+                {
+                    "name": "delta",
+                    "path": "answer.delta",
+                    "expected": -100.0,
+                    "relative_tolerance": 0.05,
+                }
+            ],
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {
+            "final_answer": (
+                '{"answer": {"delta": -100.0}, '
+                '"evidence": ["Used sales_train_validation.csv store_id and sales"], '
+                '"causal_language": "descriptive only"}'
+            )
+        },
+    )
+
+    assert scored["status"] == "fail"
+    assert "evidence missing required terms" in scored["reason"]
+    assert "calendar.csv" in scored["reason"]
+    assert "date" in scored["reason"]
+
+
+def test_raw_json_evaluator_passes_when_evidence_terms_are_present() -> None:
+    task = {
+        "task_id": "j2evidence-pass",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "evidence": {
+                "required_tables": ["train.csv", "transactions.csv"],
+                "required_columns": ["date", "transactions"],
+            },
+            "numeric_answers": [
+                {
+                    "name": "sales_delta",
+                    "path": "answer.sales_delta",
+                    "expected": 50.0,
+                    "relative_tolerance": 0.05,
+                }
+            ],
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {
+            "final_answer": (
+                '{"answer": {"sales_delta": 50.0}, '
+                '"evidence": [{"tables": ["train.csv", "transactions.csv"], '
+                '"columns": ["date", "transactions"]}], '
+                '"causal_language": "descriptive only"}'
+            )
+        },
+    )
+
+    assert scored["status"] == "pass"
+    assert scored["reason"] == "raw JSON structured specs matched"
+
+
+def test_raw_json_evaluator_keeps_missing_path_strict_by_default() -> None:
+    task = {
+        "task_id": "j2strict-alias",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "numeric_answers": [
+                {
+                    "name": "delta",
+                    "path": "answer.delta",
+                    "expected": -100.0,
+                    "relative_tolerance": 0.05,
+                }
+            ]
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": '{"answer": {"drop_units": -100.0}}'})
+
+    assert scored["status"] == "fail"
+    assert scored["reason"] == "numeric path missing: answer.delta"
+
+
+def test_raw_json_evaluator_can_route_configured_alias_matches_to_review() -> None:
+    task = {
+        "task_id": "j2alias-review",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "numeric_answers": [
+                {
+                    "name": "delta",
+                    "path": "answer.delta",
+                    "expected": -100.0,
+                    "relative_tolerance": 0.05,
+                }
+            ]
+        },
+        "validation": {
+            "semantic_alias_review": True,
+            "semantic_aliases": {"answer.delta": ["answer.drop_units"]},
+        },
+    }
+
+    scored = evaluate_one(task, {"final_answer": '{"answer": {"drop_units": -100.0}}'})
+
+    assert scored["status"] == "needs_review"
+    assert "semantic alias candidate" in scored["reason"]
+    assert "answer.drop_units" in scored["reason"]
+
+
 def test_raw_json_evaluator_checks_temporal_window_specs() -> None:
     task = {
         "task_id": "j2c",

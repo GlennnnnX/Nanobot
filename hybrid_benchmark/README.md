@@ -166,7 +166,8 @@ python3 -m hybrid_benchmark.scripts.evaluate_results \
 The evaluator is conservative and deterministic:
 
 - `numeric` compares the first parsed number to `gold_answer` using `validation.numeric_tolerance`
-- `raw_json` checks that the parsed final answer is one JSON value, validates `expected_output_schema` / `input_context.expected_output_schema` when present, and checks `gold_answer.numeric_answers` / `gold_answer.temporal.windows` paths deterministically
+- `raw_json` checks that the parsed final answer is one JSON value, validates `expected_output_schema` / `input_context.expected_output_schema` when present, then checks `gold_answer.numeric_answers`, `gold_answer.temporal.windows`, and evidence `required_tables` / `required_columns` deterministically
+- `raw_json` stays path-strict by default; optional `validation.semantic_alias_review` plus configured alias paths only returns `needs_review`, never automatic pass
 - `ranked_list` checks whether the top expected item appears in the final answer
 - `interval` checks gold/evidence interval terms when they are available
 - `sql` passes normalized exact SQL matches and leaves non-exact cases for review

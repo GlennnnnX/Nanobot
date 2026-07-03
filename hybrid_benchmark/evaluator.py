@@ -93,6 +93,65 @@ def _window_bounds(value: Any) -> tuple[str, str] | None:
     return None
 
 
+def _numeric_tolerance(expected_number: float, spec: dict[str, Any]) -> float:
+    relative_tolerance = float(spec.get("relative_tolerance", 0.0))
+    return max(abs(expected_number) * relative_tolerance, 1e-9)
+
+
+def _configured_alias_paths(task: dict[str, Any], spec: dict[str, Any]) -> list[str]:
+    aliases: list[str] = []
+    raw_aliases = spec.get("aliases")
+    if isinstance(raw_aliases, str):
+        aliases.append(raw_aliases)
+    elif isinstance(raw_aliases, list):
+        aliases.extend(str(item) for item in raw_aliases if str(item).strip())
+
+    validation = task.get("validation") or {}
+    alias_map = validation.get("semantic_aliases") if isinstance(validation, dict) else None
+    if isinstance(alias_map, dict):
+        for key in (str(spec.get("path") or ""), str(spec.get("name") or "")):
+            raw = alias_map.get(key)
+            if isinstance(raw, str):
+                aliases.append(raw)
+            elif isinstance(raw, list):
+                aliases.extend(str(item) for item in raw if str(item).strip())
+    return sorted({path for path in aliases if path})
+
+
+def _semantic_alias_review_score(
+    task: dict[str, Any],
+    parsed: Any,
+    spec: dict[str, Any],
+    *,
+    expected_number: float | None,
+    normalize_percentage: bool,
+) -> dict[str, Any] | None:
+    validation = task.get("validation") or {}
+    if not isinstance(validation, dict) or not validation.get("semantic_alias_review"):
+        return None
+    if expected_number is None:
+        return None
+    tolerance = _numeric_tolerance(expected_number, spec)
+    for alias_path in _configured_alias_paths(task, spec):
+        observed = _path_value(parsed, alias_path)
+        if observed is _MISSING:
+            continue
+        observed_number = _as_float(observed, normalize_percentage=normalize_percentage)
+        if observed_number is None:
+            continue
+        if abs(observed_number - expected_number) <= tolerance:
+            path = str(spec.get("path") or "")
+            return {
+                "task_id": task.get("task_id"),
+                "status": "needs_review",
+                "reason": (
+                    "semantic alias candidate: "
+                    f"{alias_path} matches expected value for missing strict path {path}"
+                ),
+            }
+    return None
+
+
 def _structured_raw_json_score(task: dict[str, Any], parsed: Any) -> dict[str, Any] | None:
     gold_answer = task.get("gold_answer")
     if not isinstance(gold_answer, dict):
@@ -103,23 +162,31 @@ def _structured_raw_json_score(task: dict[str, Any], parsed: Any) -> dict[str, A
             continue
         path = str(spec.get("path") or "")
         observed = _path_value(parsed, path)
+        normalize_percentage = bool(spec.get("normalize_percentage"))
+        expected_number = _as_float(spec.get("expected"), normalize_percentage=normalize_percentage)
         if observed is _MISSING:
+            alias_score = _semantic_alias_review_score(
+                task,
+                parsed,
+                spec,
+                expected_number=expected_number,
+                normalize_percentage=normalize_percentage,
+            )
+            if alias_score is not None:
+                return alias_score
             return {
                 "task_id": task.get("task_id"),
                 "status": "fail",
                 "reason": f"numeric path missing: {path}",
             }
-        normalize_percentage = bool(spec.get("normalize_percentage"))
         observed_number = _as_float(observed, normalize_percentage=normalize_percentage)
-        expected_number = _as_float(spec.get("expected"), normalize_percentage=normalize_percentage)
         if observed_number is None or expected_number is None:
             return {
                 "task_id": task.get("task_id"),
                 "status": "fail",
                 "reason": f"numeric value not parseable: {path}",
             }
-        relative_tolerance = float(spec.get("relative_tolerance", 0.0))
-        tolerance = max(abs(expected_number) * relative_tolerance, 1e-9)
+        tolerance = _numeric_tolerance(expected_number, spec)
         if abs(observed_number - expected_number) > tolerance:
             return {
                 "task_id": task.get("task_id"),
@@ -149,13 +216,83 @@ def _structured_raw_json_score(task: dict[str, Any], parsed: Any) -> dict[str, A
                 ),
             }
 
-    if gold_answer.get("numeric_answers") or window_specs:
-        return {
-            "task_id": task.get("task_id"),
-            "status": "pass",
-            "reason": "raw JSON structured specs matched",
-        }
     return None
+
+
+def _flatten_text(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, dict):
+        terms: list[str] = []
+        for key, item in value.items():
+            terms.append(str(key))
+            terms.extend(_flatten_text(item))
+        return terms
+    if isinstance(value, (list, tuple, set)):
+        terms = []
+        for item in value:
+            terms.extend(_flatten_text(item))
+        return terms
+    return [str(value)]
+
+
+def _evidence_requirements(task: dict[str, Any]) -> tuple[list[str], list[str]]:
+    tables: list[str] = []
+    columns: list[str] = []
+    candidates: list[Any] = []
+    gold_answer = task.get("gold_answer")
+    if isinstance(gold_answer, dict):
+        candidates.append(gold_answer.get("evidence"))
+    candidates.extend(task.get("gold_evidence") or [])
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            continue
+        for value in candidate.get("required_tables") or []:
+            tables.append(str(value))
+        for value in candidate.get("required_columns") or []:
+            columns.append(str(value))
+    return sorted(set(tables)), sorted(set(columns))
+
+
+def _contains_evidence_term(haystack: str, term: str) -> bool:
+    normalized = term.strip().lower()
+    if not normalized:
+        return True
+    if re.fullmatch(r"[a-z0-9_]+", normalized):
+        return re.search(rf"(?<![a-z0-9_]){re.escape(normalized)}(?![a-z0-9_])", haystack) is not None
+    return normalized in haystack
+
+
+def _evidence_score(task: dict[str, Any], parsed: Any) -> dict[str, Any] | None:
+    required_tables, required_columns = _evidence_requirements(task)
+    if not required_tables and not required_columns:
+        return None
+    evidence = parsed.get("evidence") if isinstance(parsed, dict) else None
+    haystack = "\n".join(_flatten_text(evidence)).lower()
+    missing_tables = [term for term in required_tables if not _contains_evidence_term(haystack, term)]
+    missing_columns = [term for term in required_columns if not _contains_evidence_term(haystack, term)]
+    if not missing_tables and not missing_columns:
+        return None
+    details = []
+    if missing_tables:
+        details.append(f"tables: {', '.join(missing_tables)}")
+    if missing_columns:
+        details.append(f"columns: {', '.join(missing_columns)}")
+    return {
+        "task_id": task.get("task_id"),
+        "status": "fail",
+        "reason": f"evidence missing required terms: {'; '.join(details)}",
+    }
+
+
+def _has_structured_specs(task: dict[str, Any]) -> bool:
+    gold_answer = task.get("gold_answer")
+    if not isinstance(gold_answer, dict):
+        return False
+    temporal = gold_answer.get("temporal")
+    window_specs = temporal.get("windows") if isinstance(temporal, dict) else []
+    required_tables, required_columns = _evidence_requirements(task)
+    return bool(gold_answer.get("numeric_answers") or window_specs or required_tables or required_columns)
 
 
 def _expected_output_schema(task: dict[str, Any]) -> dict[str, Any] | None:
@@ -434,6 +571,15 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
         structured_score = _structured_raw_json_score(task, parsed)
         if structured_score is not None:
             return structured_score
+        evidence_score = _evidence_score(task, parsed)
+        if evidence_score is not None:
+            return evidence_score
+        if _has_structured_specs(task):
+            return {
+                "task_id": task_id,
+                "status": "pass",
+                "reason": "raw JSON structured specs matched",
+            }
         return {"task_id": task_id, "status": "pass", "reason": "raw JSON parsed"}
 
     if contract == "ranked_list":
