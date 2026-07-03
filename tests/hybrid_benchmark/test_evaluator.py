@@ -53,6 +53,129 @@ def test_raw_json_evaluator_accepts_parseable_json() -> None:
     assert scored["status"] == "pass"
 
 
+def test_raw_json_evaluator_checks_numeric_specs() -> None:
+    task = {
+        "task_id": "j2b",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "numeric_answers": [
+                {
+                    "name": "delta",
+                    "path": "answer.delta",
+                    "expected": -100.0,
+                    "relative_tolerance": 0.05,
+                }
+            ]
+        },
+        "validation": {},
+    }
+
+    passing = evaluate_one(task, {"final_answer": '{"answer": {"delta": -103.0}}'})
+    failing = evaluate_one(task, {"final_answer": '{"answer": {"delta": -80.0}}'})
+
+    assert passing["status"] == "pass"
+    assert passing["reason"] == "raw JSON structured specs matched"
+    assert failing["status"] == "fail"
+    assert "numeric mismatch" in failing["reason"]
+
+
+def test_raw_json_evaluator_checks_expected_schema_required_fields() -> None:
+    task = {
+        "task_id": "j2schema",
+        "answer_contract": "raw_json",
+        "expected_output_schema": {
+            "type": "object",
+            "required": ["answer", "evidence", "causal_language"],
+            "properties": {
+                "answer": {"type": "object"},
+                "evidence": {"type": "array"},
+                "causal_language": {"type": "string"},
+            },
+        },
+        "gold_answer": {
+            "numeric_answers": [
+                {
+                    "name": "delta",
+                    "path": "answer.delta",
+                    "expected": -100.0,
+                    "relative_tolerance": 0.05,
+                }
+            ]
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": '{"answer": {"delta": -100.0}, "evidence": []}'})
+
+    assert scored["status"] == "fail"
+    assert "schema validation failed" in scored["reason"]
+
+
+def test_raw_json_evaluator_accepts_percent_and_comma_numeric_specs() -> None:
+    task = {
+        "task_id": "j2percent",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "numeric_answers": [
+                {
+                    "name": "ratio",
+                    "path": "answer.ratio",
+                    "expected": 0.3764,
+                    "relative_tolerance": 0.001,
+                    "normalize_percentage": True,
+                },
+                {
+                    "name": "count",
+                    "path": "answer.count",
+                    "expected": 15153,
+                    "relative_tolerance": 0.0,
+                },
+            ]
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {"final_answer": '{"answer": {"ratio": "37.64%", "count": "15,153"}}'},
+    )
+
+    assert scored["status"] == "pass"
+    assert scored["reason"] == "raw JSON structured specs matched"
+
+
+def test_raw_json_evaluator_checks_temporal_window_specs() -> None:
+    task = {
+        "task_id": "j2c",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "temporal": {
+                "windows": [
+                    {
+                        "name": "target_window",
+                        "path": "answer.window",
+                        "expected_start": "2026-01-01",
+                        "expected_end": "2026-01-07",
+                    }
+                ]
+            }
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {
+            "final_answer": (
+                '{"answer": {"window": {"start": "2026-01-01", "end": "2026-01-06"}}}'
+            )
+        },
+    )
+
+    assert scored["status"] == "fail"
+    assert "temporal mismatch" in scored["reason"]
+
+
 def test_raw_json_evaluator_accepts_final_answer_json() -> None:
     task = {
         "task_id": "j3",
@@ -125,6 +248,7 @@ def test_interval_evaluator_matches_gold_answer_terms() -> None:
         "task_id": "i2",
         "answer_contract": "interval",
         "gold_answer": {
+            "anomaly_type": "bursty_input",
             "root_cause_window": [1527535260.0, 1527536189.0],
             "effect_window": [1527536189.0, 1527536250.0],
         },
@@ -198,6 +322,86 @@ def test_free_form_scalar_evaluator_passes_exact_tablebench_answer() -> None:
     assert scored["reason"] == "scalar numeric matched"
 
 
+def test_free_form_scalar_evaluator_accepts_close_numeric_answer() -> None:
+    task = {
+        "task_id": "tb1b",
+        "source": "tablebench",
+        "answer_contract": "free_form",
+        "gold_answer": "1.57",
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": "1.571"})
+
+    assert scored["status"] == "pass"
+    assert scored["reason"] == "scalar numeric matched"
+
+
+def test_free_form_scalar_evaluator_accepts_percent_and_comma_format() -> None:
+    percent_task = {
+        "task_id": "tb1p",
+        "source": "tablebench",
+        "answer_contract": "free_form",
+        "gold_answer": "37.64%",
+        "validation": {},
+    }
+    comma_task = {
+        "task_id": "tb1k",
+        "source": "tablebench",
+        "answer_contract": "free_form",
+        "gold_answer": "15153",
+        "validation": {},
+    }
+
+    assert evaluate_one(percent_task, {"final_answer": "37.635%"})["status"] == "pass"
+    assert evaluate_one(comma_task, {"final_answer": "15,153"})["status"] == "pass"
+
+
+def test_free_form_scalar_evaluator_fails_numeric_mismatch() -> None:
+    task = {
+        "task_id": "tb1c",
+        "source": "tablebench",
+        "answer_contract": "free_form",
+        "gold_answer": "115.7",
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": "1157"})
+
+    assert scored["status"] == "fail"
+    assert scored["reason"] == "scalar numeric mismatch"
+
+
+def test_free_form_yes_no_evaluator_detects_mismatch() -> None:
+    task = {
+        "task_id": "yn1",
+        "answer_contract": "free_form",
+        "question": "Does the series show a recurring cycle?",
+        "gold_answer": "Yes, the series exhibits a clear periodic pattern.",
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": "No"})
+
+    assert scored["status"] == "fail"
+    assert scored["reason"] == "yes-no label mismatch"
+
+
+def test_free_form_count_evaluator_detects_mismatch() -> None:
+    task = {
+        "task_id": "ct1",
+        "answer_contract": "free_form",
+        "question": "How many sharp downward changes occurred?",
+        "gold_answer": "There were 6 distinct sharp downward changes.",
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": "4"})
+
+    assert scored["status"] == "fail"
+    assert scored["reason"] == "count answer mismatch"
+
+
 def test_free_form_scalar_evaluator_does_not_pass_first_number_in_prose() -> None:
     task = {
         "task_id": "tb2",
@@ -229,6 +433,27 @@ def test_free_form_multiple_choice_accepts_underscore_question_type() -> None:
     }
 
     scored = evaluate_one(task, {"final_answer": "Increase"})
+
+    assert scored["status"] == "pass"
+    assert scored["reason"] == "multiple-choice option matched"
+
+
+def test_free_form_binary_option_strips_markdown_suffix() -> None:
+    task = {
+        "task_id": "mc0b",
+        "answer_contract": "free_form",
+        "gold_answer": "No, they have different underlying distribution",
+        "input_context": {
+            "question_type": "binary",
+            "options": [
+                "No, they have different underlying distribution",
+                "Yes, they have the same underlying distribution",
+            ],
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": "No, they have different underlying distribution**"})
 
     assert scored["status"] == "pass"
     assert scored["reason"] == "multiple-choice option matched"

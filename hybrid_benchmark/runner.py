@@ -97,14 +97,15 @@ def _classify_run(
 
 
 def expose_inputs(task: dict[str, Any], workspace: Path) -> list[Path]:
-    input_dir = workspace / "benchmark_input" / _sanitize_task_id(str(task["task_id"]))
+    relative_input_dir = Path("benchmark_input") / _sanitize_task_id(str(task["task_id"]))
+    input_dir = workspace / relative_input_dir
     input_dir.mkdir(parents=True, exist_ok=True)
     copied: list[Path] = []
     for raw_path in task.get("input_files", []):
         source = Path(raw_path)
         target = input_dir / source.name
         shutil.copyfile(source, target)
-        copied.append(target)
+        copied.append(relative_input_dir / source.name)
     return copied
 
 

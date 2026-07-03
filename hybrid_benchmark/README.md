@@ -7,6 +7,7 @@
 本模块负责：
 
 - ingest public JSONL benchmark rows through source adapters
+- ingest generated `public_mtts` hard-task JSONL from local M5/Favorita sources
 - normalize tasks into the canonical task schema
 - validate and merge tasks into `outputs/benchmark_pool/benchmark_pool.jsonl`
 - render `outputs/benchmark_pool/benchmark_pool_summary.md`
@@ -39,6 +40,32 @@ private_telecom benchmark not available yet; waiting for telecom_profiler + prog
 ```text
 telecom_profiler -> metadata graph -> telecom_benchmark_generator -> private_telecom_benchmark.jsonl
 ```
+
+`public_mtts` support is also ingest-only from the pool perspective. `hybrid_benchmark` reads only:
+
+```text
+outputs/public_mtts/public_mtts_tasks.jsonl
+```
+
+M5 / Favorita raw CSV loading and hard episode mining live in:
+
+```text
+public_mtts_generator/
+```
+
+If the generated file is missing or empty, `public_mtts` is graceful-skipped so the existing public pool can still build.
+
+Generated `public_mtts` tasks expose bounded per-task extracts under:
+
+```text
+outputs/public_mtts/task_data/<task_id>/
+```
+
+Do not point `input_files` at full M5/Favorita raw CSV files; `run_nanobot_pool` copies every input file into a task workspace. The generated bounded extracts should remain source-shaped multi-table CSVs, not a pre-joined `observations.csv`. The Nanobot prompt receives workspace-relative paths such as `benchmark_input/<task_id>/train.csv`, `items.csv`, `stores.csv`, and `transactions.csv`, while the result metadata keeps the same exposed path list for traceability.
+
+`public_mtts` generated task ids are stable across `--max-tasks` expansion. When growing a baseline slice, pass explicit `--ids`; file order may include newly mined tasks between older id ranges, and `--limit N` should not be used as a proxy for a previously run slice.
+
+After a public_mtts baseline run is scored, use `python3 -m public_mtts_generator.hard_candidates` to build hard-task candidate JSONL / Markdown artifacts. That builder is source-specific: it recomputes each generated task's `gold_answer` from the bounded multi-table `task_data` bundle and records `harness_clean`, `failure_attribution`, and `skill_optimization_candidate` fields for downstream baseline-vs-intervention experiments. Slow correct runs can still be hard candidates when they consume most of the timeout budget. Final-answer control failures such as `missing_final_answer`, `empty_final_response`, and `empty_content_length_exhausted` are classified separately from numeric/content mismatches.
 
 ## Build Pool
 
@@ -139,7 +166,7 @@ python3 -m hybrid_benchmark.scripts.evaluate_results \
 The evaluator is conservative and deterministic:
 
 - `numeric` compares the first parsed number to `gold_answer` using `validation.numeric_tolerance`
-- `raw_json` checks that the parsed final answer is one JSON value
+- `raw_json` checks that the parsed final answer is one JSON value, validates `expected_output_schema` / `input_context.expected_output_schema` when present, and checks `gold_answer.numeric_answers` / `gold_answer.temporal.windows` paths deterministically
 - `ranked_list` checks whether the top expected item appears in the final answer
 - `interval` checks gold/evidence interval terms when they are available
 - `sql` passes normalized exact SQL matches and leaves non-exact cases for review

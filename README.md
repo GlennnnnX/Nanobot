@@ -15,6 +15,7 @@
 已经具备的能力：
 
 - Public benchmark bootstrap：支持 TS-Skill、TimeSeriesExam、TableBench、BIRD-INTERACT Lite、Exathlon、PetShop 的本地下载、规范化、pool build 和 stratified baseline plan。
+- Public MTTS generator：支持从本地 M5 / Favorita Kaggle CSV 生成 program-first multi-table temporal hard tasks，并作为 `public_mtts` 接入 hybrid pool。
 - Hybrid benchmark pool：把 public source 和后续生成的 `private_telecom` benchmark 合并到统一 schema。
 - Baseline runner：可用 `nanobot agent` 跑固定 task slice，也支持按 `source`、`track`、`ids`、`limit` 过滤。
 - Deterministic evaluator：提供 `numeric`、`raw_json`、`ranked_list`、`interval`、`sql`、`free_form` 等 contract-level scoring 或 `needs_review` 标记。
@@ -78,6 +79,7 @@ Baseline harness 不应该做：
 │   ├── scoring/
 │   ├── analysis/
 │   └── run_eval.py
+├── public_mtts_generator/
 ├── telecom_profiler/
 ├── telecom_benchmark_generator/
 ├── skills/
@@ -95,6 +97,7 @@ Baseline harness 不应该做：
 | --- | --- | --- |
 | `hybrid_benchmark/` | public/private pool、canonical schema、runner、evaluator、summary | 不包含 raw private data |
 | `evaluation/` | Nanobot eval harness、mock/real client、deterministic scoring | 输出到 ignored `outputs/` |
+| `public_mtts_generator/` | 从本地 M5 / Favorita CSV 生成 public multi-table temporal hard tasks | 不提交 raw Kaggle data |
 | `telecom_profiler/` | 扫描 telecom 风格表格并生成 masked metadata | 不修改输入文件 |
 | `telecom_benchmark_generator/` | 用 profiler metadata 生成 program-first benchmark | 只写 bounded evidence，不提交 raw data |
 | `skills/` | skill cards 和 profile renderer | 不包含数据 |
@@ -173,8 +176,83 @@ PYTHON=/path/to/python ./scripts/bootstrap_public_benchmarks.sh --help
 | `bird_interact` | Hugging Face dataset `birdsql/bird-interact-lite` | `bird_interact_data.jsonl`，并下载 schema / KB / column meaning support files | `data/raw/bird_interact_mini/tasks.jsonl` -> `outputs/benchmark_pool/canonical/bird_interact.jsonl` | 默认纳入 |
 | `exathlon` | GitHub `exathlonbenchmark/exathlon` | `data/raw/ground_truth.zip` 中的 root-cause / effect interval ground truth | `data/raw/exathlon/tasks.jsonl` -> `outputs/benchmark_pool/canonical/exathlon.jsonl` | 默认纳入 |
 | `petshop` | GitHub `amazon-science/petshop-root-cause-analysis` | `dataset/*/test/issue_*/` 下的 metrics、graph、target，用于 root-cause ranking | `data/raw/petshop/tasks.jsonl` -> `outputs/benchmark_pool/canonical/petshop.jsonl` | 默认纳入；可用 `--skip-petshop` 跳过 |
+| `public_mtts` | 本地 Kaggle M5 / Favorita competition CSV | generator 输出的 M5 hierarchy / price-lag、Favorita promotion / transaction-normalization hard tasks | `outputs/public_mtts/public_mtts_tasks.jsonl` -> `outputs/benchmark_pool/canonical/public_mtts.jsonl` | 默认 graceful skip，生成后纳入 |
 
 `private_telecom` 不是 public 数据源。它只从本地 ignored `outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl` ingest 已生成好的 canonical JSONL，不会从 raw private telecom tables 直接进入 `hybrid_benchmark/`。
+
+`public_mtts` 也不是 bootstrap 自动下载项。M5 / Favorita 是 Kaggle competition 数据，需要用户自行具备 Kaggle access 并把 CSV 放到：
+
+```text
+data/raw/m5/
+  sales_train_validation.csv
+  calendar.csv
+  sell_prices.csv
+
+data/raw/favorita/
+  train.csv
+  stores.csv
+  items.csv
+  transactions.csv
+  oil.csv
+  holidays_events.csv
+```
+
+生成 hard tasks：
+
+```bash
+python3 -m public_mtts_generator.generate_tasks \
+  --root /Users/glenxin/Desktop/Nanobot \
+  --max-tasks 100 \
+  --max-m5-series 5000 \
+  --favorita-start-date 2016-01-01 \
+  --max-favorita-rows 3000000
+```
+
+输出：
+
+```text
+outputs/public_mtts/public_mtts_tasks.jsonl
+outputs/public_mtts/generation_summary.json
+outputs/public_mtts/task_data/<task_id>/<source-shaped-table>.csv
+outputs/public_mtts/task_data/<task_id>/task_metadata.json
+```
+
+注意：Favorita `train.csv` 解压后约数 GB，不要全量 eager load。generator 会按 `--favorita-start-date` 分块扫描，并只保留 `--max-favorita-rows` 行进入 candidate mining。每个 generated task 的 `input_files` 指向 task-specific bounded source-shaped extracts，runner 不会复制完整 raw CSV。真实运行时 `run_nanobot_pool` 会把这些 bounded extracts copy 到 task workspace，并在 Nanobot prompt 里暴露 workspace-relative paths，例如 `benchmark_input/<task_id>/train.csv`、`items.csv`、`stores.csv`、`transactions.csv`。
+
+`public_mtts` 的 agent-facing input 必须保持多表：M5 task 暴露 bounded `sales_train_*.csv`、`calendar.csv`、`sell_prices.csv`；Favorita task 暴露 bounded `train.csv`、`items.csv`、`stores.csv`、`transactions.csv`、`oil.csv`、`holidays_events.csv`。不要重新物化成单个 pre-joined `observations.csv`，否则无法证明 agent 会自己识别 join keys、执行 join、再做 time-series aggregation。
+
+`public_mtts` task ids 必须稳定，不能因为扩大 `--max-tasks` 而改变已有题目的 identity。当前保留区间包括：`m5_0001..0004` 为首批 rolling-window tasks，`m5_0005` / `m5_0006` 分别为 hierarchy / price-lag tasks，`favorita_0007..0010` 为首批 promotion tasks，`favorita_0011..` 为 transaction-normalization tasks；额外 promotion tasks 使用 `favorita_0105..`，避免和既有 transaction ids 冲突。扩容后建议用明确 `--ids` 跑 baseline slice，不要依赖 `--source public_mtts --limit N` 表示“旧的前 N 条”。
+
+baseline run 和 `evaluate_results` 结束后，可以把 public_mtts results / scores 归并成 hard-task candidate artifact：
+
+```bash
+python3 -m public_mtts_generator.hard_candidates \
+  --pool outputs/benchmark_pool/benchmark_pool.jsonl \
+  --results outputs/public_mtts/nanobot_public_mtts_batch_results.jsonl \
+  --scores outputs/public_mtts/nanobot_public_mtts_batch_scores.jsonl \
+  --baseline-config nanobot_probe/configs/volcengine_no_thinking_100k.json \
+  --parallel-workers 3 \
+  --out-jsonl outputs/public_mtts/hard_task_candidates_batch.jsonl \
+  --out-md outputs/public_mtts/hard_task_candidates_batch.md \
+  --run-label public_mtts_batch
+```
+
+这个 builder 会读取每条 task 的 bounded source-shaped tables / `task_metadata.json`，先按 source join graph 复算 `gold_answer`，再输出 `harness_clean`、`gold_recomputed_from_bounded_input`、`failure_attribution`、`hard_task_candidate` 和 `skill_optimization_candidate`。如果要合并多批结果，给 `--results` 和 `--scores` 传入同样数量、同样顺序的多个路径。`hard_task_candidate` 不只包含 strict score fail；如果 baseline 答对但耗时接近 timeout，也会以 `agent_framework_slow_success_after_data_access` 归因保留。`missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted` 这类 runner / agent control failures 会单独归因，不会混进 numeric mismatch。
+
+hard-task candidate artifact 是筛选索引，不展开完整题面和答案。完整 `question`、`input_files`、`gold_answer` 仍在 canonical pool：
+
+```text
+outputs/benchmark_pool/canonical/public_mtts.jsonl
+outputs/benchmark_pool/benchmark_pool.jsonl
+```
+
+如果要把题目池交给同事使用，可以生成或整理一个 handoff package，包含 canonical tasks、answer key 和 bounded source-shaped input data，例如：
+
+```text
+outputs/cross_source_hard_set/public_mtts_multitable_task_pool_100_handoff_20260703/
+```
+
+注意：`hard_task_set_100_20260703.*` 和 `hard_task_set_100_handoff_20260703/` 是旧版 single-`observations.csv` packaging 下的 historical baseline evidence，不能作为最终 multi-table hard set 使用。multi-table packaging 变更后必须重新跑 baseline，再筛选新的 hard set。新的 multi-table baseline 统一使用 `timeout_s=600`；答对但 `duration_s >= 450` 的 slow success 也计入 hard candidate signal。
 
 bootstrap 完成后，`outputs/benchmark_pool/public_ingest_manifest.json` 会记录每个 public source 的实际下载/整理状态和任务数；`outputs/benchmark_pool/benchmark_pool_summary.md` 会记录 canonical pool 中每个 source 的最终条数。
 
@@ -320,6 +398,8 @@ Summary 会报告：
 
 它是 harness-level report，不会重新解释 domain correctness，也不会在报告里加入 source-specific 解题提示。
 
+对于 `raw_json` tasks，`evaluate_results` 会先检查 final answer 是单个 raw JSON value；如果 task 提供了 `expected_output_schema` 或 `input_context.expected_output_schema`，会先做 required fields / type checks。随后如果 `gold_answer` 提供了 `numeric_answers` 或 `temporal.windows` specs，会继续做 deterministic path-level checks；缺少字段、数值超出 tolerance 或窗口不匹配都会记为 `fail`，避免只因为输出是合法 JSON 就误判为 pass。
+
 ## 生成 HTML review report
 
 当 `summary.md`、`results.jsonl`、`scores.jsonl` 和 Nanobot session trajectory 分散在不同路径时，可以生成一个静态 HTML review report，方便人工 review。这个 report 主语言用中文，但保留 `run_status`、`run_error`、`missing_final_answer`、`empty_content_length_exhausted`、`content_correct_needs_review` 等 technical labels / taxonomy tags。
@@ -348,7 +428,7 @@ Report 会聚合：
 
 Review 时建议先判断 runner 是否正常产出，再判断答案内容是否正确。`missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted` 这类 case 属于 runner / agent control failure，不要和 domain correctness 混在一起。Report 只展示 visible prompt / visible assistant output / tool calls metadata；即使 session row 里存在 `reasoning_content` 等字段，也不会渲染到 HTML。
 
-Runner 会优先从 Nanobot session trajectory 里读取最后一个 assistant `Final answer:`，找不到时才回退到 wrapped stdout；review report 和 evaluator 都使用这个解析后的 `final_answer` 字段。Evaluator 目前会自动处理：`numeric` tolerance、`raw_json` parse、`ranked_list` top item、`interval` evidence term matching、SQL normalized exact match、TimeSeriesExam multiple-choice exact option matching、TableBench-style scalar exact / numeric matching；剩余 free-form 或 SQL non-exact case 仍保留 `needs_review`。
+Runner 会优先从 Nanobot session trajectory 里读取最后一个 assistant `Final answer:`，找不到时才回退到 wrapped stdout；review report 和 evaluator 都使用这个解析后的 `final_answer` 字段。Evaluator 目前会自动处理：`numeric` tolerance、`raw_json` parse plus structured `numeric_answers` / `temporal.windows` checks、`ranked_list` top item、`interval` evidence term matching、SQL normalized exact match、TimeSeriesExam multiple-choice exact option matching、TableBench-style scalar exact / numeric matching；剩余 free-form 或 SQL non-exact case 仍保留 `needs_review`。
 
 ## Evaluation harness：mock 和 real Nanobot
 

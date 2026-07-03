@@ -36,23 +36,25 @@ def canonical_task(tmp_path: Path, task_id: str = "ts_skill:demo/001") -> dict:
 
 def test_expose_inputs_copies_to_sanitized_task_directory(tmp_path: Path) -> None:
     task = canonical_task(tmp_path, task_id="ts_skill:demo/001")
+    workspace = tmp_path / "workspace"
 
-    copied = expose_inputs(task, tmp_path / "workspace")
+    exposed = expose_inputs(task, workspace)
 
-    assert copied == [tmp_path / "workspace/benchmark_input/ts_skill_demo_001/input.csv"]
-    assert copied[0].read_text(encoding="utf-8") == "x,y\n1,2\n"
+    assert exposed == [Path("benchmark_input/ts_skill_demo_001/input.csv")]
+    assert (workspace / exposed[0]).read_text(encoding="utf-8") == "x,y\n1,2\n"
 
 
 def test_build_prompt_mentions_contract_context_question_and_paths(tmp_path: Path) -> None:
     task = canonical_task(tmp_path)
-    prompt = build_prompt(task, [Path("workspace/benchmark_input/ts_skill_demo_001/input.csv")])
+    prompt = build_prompt(task, [Path("benchmark_input/ts_skill_demo_001/input.csv")])
 
     assert prompt.count("Answer contract:") == 1
     assert "Answer contract: numeric" in prompt
     assert "Task id: ts_skill:demo/001" in prompt
     assert "Source: ts_skill" in prompt
     assert "Track: controlled_ts_skill" in prompt
-    assert "workspace/benchmark_input/ts_skill_demo_001/input.csv" in prompt
+    assert "benchmark_input/ts_skill_demo_001/input.csv" in prompt
+    assert "workspace/benchmark_input/ts_skill_demo_001/input.csv" not in prompt
     assert json.dumps(task["input_context"], ensure_ascii=False, sort_keys=True) in prompt
     assert "Question:\nWhat is y?" in prompt
     assert "Final answer:" in prompt

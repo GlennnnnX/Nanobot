@@ -42,6 +42,13 @@
       "sample_limit": null,
       "license_note": "Use the dataset license and version from the local source bundle."
     },
+    "public_mtts": {
+      "enabled": true,
+      "raw_path": "outputs/public_mtts/public_mtts_tasks.jsonl",
+      "split": "generated",
+      "sample_limit": null,
+      "license_note": "Generated from local Kaggle M5/Favorita files; users must comply with upstream dataset terms."
+    },
     "private_telecom": {
       "enabled": true,
       "raw_path": "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl",
