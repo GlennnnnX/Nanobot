@@ -16,6 +16,7 @@ TRACKS = {
     "table_protocol",
     "interactive_db",
     "industrial_diagnosis",
+    "business_multi_table_ts",
     "private_telecom",
 }
 

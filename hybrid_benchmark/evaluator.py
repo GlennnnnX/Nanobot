@@ -4,8 +4,11 @@ import json
 import re
 from typing import Any
 
+from evaluation.scoring.schema_validator import validate_output_schema
 
-_NUMBER_RE = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
+
+_NUMBER_RE = re.compile(r"[+-]?(?:\d+(?:,\d{3})+|\d+)(?:\.\d*)?%?|[+-]?\.\d+%?")
+_WHOLE_NUMBER_RE = re.compile(r"[+-]?(?:\d+(?:,\d{3})+|\d+)(?:\.\d*)?%?|[+-]?\.\d+%?")
 _FINAL_ANSWER_PREFIX_RE = re.compile(
     r"(?im)^\s*[*_`~]*\s*final answer\s*[*_`~]*\s*:\s*[*_`~]*"
 )
@@ -13,7 +16,21 @@ _FINAL_ANSWER_PREFIX_RE = re.compile(
 
 def _first_number(text: str) -> float | None:
     match = _NUMBER_RE.search(text)
-    return float(match.group(0)) if match else None
+    return _parse_number(match.group(0)) if match else None
+
+
+def _parse_number(value: Any, *, normalize_percentage: bool = False) -> float | None:
+    text = str(value).strip().replace(",", "")
+    is_percent = text.endswith("%")
+    if text.endswith("%"):
+        text = text[:-1]
+    try:
+        number = float(text)
+    except (TypeError, ValueError):
+        return None
+    if is_percent and normalize_percentage:
+        return number / 100.0
+    return number
 
 
 def _gold_value(gold_answer: Any) -> Any:
@@ -43,12 +60,143 @@ def _answer_text(result: dict[str, Any]) -> str:
     return _final_answer_payload(str(result.get("stdout", "")).strip())
 
 
+_MISSING = object()
+
+
+def _path_value(value: Any, path: str) -> Any:
+    current = value
+    for part in path.split("."):
+        if isinstance(current, dict) and part in current:
+            current = current[part]
+            continue
+        if isinstance(current, list) and part.isdigit():
+            index = int(part)
+            if index < len(current):
+                current = current[index]
+                continue
+        return _MISSING
+    return current
+
+
+def _as_float(value: Any, *, normalize_percentage: bool = False) -> float | None:
+    return _parse_number(value, normalize_percentage=normalize_percentage)
+
+
+def _window_bounds(value: Any) -> tuple[str, str] | None:
+    if isinstance(value, dict):
+        start = value.get("start")
+        end = value.get("end")
+        if start is not None and end is not None:
+            return str(start), str(end)
+    if isinstance(value, list) and len(value) >= 2:
+        return str(value[0]), str(value[1])
+    return None
+
+
+def _structured_raw_json_score(task: dict[str, Any], parsed: Any) -> dict[str, Any] | None:
+    gold_answer = task.get("gold_answer")
+    if not isinstance(gold_answer, dict):
+        return None
+
+    for spec in gold_answer.get("numeric_answers") or []:
+        if not isinstance(spec, dict):
+            continue
+        path = str(spec.get("path") or "")
+        observed = _path_value(parsed, path)
+        if observed is _MISSING:
+            return {
+                "task_id": task.get("task_id"),
+                "status": "fail",
+                "reason": f"numeric path missing: {path}",
+            }
+        normalize_percentage = bool(spec.get("normalize_percentage"))
+        observed_number = _as_float(observed, normalize_percentage=normalize_percentage)
+        expected_number = _as_float(spec.get("expected"), normalize_percentage=normalize_percentage)
+        if observed_number is None or expected_number is None:
+            return {
+                "task_id": task.get("task_id"),
+                "status": "fail",
+                "reason": f"numeric value not parseable: {path}",
+            }
+        relative_tolerance = float(spec.get("relative_tolerance", 0.0))
+        tolerance = max(abs(expected_number) * relative_tolerance, 1e-9)
+        if abs(observed_number - expected_number) > tolerance:
+            return {
+                "task_id": task.get("task_id"),
+                "status": "fail",
+                "reason": (
+                    f"numeric mismatch at {path}: "
+                    f"expected {expected_number}, observed {observed_number}"
+                ),
+            }
+
+    temporal = gold_answer.get("temporal")
+    window_specs = temporal.get("windows") if isinstance(temporal, dict) else []
+    for spec in window_specs or []:
+        if not isinstance(spec, dict):
+            continue
+        path = str(spec.get("path") or "")
+        observed = _path_value(parsed, path)
+        bounds = None if observed is _MISSING else _window_bounds(observed)
+        expected = (str(spec.get("expected_start")), str(spec.get("expected_end")))
+        if bounds != expected:
+            return {
+                "task_id": task.get("task_id"),
+                "status": "fail",
+                "reason": (
+                    f"temporal mismatch at {path}: "
+                    f"expected {expected[0]}..{expected[1]}"
+                ),
+            }
+
+    if gold_answer.get("numeric_answers") or window_specs:
+        return {
+            "task_id": task.get("task_id"),
+            "status": "pass",
+            "reason": "raw JSON structured specs matched",
+        }
+    return None
+
+
+def _expected_output_schema(task: dict[str, Any]) -> dict[str, Any] | None:
+    schema = task.get("expected_output_schema")
+    if isinstance(schema, dict):
+        return schema
+    input_context = task.get("input_context") or {}
+    schema = input_context.get("expected_output_schema") if isinstance(input_context, dict) else None
+    return schema if isinstance(schema, dict) else None
+
+
+def _schema_score(task: dict[str, Any], answer_text: str) -> dict[str, Any] | None:
+    schema = _expected_output_schema(task)
+    if not schema:
+        return None
+    result = validate_output_schema(answer_text, schema, output_mode="raw_json")
+    if result.get("schema_pass"):
+        return None
+    details = []
+    if result.get("missing_required_keys"):
+        details.append(f"missing required: {', '.join(result['missing_required_keys'])}")
+    if result.get("wrong_type_fields"):
+        details.append(f"wrong type: {', '.join(result['wrong_type_fields'])}")
+    if result.get("extra_fields"):
+        details.append(f"extra fields: {', '.join(result['extra_fields'])}")
+    if result.get("other_errors"):
+        details.append("; ".join(str(item) for item in result["other_errors"]))
+    if result.get("parse_error"):
+        details.append(str(result["parse_error"]))
+    reason = "schema validation failed"
+    if details:
+        reason = f"{reason}: {'; '.join(details)}"
+    return {"task_id": task.get("task_id"), "status": "fail", "reason": reason}
+
+
 def _normalize_option_text(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value).strip().lower())
 
 
 def _matched_multiple_choice_option(text: str, options: list[Any]) -> str | None:
-    normalized_text = _normalize_option_text(text).strip(" .。:：")
+    normalized_text = _normalize_option_text(text).strip("`*_ \n\t.。:：")
     matches = [
         _normalize_option_text(option)
         for option in options
@@ -66,7 +214,7 @@ def _question_type(task: dict[str, Any]) -> str:
 def _score_multiple_choice_free_form(task: dict[str, Any], answer_text: str) -> dict[str, Any] | None:
     input_context = task.get("input_context") or {}
     options = input_context.get("options") or []
-    if _question_type(task) not in {"multiple-choice", "multiple_choice"} or not isinstance(options, list):
+    if _question_type(task) not in {"binary", "multiple-choice", "multiple_choice"} or not isinstance(options, list):
         return None
 
     observed = _matched_multiple_choice_option(answer_text, options)
@@ -86,6 +234,73 @@ def _score_multiple_choice_free_form(task: dict[str, Any], answer_text: str) -> 
     }
 
 
+_NUMBER_WORDS = {
+    "zero": 0,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
+
+
+def _leading_yes_no(value: Any) -> str | None:
+    text = _normalize_option_text(value).strip("`*_ \n\t.。:：")
+    if re.match(r"^yes\b", text):
+        return "yes"
+    if re.match(r"^no\b", text):
+        return "no"
+    return None
+
+
+def _score_yes_no_free_form(task: dict[str, Any], answer_text: str) -> dict[str, Any] | None:
+    expected = _leading_yes_no(_gold_value(task.get("gold_answer")))
+    observed = _leading_yes_no(answer_text)
+    if expected is None or observed is None:
+        return None
+    return {
+        "task_id": task.get("task_id"),
+        "status": "pass" if observed == expected else "fail",
+        "reason": "yes-no label matched" if observed == expected else "yes-no label mismatch",
+    }
+
+
+def _count_from_text(value: Any) -> int | None:
+    text = _normalize_option_text(value)
+    patterns = [
+        r"\b(?:there (?:were|are|was|is)|there'?s)\s+(?P<count>\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)\b",
+        r"^\s*(?P<count>\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)\b",
+    ]
+    for pattern in patterns:
+        match = re.search(pattern, text)
+        if not match:
+            continue
+        raw = match.group("count")
+        if raw.isdigit():
+            return int(raw)
+        return _NUMBER_WORDS.get(raw)
+    return None
+
+
+def _score_count_free_form(task: dict[str, Any], answer_text: str) -> dict[str, Any] | None:
+    if "how many" not in _normalize_option_text(task.get("question")):
+        return None
+    expected = _count_from_text(_gold_value(task.get("gold_answer")))
+    observed = _count_from_text(answer_text)
+    if expected is None or observed is None:
+        return None
+    return {
+        "task_id": task.get("task_id"),
+        "status": "pass" if observed == expected else "fail",
+        "reason": "count answer matched" if observed == expected else "count answer mismatch",
+    }
+
+
 def _score_scalar_answer(task: dict[str, Any], answer_text: str) -> dict[str, Any] | None:
     expected = _gold_value(task.get("gold_answer"))
     if expected is None or isinstance(expected, (dict, list, tuple)):
@@ -94,16 +309,21 @@ def _score_scalar_answer(task: dict[str, Any], answer_text: str) -> dict[str, An
     normalized_answer = _normalize_option_text(answer_text).strip(" .。:：")
     if not normalized_expected or not normalized_answer:
         return None
-    try:
-        expected_number = float(expected)
-    except (TypeError, ValueError):
-        expected_number = None
-    observed_number_match = _NUMBER_RE.fullmatch(normalized_answer)
+    expected_number = _parse_number(expected)
+    observed_number_match = _WHOLE_NUMBER_RE.fullmatch(normalized_answer)
     if expected_number is not None and observed_number_match is not None:
-        observed_number = float(normalized_answer)
-        tolerance = float(task.get("validation", {}).get("numeric_tolerance", 1e-6))
+        observed_number = _parse_number(normalized_answer)
+        if observed_number is None:
+            return None
+        tolerance = float(
+            task.get("validation", {}).get(
+                "numeric_tolerance",
+                max(abs(expected_number) * 0.01, 1e-6),
+            )
+        )
         if abs(observed_number - expected_number) <= tolerance:
             return {"task_id": task.get("task_id"), "status": "pass", "reason": "scalar numeric matched"}
+        return {"task_id": task.get("task_id"), "status": "fail", "reason": "scalar numeric mismatch"}
     if normalized_answer == normalized_expected:
         return {"task_id": task.get("task_id"), "status": "pass", "reason": "scalar answer matched"}
     return None
@@ -127,7 +347,14 @@ def _flatten_interval_values(value: Any) -> list[str]:
 
 
 def _interval_terms(task: dict[str, Any]) -> list[str]:
-    terms = _flatten_interval_values(task.get("gold_answer"))
+    gold_answer = task.get("gold_answer")
+    if isinstance(gold_answer, dict):
+        terms = []
+        for key, value in gold_answer.items():
+            if "window" in str(key).lower() or "interval" in str(key).lower():
+                terms.extend(_flatten_interval_values(value))
+    else:
+        terms = _flatten_interval_values(gold_answer)
     for evidence in task.get("gold_evidence") or []:
         if isinstance(evidence, dict):
             terms.extend(_flatten_interval_values(evidence.get("value")))
@@ -194,13 +421,19 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
 
     if contract == "raw_json":
         try:
-            json.loads(answer_text)
+            parsed = json.loads(answer_text)
         except json.JSONDecodeError:
             return {
                 "task_id": task_id,
                 "status": "fail",
                 "reason": "final answer is not raw JSON",
             }
+        schema_score = _schema_score(task, answer_text)
+        if schema_score is not None:
+            return schema_score
+        structured_score = _structured_raw_json_score(task, parsed)
+        if structured_score is not None:
+            return structured_score
         return {"task_id": task_id, "status": "pass", "reason": "raw JSON parsed"}
 
     if contract == "ranked_list":
@@ -246,6 +479,12 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
         multiple_choice_score = _score_multiple_choice_free_form(task, answer_text)
         if multiple_choice_score is not None:
             return multiple_choice_score
+        yes_no_score = _score_yes_no_free_form(task, answer_text)
+        if yes_no_score is not None:
+            return yes_no_score
+        count_score = _score_count_free_form(task, answer_text)
+        if count_score is not None:
+            return count_score
         scalar_score = _score_scalar_answer(task, answer_text)
         if scalar_score is not None:
             return scalar_score

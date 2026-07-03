@@ -14,6 +14,7 @@ from hybrid_benchmark.adapters.bird_interact_adapter import BirdInteractAdapter
 from hybrid_benchmark.adapters.exathlon_adapter import ExathlonAdapter
 from hybrid_benchmark.adapters.petshop_adapter import PetShopAdapter
 from hybrid_benchmark.adapters.private_telecom_adapter import PrivateTelecomAdapter
+from hybrid_benchmark.adapters.public_mtts_adapter import PublicMttsAdapter
 from hybrid_benchmark.adapters.tablebench_adapter import TableBenchAdapter
 from hybrid_benchmark.adapters.timeseries_exam_adapter import TimeSeriesExamAdapter
 from hybrid_benchmark.adapters.ts_skill_adapter import TsSkillAdapter
@@ -31,6 +32,7 @@ ADAPTERS = {
     "bird_interact": BirdInteractAdapter,
     "exathlon": ExathlonAdapter,
     "petshop": PetShopAdapter,
+    "public_mtts": PublicMttsAdapter,
     "private_telecom": PrivateTelecomAdapter,
 }
 
