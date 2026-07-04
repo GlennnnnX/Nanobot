@@ -233,6 +233,73 @@ def test_hybrid_pool_ingests_public_mtts_source(tmp_path: Path) -> None:
     assert {row["track"] for row in pool_rows} == {"business_multi_table_ts"}
 
 
+def test_public_mtts_recipe_validation_accepts_supported_recipe() -> None:
+    from public_mtts_generator.recipes import TaskRecipe, validate_recipe
+
+    recipe = validate_recipe(
+        {
+            "recipe_id": "favorita_tx_norm_top_spt_delta",
+            "source_dataset": "favorita",
+            "family": "favorita_transaction_normalization",
+            "tables": ["train.csv", "items.csv", "stores.csv", "transactions.csv"],
+            "join_keys": [
+                {"left": "train.csv", "right": "items.csv", "keys": ["item_nbr"]},
+                {"left": "train.csv", "right": "transactions.csv", "keys": ["date", "store_nbr"]},
+            ],
+            "grain": ["store_nbr", "family"],
+            "time_column": "date",
+            "selection_strategy": "largest_sales_per_transaction_delta",
+            "question_style": "diagnostic_decomposition",
+            "limit": 3,
+        }
+    )
+
+    assert isinstance(recipe, TaskRecipe)
+    assert recipe.recipe_id == "favorita_tx_norm_top_spt_delta"
+    assert recipe.limit == 3
+    assert recipe.min_table_depth == 2
+
+
+def test_public_mtts_recipe_validation_rejects_unknown_strategy() -> None:
+    import pytest
+
+    from public_mtts_generator.recipes import RecipeValidationError, validate_recipe
+
+    with pytest.raises(RecipeValidationError, match="unsupported selection_strategy"):
+        validate_recipe(
+            {
+                "recipe_id": "bad",
+                "source_dataset": "favorita",
+                "family": "favorita_transaction_normalization",
+                "tables": ["train.csv", "items.csv", "transactions.csv"],
+                "join_keys": [{"left": "train.csv", "right": "items.csv", "keys": ["item_nbr"]}],
+                "grain": ["store_nbr", "family"],
+                "time_column": "date",
+                "selection_strategy": "made_up_strategy",
+            }
+        )
+
+
+def test_public_mtts_recipe_validation_rejects_join_keys_outside_tables() -> None:
+    import pytest
+
+    from public_mtts_generator.recipes import RecipeValidationError, validate_recipe
+
+    with pytest.raises(RecipeValidationError, match="join_keys references missing table"):
+        validate_recipe(
+            {
+                "recipe_id": "bad_join",
+                "source_dataset": "favorita",
+                "family": "favorita_promotion_uplift_control",
+                "tables": ["train.csv", "items.csv", "stores.csv"],
+                "join_keys": [{"left": "train.csv", "right": "transactions.csv", "keys": ["date"]}],
+                "grain": ["store_nbr", "item_nbr", "family"],
+                "time_column": "date",
+                "selection_strategy": "largest_abs_promotion_uplift",
+            }
+        )
+
+
 def test_bounded_promotion_extract_can_reproduce_gold_baseline(tmp_path: Path) -> None:
     from public_mtts_generator.generate_tasks import generate_public_mtts_tasks
     from public_mtts_generator.hard_candidates import gold_recomputed_from_bounded_input
