@@ -208,6 +208,20 @@ python3 -m public_mtts_generator.generate_tasks \
   --max-favorita-rows 3000000
 ```
 
+可选 recipe-driven workflow：
+
+```bash
+python3 -m public_mtts_generator.generate_tasks \
+  --root /Users/glenxin/Desktop/Nanobot \
+  --recipes configs/public_mtts_recipes.jsonl \
+  --max-tasks 100 \
+  --max-m5-series 5000 \
+  --favorita-start-date 2016-01-01 \
+  --max-favorita-rows 3000000
+```
+
+`--recipes` 接受 Codex 或人工提出的 `TaskRecipe` JSONL。Recipe 只描述 `source_dataset`、`family`、`tables`、`join_keys`、`grain`、`time_column` 和 `selection_strategy`；`gold_answer` 仍由 deterministic pandas executor 从 bounded source-shaped input 计算。不要把 LLM 生成的答案直接写入 benchmark。
+
 输出：
 
 ```text

@@ -351,6 +351,62 @@ def test_public_mtts_generator_compiles_recipe_tasks_without_id_collisions(tmp_p
     assert all(gold_recomputed_from_bounded_input(row) is True for row in recipe_rows)
 
 
+def test_public_mtts_generator_cli_accepts_recipes_path(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    _write_m5_fixture(tmp_path / "data/raw/m5")
+    _write_favorita_fixture(tmp_path / "data/raw/favorita")
+    recipes_path = tmp_path / "recipes.jsonl"
+    recipes_path.write_text(
+        json.dumps(
+            {
+                "recipe_id": "promo_codex_001",
+                "source_dataset": "favorita",
+                "family": "favorita_promotion_uplift_control",
+                "tables": ["train.csv", "items.csv", "stores.csv"],
+                "join_keys": [{"left": "train.csv", "right": "items.csv", "keys": ["item_nbr"]}],
+                "grain": ["store_nbr", "item_nbr", "family"],
+                "time_column": "date",
+                "selection_strategy": "largest_abs_promotion_uplift",
+                "limit": 1,
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "outputs/public_mtts/public_mtts_tasks.jsonl"
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "public_mtts_generator.generate_tasks",
+            "--root",
+            str(tmp_path),
+            "--out",
+            str(output_path),
+            "--recipes",
+            str(recipes_path),
+            "--favorita-start-date",
+            "2020-01-05",
+            "--max-favorita-rows",
+            "100",
+            "--max-tasks",
+            "20",
+        ],
+        cwd=Path(__file__).resolve().parents[1],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+
+    rows = read_jsonl(output_path)
+    assert "recipe_tasks" in completed.stdout
+    assert any(row["metadata"].get("recipe_id") == "promo_codex_001" for row in rows)
+
+
 def test_bounded_promotion_extract_can_reproduce_gold_baseline(tmp_path: Path) -> None:
     from public_mtts_generator.generate_tasks import generate_public_mtts_tasks
     from public_mtts_generator.hard_candidates import gold_recomputed_from_bounded_input

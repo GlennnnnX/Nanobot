@@ -1251,6 +1251,7 @@ def main() -> int:
     parser.add_argument("--max-favorita-rows", type=int, default=3_000_000)
     parser.add_argument("--favorita-start-date", default="2016-01-01")
     parser.add_argument("--favorita-chunksize", type=int, default=1_000_000)
+    parser.add_argument("--recipes", type=Path)
     args = parser.parse_args()
 
     repo_root = args.root.resolve()
@@ -1266,6 +1267,9 @@ def main() -> int:
         max_favorita_rows=args.max_favorita_rows,
         favorita_start_date=args.favorita_start_date,
         favorita_chunksize=args.favorita_chunksize,
+        recipes_path=(repo_root / args.recipes).resolve()
+        if args.recipes is not None and not args.recipes.is_absolute()
+        else args.recipes,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
