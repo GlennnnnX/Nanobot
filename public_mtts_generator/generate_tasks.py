@@ -1152,8 +1152,8 @@ def _compile_recipe_tasks(
             tasks = _favorita_transaction_many(tables, repo_root, start_index=1, limit=recipe.limit)
         else:
             tasks = []
-        for task in tasks[: recipe.limit]:
-            compiled.append(_retag_recipe_task(task, recipe, len(compiled) + 1))
+        for ordinal, task in enumerate(tasks[: recipe.limit], start=1):
+            compiled.append(_retag_recipe_task(task, recipe, ordinal))
     return compiled
 
 
@@ -1225,6 +1225,8 @@ def generate_public_mtts_tasks(
         tasks.extend(recipe_tasks)
 
     tasks = tasks[:max_tasks]
+    recipe_task_ids = {str(task.get("task_id")) for task in recipe_tasks}
+    accepted_recipe_tasks = sum(1 for task in tasks if str(task.get("task_id")) in recipe_task_ids)
     _materialize_task_inputs(tasks, output_path=output_path, m5=m5, favorita=favorita)
     write_jsonl(output_path, tasks)
     summary = {
@@ -1233,7 +1235,7 @@ def generate_public_mtts_tasks(
         "skipped_sources": skipped,
         "output_path": str(output_path),
         "families": sorted({task["task_family"] for task in tasks}),
-        "recipe_tasks": len(recipe_tasks),
+        "recipe_tasks": accepted_recipe_tasks,
     }
     summary_path = output_path.with_name("generation_summary.json")
     summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

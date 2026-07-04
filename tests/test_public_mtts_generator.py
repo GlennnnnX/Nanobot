@@ -351,6 +351,122 @@ def test_public_mtts_generator_compiles_recipe_tasks_without_id_collisions(tmp_p
     assert all(gold_recomputed_from_bounded_input(row) is True for row in recipe_rows)
 
 
+def test_public_mtts_recipe_task_ids_are_stable_when_earlier_recipes_change(tmp_path: Path) -> None:
+    from public_mtts_generator.generate_tasks import generate_public_mtts_tasks
+
+    _write_m5_fixture(tmp_path / "data/raw/m5")
+    _write_favorita_fixture(tmp_path / "data/raw/favorita")
+    promotion_recipe = {
+        "recipe_id": "promo_codex_001",
+        "source_dataset": "favorita",
+        "family": "favorita_promotion_uplift_control",
+        "tables": ["train.csv", "items.csv", "stores.csv"],
+        "join_keys": [{"left": "train.csv", "right": "items.csv", "keys": ["item_nbr"]}],
+        "grain": ["store_nbr", "item_nbr", "family"],
+        "time_column": "date",
+        "selection_strategy": "largest_abs_promotion_uplift",
+        "limit": 1,
+    }
+    transaction_recipe = {
+        "recipe_id": "tx_norm_codex_001",
+        "source_dataset": "favorita",
+        "family": "favorita_transaction_normalization",
+        "tables": ["train.csv", "items.csv", "stores.csv", "transactions.csv"],
+        "join_keys": [
+            {"left": "train.csv", "right": "items.csv", "keys": ["item_nbr"]},
+            {"left": "train.csv", "right": "transactions.csv", "keys": ["date", "store_nbr"]},
+        ],
+        "grain": ["store_nbr", "family"],
+        "time_column": "date",
+        "selection_strategy": "largest_sales_per_transaction_delta",
+        "limit": 2,
+    }
+    only_transaction_path = tmp_path / "only_transaction_recipes.jsonl"
+    only_transaction_path.write_text(json.dumps(transaction_recipe) + "\n", encoding="utf-8")
+    combined_path = tmp_path / "combined_recipes.jsonl"
+    combined_path.write_text(
+        json.dumps(promotion_recipe) + "\n" + json.dumps(transaction_recipe) + "\n",
+        encoding="utf-8",
+    )
+
+    first_output = tmp_path / "outputs/first/public_mtts_tasks.jsonl"
+    second_output = tmp_path / "outputs/second/public_mtts_tasks.jsonl"
+    common_kwargs = {
+        "repo_root": tmp_path,
+        "m5_root": tmp_path / "data/raw/m5",
+        "favorita_root": tmp_path / "data/raw/favorita",
+        "max_tasks": 20,
+        "max_favorita_rows": 100,
+        "favorita_start_date": "2020-01-05",
+    }
+    generate_public_mtts_tasks(
+        **common_kwargs,
+        output_path=first_output,
+        recipes_path=only_transaction_path,
+    )
+    generate_public_mtts_tasks(
+        **common_kwargs,
+        output_path=second_output,
+        recipes_path=combined_path,
+    )
+
+    first_ids = [
+        row["task_id"]
+        for row in read_jsonl(first_output)
+        if row["metadata"].get("recipe_id") == "tx_norm_codex_001"
+    ]
+    second_ids = [
+        row["task_id"]
+        for row in read_jsonl(second_output)
+        if row["metadata"].get("recipe_id") == "tx_norm_codex_001"
+    ]
+
+    assert first_ids
+    assert second_ids == first_ids
+
+
+def test_public_mtts_recipe_summary_counts_only_written_recipe_tasks(tmp_path: Path) -> None:
+    from public_mtts_generator.generate_tasks import generate_public_mtts_tasks
+
+    _write_m5_fixture(tmp_path / "data/raw/m5")
+    _write_favorita_fixture(tmp_path / "data/raw/favorita")
+    recipes_path = tmp_path / "recipes.jsonl"
+    recipes_path.write_text(
+        json.dumps(
+            {
+                "recipe_id": "promo_codex_001",
+                "source_dataset": "favorita",
+                "family": "favorita_promotion_uplift_control",
+                "tables": ["train.csv", "items.csv", "stores.csv"],
+                "join_keys": [{"left": "train.csv", "right": "items.csv", "keys": ["item_nbr"]}],
+                "grain": ["store_nbr", "item_nbr", "family"],
+                "time_column": "date",
+                "selection_strategy": "largest_abs_promotion_uplift",
+                "limit": 1,
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "outputs/public_mtts/public_mtts_tasks.jsonl"
+
+    summary = generate_public_mtts_tasks(
+        repo_root=tmp_path,
+        m5_root=tmp_path / "data/raw/m5",
+        favorita_root=tmp_path / "data/raw/favorita",
+        output_path=output_path,
+        max_tasks=1,
+        max_favorita_rows=100,
+        favorita_start_date="2020-01-05",
+        recipes_path=recipes_path,
+    )
+    rows = read_jsonl(output_path)
+
+    assert summary["recipe_tasks"] == 0
+    assert not any(row["metadata"].get("recipe_id") == "promo_codex_001" for row in rows)
+
+
 def test_public_mtts_generator_cli_accepts_recipes_path(tmp_path: Path) -> None:
     import subprocess
     import sys
