@@ -300,6 +300,57 @@ def test_public_mtts_recipe_validation_rejects_join_keys_outside_tables() -> Non
         )
 
 
+def test_public_mtts_generator_compiles_recipe_tasks_without_id_collisions(tmp_path: Path) -> None:
+    from public_mtts_generator.generate_tasks import generate_public_mtts_tasks
+    from public_mtts_generator.hard_candidates import gold_recomputed_from_bounded_input
+
+    _write_m5_fixture(tmp_path / "data/raw/m5")
+    _write_favorita_fixture(tmp_path / "data/raw/favorita")
+    recipes_path = tmp_path / "recipes.jsonl"
+    recipes_path.write_text(
+        json.dumps(
+            {
+                "recipe_id": "tx_norm_codex_001",
+                "source_dataset": "favorita",
+                "family": "favorita_transaction_normalization",
+                "tables": ["train.csv", "items.csv", "stores.csv", "transactions.csv"],
+                "join_keys": [
+                    {"left": "train.csv", "right": "items.csv", "keys": ["item_nbr"]},
+                    {"left": "train.csv", "right": "transactions.csv", "keys": ["date", "store_nbr"]},
+                ],
+                "grain": ["store_nbr", "family"],
+                "time_column": "date",
+                "selection_strategy": "largest_sales_per_transaction_delta",
+                "limit": 2,
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "outputs/public_mtts/public_mtts_tasks.jsonl"
+
+    summary = generate_public_mtts_tasks(
+        repo_root=tmp_path,
+        m5_root=tmp_path / "data/raw/m5",
+        favorita_root=tmp_path / "data/raw/favorita",
+        output_path=output_path,
+        max_tasks=20,
+        max_favorita_rows=100,
+        favorita_start_date="2020-01-05",
+        recipes_path=recipes_path,
+    )
+
+    rows = read_jsonl(output_path)
+    recipe_rows = [row for row in rows if row["metadata"].get("recipe_id") == "tx_norm_codex_001"]
+    assert summary["recipe_tasks"] == len(recipe_rows)
+    assert recipe_rows
+    assert len({row["task_id"] for row in rows}) == len(rows)
+    assert all(row["task_id"].startswith("public_mtts:favorita_recipe_tx_norm_codex_001_") for row in recipe_rows)
+    assert all(Path(path).name != "observations.csv" for row in recipe_rows for path in row["input_files"])
+    assert all(gold_recomputed_from_bounded_input(row) is True for row in recipe_rows)
+
+
 def test_bounded_promotion_extract_can_reproduce_gold_baseline(tmp_path: Path) -> None:
     from public_mtts_generator.generate_tasks import generate_public_mtts_tasks
     from public_mtts_generator.hard_candidates import gold_recomputed_from_bounded_input

@@ -11,6 +11,7 @@ from typing import Any
 import pandas as pd
 
 from hybrid_benchmark.io_utils import write_jsonl
+from public_mtts_generator.recipes import TaskRecipe, load_recipes
 
 
 @dataclass(frozen=True)
@@ -300,6 +301,30 @@ def _metadata(source_dataset: str, family: str, operators: list[str]) -> dict[st
 
 def _safe_id(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", value).strip("_") or "task"
+
+
+def _recipe_source_item_id(recipe: TaskRecipe, ordinal: int) -> str:
+    return f"{recipe.source_dataset}_recipe_{_safe_id(recipe.recipe_id)}_{ordinal:04d}"
+
+
+def _retag_recipe_task(task: dict[str, Any], recipe: TaskRecipe, ordinal: int) -> dict[str, Any]:
+    source_item_id = _recipe_source_item_id(recipe, ordinal)
+    task["id"] = source_item_id
+    task["source_item_id"] = source_item_id
+    task["task_id"] = f"public_mtts:{source_item_id}"
+    task.setdefault("metadata", {})["recipe_id"] = recipe.recipe_id
+    task.setdefault("metadata", {})["recipe_family"] = recipe.family
+    task.setdefault("metadata", {})["selection_strategy"] = recipe.selection_strategy
+    task.setdefault("metadata", {})["recipe_metadata"] = recipe.metadata
+    provenance = task.setdefault("provenance", {})
+    provenance["recipe_id"] = recipe.recipe_id
+    provenance["recipe_family"] = recipe.family
+    provenance["selection_strategy"] = recipe.selection_strategy
+    gold_program = json.loads(str(task.get("gold_program") or "{}"))
+    gold_program["recipe_id"] = recipe.recipe_id
+    gold_program["selection_strategy"] = recipe.selection_strategy
+    task["gold_program"] = json.dumps(gold_program, ensure_ascii=False, sort_keys=True)
+    return task
 
 
 def _parse_window_text(value: str) -> tuple[pd.Timestamp, pd.Timestamp] | None:
@@ -1096,6 +1121,42 @@ def _favorita_transaction_many(
     return tasks
 
 
+def _compile_recipe_tasks(
+    recipes: list[TaskRecipe],
+    *,
+    repo_root: Path,
+    m5: DatasetTables | None,
+    favorita: DatasetTables | None,
+) -> list[dict[str, Any]]:
+    compiled: list[dict[str, Any]] = []
+    for recipe in recipes:
+        if recipe.source_dataset == "m5":
+            tables = m5
+        elif recipe.source_dataset == "favorita":
+            tables = favorita
+        else:
+            tables = None
+        if tables is None:
+            continue
+        if recipe.family == "m5_rolling_window_extrema":
+            tasks = _m5_rolling_many(tables, repo_root, start_index=1, limit=recipe.limit)
+        elif recipe.family == "m5_hierarchy_reversal":
+            task = _m5_hierarchy(tables, repo_root, 1)
+            tasks = [task] if task is not None else []
+        elif recipe.family == "m5_price_lag_control":
+            task = _m5_price_lag(tables, repo_root, 1)
+            tasks = [task] if task is not None else []
+        elif recipe.family == "favorita_promotion_uplift_control":
+            tasks = _favorita_promotion_many(tables, repo_root, start_index=1, limit=recipe.limit)
+        elif recipe.family == "favorita_transaction_normalization":
+            tasks = _favorita_transaction_many(tables, repo_root, start_index=1, limit=recipe.limit)
+        else:
+            tasks = []
+        for task in tasks[: recipe.limit]:
+            compiled.append(_retag_recipe_task(task, recipe, len(compiled) + 1))
+    return compiled
+
+
 def generate_public_mtts_tasks(
     *,
     repo_root: Path,
@@ -1107,8 +1168,10 @@ def generate_public_mtts_tasks(
     max_favorita_rows: int | None = None,
     favorita_start_date: str | None = "2016-01-01",
     favorita_chunksize: int = 1_000_000,
+    recipes_path: Path | None = None,
 ) -> dict[str, Any]:
     tasks: list[dict[str, Any]] = []
+    recipe_tasks: list[dict[str, Any]] = []
     skipped: dict[str, str] = {}
     next_index = 1
     m5: DatasetTables | None = None
@@ -1156,6 +1219,11 @@ def generate_public_mtts_tasks(
     except Exception as exc:
         skipped["favorita"] = str(exc)
 
+    if recipes_path is not None:
+        recipes = load_recipes(recipes_path)
+        recipe_tasks = _compile_recipe_tasks(recipes, repo_root=repo_root, m5=m5, favorita=favorita)
+        tasks.extend(recipe_tasks)
+
     tasks = tasks[:max_tasks]
     _materialize_task_inputs(tasks, output_path=output_path, m5=m5, favorita=favorita)
     write_jsonl(output_path, tasks)
@@ -1165,6 +1233,7 @@ def generate_public_mtts_tasks(
         "skipped_sources": skipped,
         "output_path": str(output_path),
         "families": sorted({task["task_family"] for task in tasks}),
+        "recipe_tasks": len(recipe_tasks),
     }
     summary_path = output_path.with_name("generation_summary.json")
     summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
