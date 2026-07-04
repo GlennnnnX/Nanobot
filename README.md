@@ -398,7 +398,9 @@ Summary 会报告：
 
 它是 harness-level report，不会重新解释 domain correctness，也不会在报告里加入 source-specific 解题提示。
 
-对于 `raw_json` tasks，`evaluate_results` 会先检查 final answer 是单个 raw JSON value；如果 task 提供了 `expected_output_schema` 或 `input_context.expected_output_schema`，会先做 required fields / type checks。随后如果 `gold_answer` 提供了 `numeric_answers` 或 `temporal.windows` specs，会继续做 deterministic path-level checks；缺少字段、数值超出 tolerance 或窗口不匹配都会记为 `fail`，避免只因为输出是合法 JSON 就误判为 pass。
+对于 `raw_json` tasks，`evaluate_results` 会使用三段式 deterministic scorer：第一段检查 final answer 是单个 raw JSON value，并用 `expected_output_schema` / `input_context.expected_output_schema` 做 required fields / type checks；第二段按 `gold_answer.numeric_answers` 和 `gold_answer.temporal.windows` 做 numeric / temporal path-level checks；第三段按 `gold_answer.evidence` 或 `gold_evidence` 里的 `required_tables` / `required_columns` 检查 model `evidence` 是否覆盖必需表和列。默认保持 path-strict mode：缺少 strict path、数值超出 tolerance、窗口不匹配或 evidence 缺项都会记为 `fail`，避免只因为输出是合法 JSON 就误判为 pass。
+
+如需人工复核语义等价字段名，可以在 task `validation` 里启用可选的 `semantic_alias_review: true`，并配置 `semantic_aliases` 或在 numeric spec 上配置 `aliases`。这不会把 alias 当成自动通过；只有当 strict path 缺失、configured alias path 的数值匹配 gold answer 时，scorer 才返回 `needs_review`，用于后续人工确认，而不会污染 baseline 的 path-strict 结果。
 
 ## 生成 HTML review report
 
@@ -428,7 +430,7 @@ Report 会聚合：
 
 Review 时建议先判断 runner 是否正常产出，再判断答案内容是否正确。`missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted` 这类 case 属于 runner / agent control failure，不要和 domain correctness 混在一起。Report 只展示 visible prompt / visible assistant output / tool calls metadata；即使 session row 里存在 `reasoning_content` 等字段，也不会渲染到 HTML。
 
-Runner 会优先从 Nanobot session trajectory 里读取最后一个 assistant `Final answer:`，找不到时才回退到 wrapped stdout；review report 和 evaluator 都使用这个解析后的 `final_answer` 字段。Evaluator 目前会自动处理：`numeric` tolerance、`raw_json` parse plus structured `numeric_answers` / `temporal.windows` checks、`ranked_list` top item、`interval` evidence term matching、SQL normalized exact match、TimeSeriesExam multiple-choice exact option matching、TableBench-style scalar exact / numeric matching；剩余 free-form 或 SQL non-exact case 仍保留 `needs_review`。
+Runner 会优先从 Nanobot session trajectory 里读取最后一个 assistant `Final answer:`，找不到时才回退到 wrapped stdout；review report 和 evaluator 都使用这个解析后的 `final_answer` 字段。Evaluator 目前会自动处理：`numeric` tolerance、`raw_json` schema + `numeric_answers` / `temporal.windows` / evidence `required_tables` / `required_columns` checks、可选 `semantic_alias_review`、`ranked_list` top item、`interval` evidence term matching、SQL normalized exact match、TimeSeriesExam multiple-choice exact option matching、TableBench-style scalar exact / numeric matching；剩余 free-form 或 SQL non-exact case 仍保留 `needs_review`。
 
 ## Evaluation harness：mock 和 real Nanobot
 
