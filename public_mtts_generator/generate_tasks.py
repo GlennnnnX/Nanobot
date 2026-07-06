@@ -1169,6 +1169,7 @@ def generate_public_mtts_tasks(
     favorita_start_date: str | None = "2016-01-01",
     favorita_chunksize: int = 1_000_000,
     recipes_path: Path | None = None,
+    recipes_only: bool = False,
 ) -> dict[str, Any]:
     tasks: list[dict[str, Any]] = []
     recipe_tasks: list[dict[str, Any]] = []
@@ -1176,51 +1177,56 @@ def generate_public_mtts_tasks(
     next_index = 1
     m5: DatasetTables | None = None
     favorita: DatasetTables | None = None
+    recipes = load_recipes(recipes_path) if recipes_path is not None else []
+    recipe_sources = {recipe.source_dataset for recipe in recipes}
 
     try:
-        m5 = load_m5(m5_root, max_series=max_m5_series)
-        per_family_limit = max(1, max_tasks // 5)
-        rolling_limit = per_family_limit
-        rolling_tasks = _m5_rolling_many(m5, repo_root, start_index=next_index, limit=rolling_limit)
-        tasks.extend(rolling_tasks)
-        next_index += len(rolling_tasks)
-        for miner in (_m5_hierarchy, _m5_price_lag):
-            task = miner(m5, repo_root, next_index)
-            if task is not None:
-                tasks.append(task)
-                next_index += 1
+        if not recipes_only or "m5" in recipe_sources:
+            m5 = load_m5(m5_root, max_series=max_m5_series)
+            if not recipes_only:
+                per_family_limit = max(1, max_tasks // 5)
+                rolling_limit = per_family_limit
+                rolling_tasks = _m5_rolling_many(m5, repo_root, start_index=next_index, limit=rolling_limit)
+                tasks.extend(rolling_tasks)
+                next_index += len(rolling_tasks)
+                for miner in (_m5_hierarchy, _m5_price_lag):
+                    task = miner(m5, repo_root, next_index)
+                    if task is not None:
+                        tasks.append(task)
+                        next_index += 1
     except Exception as exc:
         skipped["m5"] = str(exc)
 
     try:
-        favorita = load_favorita(
-            favorita_root,
-            max_rows=max_favorita_rows,
-            start_date=favorita_start_date,
-            chunksize=favorita_chunksize,
-        )
-        promotion_tasks = _favorita_promotion_many(
-            favorita,
-            repo_root,
-            start_index=next_index,
-            limit=max(1, max_tasks // 5),
-        )
-        tasks.extend(promotion_tasks)
-        next_index += len(promotion_tasks)
-        remaining = max(1, max_tasks - len(tasks))
-        transaction_tasks = _favorita_transaction_many(
-            favorita,
-            repo_root,
-            start_index=next_index,
-            limit=remaining,
-        )
-        tasks.extend(transaction_tasks)
-        next_index += len(transaction_tasks)
+        if not recipes_only or "favorita" in recipe_sources:
+            favorita = load_favorita(
+                favorita_root,
+                max_rows=max_favorita_rows,
+                start_date=favorita_start_date,
+                chunksize=favorita_chunksize,
+            )
+            if not recipes_only:
+                promotion_tasks = _favorita_promotion_many(
+                    favorita,
+                    repo_root,
+                    start_index=next_index,
+                    limit=max(1, max_tasks // 5),
+                )
+                tasks.extend(promotion_tasks)
+                next_index += len(promotion_tasks)
+                remaining = max(1, max_tasks - len(tasks))
+                transaction_tasks = _favorita_transaction_many(
+                    favorita,
+                    repo_root,
+                    start_index=next_index,
+                    limit=remaining,
+                )
+                tasks.extend(transaction_tasks)
+                next_index += len(transaction_tasks)
     except Exception as exc:
         skipped["favorita"] = str(exc)
 
-    if recipes_path is not None:
-        recipes = load_recipes(recipes_path)
+    if recipes:
         recipe_tasks = _compile_recipe_tasks(recipes, repo_root=repo_root, m5=m5, favorita=favorita)
         tasks.extend(recipe_tasks)
 
@@ -1254,7 +1260,10 @@ def main() -> int:
     parser.add_argument("--favorita-start-date", default="2016-01-01")
     parser.add_argument("--favorita-chunksize", type=int, default=1_000_000)
     parser.add_argument("--recipes", type=Path)
+    parser.add_argument("--recipes-only", action="store_true")
     args = parser.parse_args()
+    if args.recipes_only and args.recipes is None:
+        parser.error("--recipes-only requires --recipes")
 
     repo_root = args.root.resolve()
     summary = generate_public_mtts_tasks(
@@ -1272,6 +1281,7 @@ def main() -> int:
         recipes_path=(repo_root / args.recipes).resolve()
         if args.recipes is not None and not args.recipes.is_absolute()
         else args.recipes,
+        recipes_only=args.recipes_only,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0

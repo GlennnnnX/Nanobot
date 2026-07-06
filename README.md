@@ -222,6 +222,16 @@ python3 -m public_mtts_generator.generate_tasks \
 
 `--recipes` 接受 Codex 或人工提出的 `TaskRecipe` JSONL。Recipe 只描述 `source_dataset`、`family`、`tables`、`join_keys`、`grain`、`time_column` 和 `selection_strategy`；`gold_answer` 仍由 deterministic pandas executor 从 bounded source-shaped input 计算。不要把 LLM 生成的答案直接写入 benchmark。
 
+做 recipe layer smoke 或只想验证固定 recipe 是否能编译进 pool 时，可以加 `--recipes-only`。这个模式会跳过常规 hand-written miners，只加载 recipe 需要的 source dataset，然后由同一套 deterministic executor 生成 bounded inputs 和 `gold_answer`：
+
+```bash
+python3 -m public_mtts_generator.generate_tasks \
+  --root /Users/glenxin/Desktop/Nanobot \
+  --recipes configs/public_mtts_recipes_smoke.jsonl \
+  --recipes-only \
+  --max-tasks 20
+```
+
 输出：
 
 ```text
