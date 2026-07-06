@@ -229,7 +229,11 @@ python3 -m public_mtts_generator.generate_tasks \
   --root /Users/glenxin/Desktop/Nanobot \
   --recipes configs/public_mtts_recipes_smoke.jsonl \
   --recipes-only \
-  --max-tasks 20
+  --max-tasks 20 \
+  --max-m5-series 1000 \
+  --favorita-start-date 2016-01-01 \
+  --max-favorita-rows 200000 \
+  --favorita-chunksize 200000
 ```
 
 输出：
