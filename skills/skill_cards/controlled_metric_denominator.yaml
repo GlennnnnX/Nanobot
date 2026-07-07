@@ -1,0 +1,46 @@
+skill_name: controlled_metric_denominator
+version: "1.0"
+problem_it_fixes:
+  - numeric_mismatch
+  - wrong_denominator
+  - control_group_error
+  - normalization_error
+trigger_conditions:
+  - task asks for uplift, normalized sales, sales per transaction, price-lag controls, or control group comparison
+  - answer schema includes ratios, deltas, treated/control values, or baseline averages
+procedure:
+  - Name the treated group and the control or baseline group before computing.
+  - Keep treated rows, control rows, and excluded rows in separate filters.
+  - State numerator and denominator for every ratio.
+  - Use sums for totals and means for average-day or average-row metrics only when the question asks for them.
+  - For normalized metrics, divide by the matching denominator at the same date and entity grain.
+  - For control comparisons, exclude the treated item or entity from the control set.
+  - Preserve sign: current minus reference, promotion minus baseline, treated change minus control change.
+required_tools:
+  - numerator_denominator_checker
+  - control_group_checker
+  - sign_convention_checker
+output_contract:
+  treated_group: string
+  control_or_baseline_group: string
+  numerator: string
+  denominator: string
+  sign_convention: string
+  excluded_rows: array
+failure_checks:
+  - Control set includes the treated entity.
+  - Ratio denominator uses a different grain than the numerator.
+  - Mean is used where a total is required, or total is used where an average is required.
+  - Delta sign is reversed.
+anti_patterns:
+  - Do not divide by all rows when the denominator must match store, item, family, or date scope.
+  - Do not average subgroup ratios unless a weighted average is explicitly requested.
+  - Do not silently substitute baseline days for control entities.
+examples:
+  - uplift_ratio: "(treated_window_avg_metric - baseline_avg_metric) / baseline_avg_metric"
+  - normalized_rate: "metric_sum / denominator_at_same_entity_date"
+  - treated_control_delta: "treated_post_minus_pre - control_post_minus_pre"
+metrics_to_watch:
+  - numeric_mismatch_rate
+  - wrong_denominator_rate
+  - control_group_error_rate

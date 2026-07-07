@@ -122,6 +122,10 @@ Useful filters:
 - `--source ts_skill`
 - `--track controlled_ts_skill`
 - `--limit 10`
+- `--skill-profile public_mtts_v1`
+- `--skill-card final_raw_json_guard`
+
+`--skill-profile` / `--skill-card` 是 opt-in intervention。默认 baseline 不注入 skill guidance；只有显式传入这些参数时，runner 才会把 `skills/render_skill_prompt.py` 渲染出的 cards 追加到 prompt，并在 `prompt_metadata.skill_profile` / `prompt_metadata.skill_cards` 中记录本次 profile，方便做 baseline-vs-skill 对照。
 
 ## Plan A Stratified Baseline
 

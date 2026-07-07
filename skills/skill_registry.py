@@ -33,6 +33,16 @@ PROFILE_SKILLS: dict[str, list[str]] = {
         "diagnosis_evidence",
         "abstention",
     ],
+    "v6_public_mtts": [
+        "output_contract",
+        "schema_grounding",
+        "temporal_alignment",
+        "denominator_discipline",
+        "multitable_join_plan",
+        "time_window_metric_computation",
+        "controlled_metric_denominator",
+        "final_raw_json_guard",
+    ],
 }
 
 PROFILE_ALIASES = {
@@ -48,6 +58,8 @@ PROFILE_ALIASES = {
     "nanobot_v3_temporal_denominator": "v3",
     "nanobot_v4_diagnosis_evidence": "v4",
     "nanobot_v5_full": "v5",
+    "public_mtts_v1": "v6_public_mtts",
+    "nanobot_public_mtts_v1": "v6_public_mtts",
 }
 
 REQUIRED_CARD_FIELDS = [

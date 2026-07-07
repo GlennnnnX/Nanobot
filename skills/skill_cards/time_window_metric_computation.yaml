@@ -1,0 +1,52 @@
+skill_name: time_window_metric_computation
+version: "1.0"
+problem_it_fixes:
+  - wrong_temporal_scope
+  - temporal_window_mismatch
+  - rolling_window_boundary_error
+  - baseline_window_error
+trigger_conditions:
+  - task asks for rolling, promotion, event, baseline, pre, post, lag, or adjacent windows
+  - answer schema includes temporal windows
+  - numeric answer depends on start and end dates
+procedure:
+  - Parse every date column as dates before filtering.
+  - State the target window start and end as inclusive dates.
+  - State the reference or baseline window start and end as inclusive dates.
+  - Filter rows by dates before grouping or averaging.
+  - For rolling extrema, compute each candidate window using the same window length.
+  - For event or promotion windows, keep event or promotion rows separate from baseline rows.
+  - Copy the exact selected window dates into the final JSON temporal fields.
+required_tools:
+  - date_parser
+  - window_filter_checker
+  - aggregation_checker
+output_contract:
+  target_window:
+    start: string
+    end: string
+    inclusivity: start_and_end_inclusive
+  reference_window:
+    start: string
+    end: string
+    inclusivity: start_and_end_inclusive
+  metric_window_alignment_checked: boolean
+failure_checks:
+  - Window dates in final JSON differ from the dates used for computation.
+  - Baseline rows include target event or promotion rows.
+  - Rolling comparison uses unequal window lengths.
+  - Date filtering happens after aggregation at the wrong grain.
+anti_patterns:
+  - Do not treat the first and last observed dates as the answer window unless they are the selected window.
+  - Do not include promotion or event rows in the non-promotion or non-event baseline.
+  - Do not round or rewrite dates in final JSON.
+examples:
+  - promotion_window:
+      start: "YYYY-MM-DD"
+      end: "YYYY-MM-DD"
+      inclusivity: start_and_end_inclusive
+    baseline_rule: adjacent non-event or non-promotion rows only
+metrics_to_watch:
+  - temporal_window_mismatch_rate
+  - wrong_temporal_scope_rate
+  - rolling_window_boundary_error_rate

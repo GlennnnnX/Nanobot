@@ -85,7 +85,7 @@ def render_skill_prompt(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Render Nanobot evaluation skill cards.")
-    parser.add_argument("--profile", default="v5", help="Skill profile, e.g. v0..v5")
+    parser.add_argument("--profile", default="v5", help="Skill profile, e.g. v0..v6_public_mtts")
     parser.add_argument(
         "--card",
         action="append",

@@ -13,6 +13,7 @@ if __package__ in {None, ""}:
 
 from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
 from hybrid_benchmark.runner import run_task_with_nanobot, _sanitize_task_id
+from skills.render_skill_prompt import render_skill_prompt
 
 
 def filter_tasks(
@@ -85,12 +86,18 @@ def _run_one(
     config_path: Path,
     workspace: Path,
     timeout_s: int,
+    skill_prompt: str,
+    skill_profile: str,
+    skill_cards: list[str],
 ) -> dict[str, Any]:
     return run_task_with_nanobot(
         task=task,
         config_path=config_path,
         workspace=workspace,
         timeout_s=timeout_s,
+        skill_prompt=skill_prompt,
+        skill_profile=skill_profile,
+        skill_cards=skill_cards,
     )
 
 
@@ -116,6 +123,17 @@ def main() -> int:
         help="Skip task_ids already present in --out and preserve existing rows.",
     )
     parser.add_argument("--parallel-workers", type=int, default=1)
+    parser.add_argument(
+        "--skill-profile",
+        default="baseline",
+        help="Optional intervention skill profile to inject into the task prompt.",
+    )
+    parser.add_argument(
+        "--skill-card",
+        action="append",
+        dest="skill_cards",
+        help="Optional explicit skill card name; can be passed multiple times.",
+    )
     args = parser.parse_args()
 
     tasks = filter_tasks(
@@ -136,6 +154,14 @@ def main() -> int:
     ]
     results = list(existing_results)
     parallel = args.parallel_workers > 1
+    skill_cards = list(args.skill_cards or [])
+    skill_profile = args.skill_profile
+    skill_prompt = ""
+    if skill_profile.strip().lower() not in {"", "baseline", "v0"} or skill_cards:
+        try:
+            skill_prompt = render_skill_prompt(skill_profile, skill_names=skill_cards or None)
+        except (FileNotFoundError, ValueError) as exc:
+            parser.error(str(exc))
 
     if args.incremental and not args.resume:
         args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -147,6 +173,9 @@ def main() -> int:
             config_path=args.config,
             workspace=_workspace_for_task(args.workspace, task, parallel=parallel),
             timeout_s=args.timeout_s,
+            skill_prompt=skill_prompt,
+            skill_profile=skill_profile,
+            skill_cards=skill_cards,
         )
 
     if parallel:

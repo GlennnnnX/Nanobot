@@ -404,6 +404,21 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
 
 推荐 baseline 使用入库的 `nanobot_probe/configs/volcengine_no_thinking_100k.json`：它显式设置 `maxTokens: 100000` 和 `reasoningEffort: none`，避免长题目被 reasoning budget 吃完后只留下 empty visible content。`nanobot/configs/volcengine.json` 是本地 ignored runtime config，不随仓库提交；如果临时使用它，必须确认同样设置了 `maxTokens: 100000` 和 `reasoningEffort: none`。
 
+如需测试 skill / profile intervention，必须另起独立输出目录，并显式传 `--skill-profile` 或 `--skill-card`。默认 baseline 不注入任何 skill guidance；runner 会把 intervention 写入 `prompt_metadata.skill_profile` / `prompt_metadata.skill_cards`，方便后续做 per-task 对照。
+
+```bash
+python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
+  --pool outputs/public_mtts_recipe_full100_20260707/benchmark_pool.jsonl \
+  --config nanobot_probe/configs/volcengine_no_thinking_100k.json \
+  --workspace outputs/public_mtts_skill_public_mtts_v1_20260707/workspace \
+  --out outputs/public_mtts_skill_public_mtts_v1_20260707/skill_results.jsonl \
+  --ids "$IDS" \
+  --timeout-s 600 \
+  --parallel-workers 5 \
+  --incremental \
+  --skill-profile public_mtts_v1
+```
+
 ## 评估和汇总 Nanobot 输出
 
 对 `run_nanobot_pool` 的结果做 deterministic scoring：
@@ -644,11 +659,13 @@ skills/skill_cards/
 | `v3` / `temporal_denominator` | `output_contract`, `schema_grounding`, `temporal_alignment`, `denominator_discipline` |
 | `v4` / `diagnosis_evidence` | `output_contract`, `schema_grounding`, `temporal_alignment`, `denominator_discipline`, `diagnosis_evidence` |
 | `v5` / `full` | all current cards |
+| `v6_public_mtts` / `public_mtts_v1` | `output_contract`, `schema_grounding`, `temporal_alignment`, `denominator_discipline`, `multitable_join_plan`, `time_window_metric_computation`, `controlled_metric_denominator`, `final_raw_json_guard` |
 
 渲染某个 profile：
 
 ```bash
 python -m skills.render_skill_prompt --profile v5
+python -m skills.render_skill_prompt --profile public_mtts_v1
 ```
 
 做 ablation 时，请用独立 `run_id`，并在 config 里只改变 `skill_profile`。不要把 skill card 内容写进 baseline prompt。
