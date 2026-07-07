@@ -14,6 +14,12 @@ _EMPTY_FINAL_RESPONSE_PATTERNS = (
     "couldn't produce a final answer",
     "could not produce a final answer",
 )
+_PROVIDER_QUOTA_PATTERNS = (
+    "accountquotaexceeded",
+    "quotaexceeded",
+    "quota exceeded",
+    "insufficient_quota",
+)
 
 
 def _sanitize_task_id(task_id: str) -> str:
@@ -83,6 +89,8 @@ def _classify_run(
         return "failed", f"returncode_{returncode}"
 
     combined = f"{stdout}\n{stderr}".lower()
+    if not final_answer and any(pattern in combined for pattern in _PROVIDER_QUOTA_PATTERNS):
+        return "failed", "provider_quota_exceeded"
     if "error calling llm" in combined:
         return "failed", "llm_error"
     if any(pattern in combined for pattern in _EMPTY_FINAL_RESPONSE_PATTERNS):
@@ -109,7 +117,13 @@ def expose_inputs(task: dict[str, Any], workspace: Path) -> list[Path]:
     return copied
 
 
-def build_prompt(task: dict[str, Any], exposed_input_paths: list[Path]) -> str:
+def build_prompt(
+    task: dict[str, Any],
+    exposed_input_paths: list[Path],
+    *,
+    skill_prompt: str = "",
+    skill_profile: str = "baseline",
+) -> str:
     input_context = json.dumps(task.get("input_context", {}), ensure_ascii=False, sort_keys=True)
     lines = [
         "You are running a hybrid benchmark task.",
@@ -142,6 +156,14 @@ def build_prompt(task: dict[str, Any], exposed_input_paths: list[Path]) -> str:
         lines.append("For sql tasks, output the SQL query; if no database file is exposed, do not try to locate one.")
     if task.get("answer_contract") == "interval":
         lines.append("For interval tasks, use the windows in the input context when they are provided.")
+    if skill_prompt.strip():
+        lines.extend(
+            [
+                "Intervention skill guidance:",
+                f"Skill profile: {skill_profile}",
+                skill_prompt.strip(),
+            ]
+        )
     return "\n".join(lines)
 
 
@@ -151,9 +173,17 @@ def run_task_with_nanobot(
     config_path: Path,
     workspace: Path,
     timeout_s: int,
+    skill_prompt: str = "",
+    skill_profile: str = "baseline",
+    skill_cards: list[str] | None = None,
 ) -> dict[str, Any]:
     exposed_input_paths = expose_inputs(task, workspace)
-    prompt = build_prompt(task, exposed_input_paths)
+    prompt = build_prompt(
+        task,
+        exposed_input_paths,
+        skill_prompt=skill_prompt,
+        skill_profile=skill_profile,
+    )
     cmd = [
         "nanobot",
         "agent",
@@ -220,5 +250,7 @@ def run_task_with_nanobot(
             "answer_contract": task["answer_contract"],
             "input_file_count": len(exposed_input_paths),
             "input_files": [str(path) for path in exposed_input_paths],
+            "skill_profile": skill_profile,
+            "skill_cards": list(skill_cards or []),
         },
     }

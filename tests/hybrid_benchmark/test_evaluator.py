@@ -76,6 +76,7 @@ def test_raw_json_evaluator_checks_numeric_specs() -> None:
     assert passing["status"] == "pass"
     assert passing["reason"] == "raw JSON structured specs matched"
     assert failing["status"] == "fail"
+    assert failing["failure_type"] == "numeric_mismatch"
     assert "numeric mismatch" in failing["reason"]
 
 
@@ -108,6 +109,7 @@ def test_raw_json_evaluator_checks_expected_schema_required_fields() -> None:
     scored = evaluate_one(task, {"final_answer": '{"answer": {"delta": -100.0}, "evidence": []}'})
 
     assert scored["status"] == "fail"
+    assert scored["failure_type"] == "schema_mismatch"
     assert "schema validation failed" in scored["reason"]
 
 
@@ -186,6 +188,11 @@ def test_raw_json_evaluator_checks_evidence_required_tables_and_columns() -> Non
     )
 
     assert scored["status"] == "fail"
+    assert scored["failure_type"] == "evidence_table_mismatch"
+    assert scored["failure_types"] == [
+        "evidence_table_mismatch",
+        "evidence_column_mismatch",
+    ]
     assert "evidence missing required terms" in scored["reason"]
     assert "calendar.csv" in scored["reason"]
     assert "date" in scored["reason"]
@@ -249,6 +256,7 @@ def test_raw_json_evaluator_keeps_missing_path_strict_by_default() -> None:
 
     assert scored["status"] == "fail"
     assert scored["reason"] == "numeric path missing: answer.delta"
+    assert scored["failure_type"] == "numeric_mismatch"
 
 
 def test_raw_json_evaluator_can_route_configured_alias_matches_to_review() -> None:
@@ -307,6 +315,7 @@ def test_raw_json_evaluator_checks_temporal_window_specs() -> None:
     )
 
     assert scored["status"] == "fail"
+    assert scored["failure_type"] == "temporal_window_mismatch"
     assert "temporal mismatch" in scored["reason"]
 
 

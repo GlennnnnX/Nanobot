@@ -47,6 +47,8 @@ telecom_profiler -> metadata graph -> telecom_benchmark_generator -> private_tel
 outputs/public_mtts/public_mtts_tasks.jsonl
 ```
 
+Recipe-only smoke or balanced hard-set batches may point the source registry at another generated JSONL, such as `outputs/public_mtts_recipe_diversity30_YYYYMMDD/public_mtts_tasks.jsonl`. The pool layer still treats it as the same `public_mtts` source: generation, bounded source-shaped CSV packaging, and gold recomputation stay in `public_mtts_generator/`.
+
 M5 / Favorita raw CSV loading and hard episode mining live in:
 
 ```text
@@ -65,7 +67,9 @@ Do not point `input_files` at full M5/Favorita raw CSV files; `run_nanobot_pool`
 
 `public_mtts` generated task ids are stable across `--max-tasks` expansion. When growing a baseline slice, pass explicit `--ids`; file order may include newly mined tasks between older id ranges, and `--limit N` should not be used as a proxy for a previously run slice.
 
-After a public_mtts baseline run is scored, use `python3 -m public_mtts_generator.hard_candidates` to build hard-task candidate JSONL / Markdown artifacts. That builder is source-specific: it recomputes each generated task's `gold_answer` from the bounded multi-table `task_data` bundle and records `harness_clean`, `failure_attribution`, and `skill_optimization_candidate` fields for downstream baseline-vs-intervention experiments. Slow correct runs can still be hard candidates when they consume most of the timeout budget. Final-answer control failures such as `missing_final_answer`, `empty_final_response`, and `empty_content_length_exhausted` are classified separately from numeric/content mismatches.
+Current deterministic recipe families cover M5 rolling-window, hierarchy reversal, and price-lag controls plus Favorita promotion uplift, transaction normalization, and oil/holiday event-window comparisons. Favorita promotion recipes use a vectorized global top-k for `largest_abs_promotion_uplift` within the mined frame. For long-lived benchmark updates, run a small family-balanced smoke batch first and require `gold_recomputed_from_bounded_input=True` before expanding to a 100-task baseline.
+
+After a public_mtts baseline run is scored, use `python3 -m public_mtts_generator.hard_candidates` to build hard-task candidate JSONL / Markdown artifacts. That builder is source-specific: it recomputes each generated task's `gold_answer` from the bounded multi-table `task_data` bundle and records `harness_clean`, `failure_attribution`, `score_failure_type`, and `skill_optimization_candidate` fields for downstream baseline-vs-intervention experiments. Slow correct runs can still be hard candidates when they consume most of the timeout budget. Final-answer control failures such as `missing_final_answer`, `empty_final_response`, and `empty_content_length_exhausted` are classified separately from scorer failures such as `schema_mismatch`, `numeric_mismatch`, `temporal_window_mismatch`, `evidence_table_mismatch`, and `evidence_column_mismatch`.
 
 ## Build Pool
 
@@ -118,6 +122,10 @@ Useful filters:
 - `--source ts_skill`
 - `--track controlled_ts_skill`
 - `--limit 10`
+- `--skill-profile public_mtts_v1`
+- `--skill-card final_raw_json_guard`
+
+`--skill-profile` / `--skill-card` 是 opt-in intervention。默认 baseline 不注入 skill guidance；只有显式传入这些参数时，runner 才会把 `skills/render_skill_prompt.py` 渲染出的 cards 追加到 prompt，并在 `prompt_metadata.skill_profile` / `prompt_metadata.skill_cards` 中记录本次 profile，方便做 baseline-vs-skill 对照。
 
 ## Plan A Stratified Baseline
 
@@ -166,7 +174,7 @@ python3 -m hybrid_benchmark.scripts.evaluate_results \
 The evaluator is conservative and deterministic:
 
 - `numeric` compares the first parsed number to `gold_answer` using `validation.numeric_tolerance`
-- `raw_json` checks that the parsed final answer is one JSON value, validates `expected_output_schema` / `input_context.expected_output_schema` when present, then checks `gold_answer.numeric_answers`, `gold_answer.temporal.windows`, and evidence `required_tables` / `required_columns` deterministically
+- `raw_json` checks that the parsed final answer is one JSON value, validates `expected_output_schema` / `input_context.expected_output_schema` when present, then checks `gold_answer.numeric_answers`, `gold_answer.temporal.windows`, and evidence `required_tables` / `required_columns` deterministically; failed checks include `failure_type` tags such as `schema_mismatch`, `numeric_mismatch`, `temporal_window_mismatch`, `evidence_table_mismatch`, and `evidence_column_mismatch`
 - `raw_json` stays path-strict by default; optional `validation.semantic_alias_review` plus configured alias paths only returns `needs_review`, never automatic pass
 - `ranked_list` checks whether the top expected item appears in the final answer
 - `interval` checks gold/evidence interval terms when they are available

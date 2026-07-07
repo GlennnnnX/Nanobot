@@ -318,6 +318,47 @@ def _verify_favorita_transaction(rows: list[dict[str, str]], answer: dict[str, A
     )
 
 
+def _verify_favorita_oil_holiday(rows: list[dict[str, str]], answer: dict[str, Any]) -> bool:
+    daily_sales: defaultdict[str, float] = defaultdict(float)
+    oil_by_day: dict[str, float] = {}
+    for row in rows:
+        if str(row.get("store_nbr")) != str(answer["store_nbr"]):
+            continue
+        if str(row.get("family")) != str(answer["family"]):
+            continue
+        day = str(row["date"])
+        daily_sales[day] += _float(row["unit_sales"])
+        oil_value = row.get("dcoilwtico")
+        if oil_value not in {None, ""} and not pd.isna(oil_value):
+            oil_by_day[day] = _float(oil_value)
+
+    event_days = [
+        day
+        for day in daily_sales
+        if _in_date_window(day, answer["event_window"])
+    ]
+    baseline_days = [
+        day
+        for day in daily_sales
+        if _in_date_window(day, answer["baseline_window"])
+    ]
+    if not event_days or not baseline_days:
+        return False
+    event_sales = sum(daily_sales[day] for day in event_days)
+    baseline_avg_sales = sum(daily_sales[day] for day in baseline_days) / len(baseline_days)
+    event_oil_values = [oil_by_day[day] for day in event_days if day in oil_by_day]
+    baseline_oil_values = [oil_by_day[day] for day in baseline_days if day in oil_by_day]
+    event_oil = event_oil_values[0] if event_oil_values else 0.0
+    baseline_avg_oil = sum(baseline_oil_values) / len(baseline_oil_values) if baseline_oil_values else 0.0
+    return (
+        _close(event_sales, answer["event_sales"])
+        and _close(baseline_avg_sales, answer["baseline_avg_daily_sales"])
+        and _close(event_sales - baseline_avg_sales, answer["event_vs_baseline_delta"])
+        and _close(event_oil, answer["event_oil_price"])
+        and _close(baseline_avg_oil, answer["baseline_avg_oil_price"])
+    )
+
+
 def gold_recomputed_from_bounded_input(task: dict[str, Any]) -> bool:
     rows = _read_rows(task)
     answer = (task.get("gold_answer") or {}).get("answer")
@@ -335,6 +376,8 @@ def gold_recomputed_from_bounded_input(task: dict[str, Any]) -> bool:
             return _verify_favorita_promotion(rows, answer)
         if family == "favorita_transaction_normalization":
             return _verify_favorita_transaction(rows, answer)
+        if family == "favorita_oil_holiday_event_window":
+            return _verify_favorita_oil_holiday(rows, answer)
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         return False
     return False
@@ -351,6 +394,15 @@ def _input_issue(result: dict[str, Any]) -> bool:
             "operation not permitted",
         ]
     )
+
+
+_SCORE_FAILURE_ATTRIBUTIONS = {
+    "schema_mismatch": "agent_framework_schema_mismatch",
+    "numeric_mismatch": "agent_framework_numeric_mismatch",
+    "temporal_window_mismatch": "agent_framework_temporal_window_mismatch",
+    "evidence_table_mismatch": "agent_framework_evidence_table_mismatch",
+    "evidence_column_mismatch": "agent_framework_evidence_column_mismatch",
+}
 
 
 def _classify(
@@ -403,6 +455,13 @@ def _classify(
             "runner reported an unclassified non-timeout failure",
         )
     if score.get("status") == "fail":
+        failure_type = str(score.get("failure_type") or "")
+        if failure_type in _SCORE_FAILURE_ATTRIBUTIONS:
+            return (
+                _SCORE_FAILURE_ATTRIBUTIONS[failure_type],
+                True,
+                f"run completed but strict structured scorer failed: {failure_type}",
+            )
         return (
             "agent_framework_final_answer_contract_or_numeric_mismatch",
             True,
@@ -447,6 +506,10 @@ def build_candidates(
             score=score,
             gold_recomputed=gold_recomputed,
         )
+        score_failure_type = str(score.get("failure_type") or "")
+        score_failure_types = score.get("failure_types")
+        if not isinstance(score_failure_types, list):
+            score_failure_types = [score_failure_type] if score_failure_type else []
         candidates.append(
             {
                 "task_id": task_id,
@@ -464,6 +527,8 @@ def build_candidates(
                 "duration_s": result.get("duration_s"),
                 "score": score.get("status"),
                 "score_reason": score.get("reason"),
+                "score_failure_type": score_failure_type,
+                "score_failure_types": score_failure_types,
                 "failure_attribution": attribution,
                 "harness_clean": harness_clean,
                 "gold_recomputed_from_bounded_input": gold_recomputed,

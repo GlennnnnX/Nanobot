@@ -58,6 +58,21 @@ def test_build_prompt_mentions_contract_context_question_and_paths(tmp_path: Pat
     assert json.dumps(task["input_context"], ensure_ascii=False, sort_keys=True) in prompt
     assert "Question:\nWhat is y?" in prompt
     assert "Final answer:" in prompt
+    assert "Intervention skill guidance:" not in prompt
+
+
+def test_build_prompt_includes_skill_guidance_when_requested(tmp_path: Path) -> None:
+    task = canonical_task(tmp_path)
+    prompt = build_prompt(
+        task,
+        [Path("benchmark_input/ts_skill_demo_001/input.csv")],
+        skill_prompt="Nanobot industrial diagnosis skill_profile: public_mtts_v1\n## final_raw_json_guard",
+        skill_profile="public_mtts_v1",
+    )
+
+    assert "Intervention skill guidance:" in prompt
+    assert "Skill profile: public_mtts_v1" in prompt
+    assert "## final_raw_json_guard" in prompt
 
 
 def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path) -> None:
@@ -103,6 +118,8 @@ def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path
     assert result["run_error"] == ""
     assert result["prompt_metadata"]["answer_contract"] == "numeric"
     assert result["prompt_metadata"]["input_file_count"] == 1
+    assert result["prompt_metadata"]["skill_profile"] == "baseline"
+    assert result["prompt_metadata"]["skill_cards"] == []
     assert result["timeout_s"] == 10
     assert result["timed_out"] is False
 
@@ -182,6 +199,55 @@ def test_run_task_with_nanobot_marks_llm_errors_as_failed(monkeypatch, tmp_path:
     assert result["returncode"] == 0
     assert result["run_status"] == "failed"
     assert result["run_error"] == "llm_error"
+
+
+def test_run_task_with_nanobot_marks_provider_quota_errors(monkeypatch, tmp_path: Path) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="🐈 nanobot\nError: {'code': 'AccountQuotaExceeded', 'message': 'quota exhausted'}\n",
+            stderr="LLM transient error (attempt 1/3): error: {'code': 'accountquotaexceeded'}",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:quota"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["returncode"] == 0
+    assert result["run_status"] == "failed"
+    assert result["run_error"] == "provider_quota_exceeded"
+
+
+def test_run_task_with_nanobot_does_not_treat_answer_quota_text_as_provider_error(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="Final answer: The quota exceeded the forecast by 2 units.\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:quota-text"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["run_status"] == "ok"
+    assert result["run_error"] == ""
+    assert result["final_answer"] == "The quota exceeded the forecast by 2 units."
 
 
 def test_run_task_with_nanobot_marks_missing_final_answer_as_failed(monkeypatch, tmp_path: Path) -> None:
@@ -561,6 +627,61 @@ def test_cli_parallel_workers_use_per_task_workspaces(monkeypatch, tmp_path: Pat
         tmp_path / "workspace/parallel_workspaces/ts_skill_001",
         tmp_path / "workspace/parallel_workspaces/tablebench_002",
     }
+
+
+def test_cli_forwards_skill_profile_and_cards(monkeypatch, tmp_path: Path) -> None:
+    pool_path = tmp_path / "pool.jsonl"
+    write_jsonl(pool_path, [canonical_task(tmp_path, task_id="ts_skill:001")])
+    out_path = tmp_path / "results.jsonl"
+    forwarded: dict[str, object] = {}
+
+    def fake_run_task_with_nanobot(**kwargs):
+        forwarded.update(kwargs)
+        return {
+            "task_id": kwargs["task"]["task_id"],
+            "source": kwargs["task"]["source"],
+            "track": kwargs["task"]["track"],
+            "returncode": 0,
+            "duration_s": 0.01,
+            "stdout": "Final answer: OK",
+            "stderr": "",
+            "final_answer": "OK",
+            "final_answer_source": "stdout",
+            "runner_backend": "nanobot",
+            "run_status": "ok",
+            "run_error": "",
+            "prompt_metadata": {"answer_contract": kwargs["task"]["answer_contract"]},
+        }
+
+    monkeypatch.setattr(
+        "hybrid_benchmark.scripts.run_nanobot_pool.run_task_with_nanobot",
+        fake_run_task_with_nanobot,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nanobot_pool.py",
+            "--pool",
+            str(pool_path),
+            "--config",
+            str(tmp_path / "config.json"),
+            "--workspace",
+            str(tmp_path / "workspace"),
+            "--out",
+            str(out_path),
+            "--skill-profile",
+            "public_mtts_v1",
+            "--skill-card",
+            "final_raw_json_guard",
+        ],
+    )
+
+    assert main() == 0
+
+    assert forwarded["skill_profile"] == "public_mtts_v1"
+    assert forwarded["skill_cards"] == ["final_raw_json_guard"]
+    assert "## final_raw_json_guard" in str(forwarded["skill_prompt"])
 
 
 def test_run_nanobot_pool_script_direct_help_works() -> None:

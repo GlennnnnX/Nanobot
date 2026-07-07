@@ -1,0 +1,44 @@
+skill_name: final_raw_json_guard
+version: "1.0"
+problem_it_fixes:
+  - missing_final_answer
+  - schema_mismatch
+  - prose_instead_of_raw_json
+  - unfinished_tool_loop
+trigger_conditions:
+  - answer_contract is raw_json
+  - expected_output_schema is present
+  - the run is near the timeout budget
+  - tool calls have produced enough computed values to answer
+procedure:
+  - Stop tool use once the needed numbers, windows, and evidence terms are computed.
+  - Build the final JSON object before writing the final message.
+  - Check required top-level keys from expected_output_schema.
+  - Check every numeric answer path and temporal window path requested by the task.
+  - Ensure evidence mentions required tables and required columns.
+  - End with exactly one line beginning with Final answer: followed by raw JSON.
+  - Do not add prose, markdown fences, or explanations after the JSON.
+required_tools:
+  - json_schema_checker
+  - final_answer_checker
+output_contract:
+  final_answer_line_present: boolean
+  raw_json_parseable: boolean
+  required_keys_present: boolean
+  numeric_paths_checked: boolean
+  temporal_paths_checked: boolean
+failure_checks:
+  - No Final answer line is present.
+  - Final answer contains markdown fences or prose wrappers.
+  - Required keys are missing.
+  - Computed values exist in notes or code output but are not copied into the final JSON.
+anti_patterns:
+  - Do not keep calling tools after the answer values are available.
+  - Do not summarize the result in prose instead of emitting JSON.
+  - Do not leave computed values only in stdout or scratch files.
+examples:
+  - final_line: "Final answer: {\"answer\": {\"metric\": 1.23}, \"evidence\": [\"fact.csv date metric_value\"], \"causal_language\": \"descriptive only\"}"
+metrics_to_watch:
+  - missing_final_answer_rate
+  - schema_mismatch_rate
+  - final_json_parse_rate
