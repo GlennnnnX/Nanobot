@@ -18,6 +18,9 @@ _PROVIDER_QUOTA_PATTERNS = (
     "accountquotaexceeded",
     "quotaexceeded",
     "quota exceeded",
+    "out of quota",
+    "account is in arrears",
+    "billing status",
     "insufficient_quota",
 )
 

@@ -16,6 +16,10 @@
 - Evaluation artifacts must compare baseline vs skill per task, not only aggregate counts.
 - Keep changes surgical and update README for user-visible CLI/profile behavior.
 
+## 2026-07-07 Trajectory Follow-Up
+
+DashScope baseline-vs-skill traces showed that most strict scorer failures were not caused by missing calculations. The agent often computed the right quantities but emitted synonym keys such as `drop_absolute`, `sales_drop`, `parent_change`, or nested `*_7day_window` objects instead of the scorer-critical paths like `answer.delta`, `answer.parent_delta`, `answer.treated_sales_change`, and `answer.event_vs_baseline_delta`. The profile was therefore slimmed down to remove broad generic cards and add `public_mtts_exact_answer_paths`, which teaches stable output paths without exposing task ids or gold values.
+
 ---
 
 ### Task 1: Add Public MTTS Skill Cards And Profile

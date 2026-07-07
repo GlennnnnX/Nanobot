@@ -35,9 +35,14 @@ def test_public_mtts_v1_profile_renders_reusable_cards_without_task_answers() ->
     prompt = render_skill_prompt("public_mtts_v1")
 
     assert "## multitable_join_plan" in prompt
-    assert "## time_window_metric_computation" in prompt
-    assert "## controlled_metric_denominator" in prompt
+    assert "## public_mtts_exact_answer_paths" in prompt
     assert "## final_raw_json_guard" in prompt
+    assert "answer.delta" in prompt
+    assert "answer.parent_delta" in prompt
+    assert "answer.event_vs_baseline_delta" in prompt
+    assert "## output_contract" not in prompt
+    assert "## schema_grounding" not in prompt
+    assert "## temporal_alignment" not in prompt
     assert "Final answer:" in prompt
     assert "full100_001_0001" not in prompt
     assert "public_mtts:m5_recipe" not in prompt

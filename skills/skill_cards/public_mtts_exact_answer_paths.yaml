@@ -1,0 +1,84 @@
+skill_name: public_mtts_exact_answer_paths
+version: "1.0"
+problem_it_fixes:
+  - numeric_path_missing
+  - schema_mismatch
+  - synonym_field_names
+  - final_json_contract_drift
+trigger_conditions:
+  - answer_contract is raw_json
+  - task is a public multi-table time-series benchmark task
+  - final answer needs numeric metrics and temporal windows under answer
+procedure:
+  - Before finalizing, choose the canonical answer field names from the task pattern.
+  - Put scorer-critical numbers directly under answer using the exact canonical keys below.
+  - Keep explanatory synonyms only in evidence or causal_language, not as replacement answer keys.
+  - For rolling-window drops, use answer.delta and answer.pct_change; make delta current minus previous, so a drop is negative.
+  - For hierarchy reversal, use answer.parent_delta and answer.child_delta.
+  - For price-lag/control comparisons, use answer.treated_sales_change and answer.control_sales_change.
+  - For promotion uplift, use answer.uplift_ratio.
+  - For transaction-normalized comparisons, use answer.sales_delta and answer.sales_per_transaction_delta.
+  - For event-window oil or holiday comparisons, use answer.event_vs_baseline_delta, answer.event_oil_price, and answer.baseline_avg_oil_price.
+  - Put the selected temporal window directly at the canonical path such as answer.window, answer.post_window, answer.promotion_window, answer.current_window, or answer.event_window.
+required_tools:
+  - json_path_checker
+  - field_name_mapper
+  - final_answer_checker
+output_contract:
+  answer:
+    delta: number_or_null
+    pct_change: number_or_null
+    parent_delta: number_or_null
+    child_delta: number_or_null
+    treated_sales_change: number_or_null
+    control_sales_change: number_or_null
+    uplift_ratio: number_or_null
+    sales_delta: number_or_null
+    sales_per_transaction_delta: number_or_null
+    event_vs_baseline_delta: number_or_null
+    event_oil_price: number_or_null
+    baseline_avg_oil_price: number_or_null
+    window: object_or_null
+    post_window: object_or_null
+    promotion_window: object_or_null
+    current_window: object_or_null
+    event_window: object_or_null
+failure_checks:
+  - Computed value appears under a synonym such as drop_absolute, sales_drop, parent_change, or change instead of the canonical key.
+  - A window appears only in prose, date_range strings, or nested *_7day_window objects instead of the canonical answer window path.
+  - The final JSON is valid but missing the task's canonical numeric answer paths.
+  - A drop is emitted as a positive magnitude when the task asks for current-minus-reference delta.
+anti_patterns:
+  - Do not replace answer.delta with sales_drop, drop_units, drop_absolute, or sales_drop_absolute.
+  - Do not replace answer.parent_delta or answer.child_delta with parent_change, child_change, or change.
+  - Do not bury required numbers inside evidence arrays, nested target_item objects, or prose.
+  - Do not output markdown fences or a leading language tag before the JSON.
+examples:
+  - rolling_drop_shape:
+      answer:
+        delta: -123.0
+        pct_change: -0.25
+        window:
+          start: "YYYY-MM-DD"
+          end: "YYYY-MM-DD"
+        previous_window:
+          start: "YYYY-MM-DD"
+          end: "YYYY-MM-DD"
+  - hierarchy_shape:
+      answer:
+        parent_delta: 100.0
+        child_delta: -50.0
+        window:
+          start: "YYYY-MM-DD"
+          end: "YYYY-MM-DD"
+  - controlled_shape:
+      answer:
+        treated_sales_change: -1.5
+        control_sales_change: 0.2
+        post_window:
+          start: "YYYY-MM-DD"
+          end: "YYYY-MM-DD"
+metrics_to_watch:
+  - numeric_path_missing_rate
+  - schema_mismatch_rate
+  - synonym_field_name_rate
