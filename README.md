@@ -176,7 +176,7 @@ PYTHON=/path/to/python ./scripts/bootstrap_public_benchmarks.sh --help
 | `bird_interact` | Hugging Face dataset `birdsql/bird-interact-lite` | `bird_interact_data.jsonl`，并下载 schema / KB / column meaning support files | `data/raw/bird_interact_mini/tasks.jsonl` -> `outputs/benchmark_pool/canonical/bird_interact.jsonl` | 默认纳入 |
 | `exathlon` | GitHub `exathlonbenchmark/exathlon` | `data/raw/ground_truth.zip` 中的 root-cause / effect interval ground truth | `data/raw/exathlon/tasks.jsonl` -> `outputs/benchmark_pool/canonical/exathlon.jsonl` | 默认纳入 |
 | `petshop` | GitHub `amazon-science/petshop-root-cause-analysis` | `dataset/*/test/issue_*/` 下的 metrics、graph、target，用于 root-cause ranking | `data/raw/petshop/tasks.jsonl` -> `outputs/benchmark_pool/canonical/petshop.jsonl` | 默认纳入；可用 `--skip-petshop` 跳过 |
-| `public_mtts` | 本地 Kaggle M5 / Favorita competition CSV | generator 输出的 M5 hierarchy / price-lag、Favorita promotion / transaction-normalization hard tasks | `outputs/public_mtts/public_mtts_tasks.jsonl` -> `outputs/benchmark_pool/canonical/public_mtts.jsonl` | 默认 graceful skip，生成后纳入 |
+| `public_mtts` | 本地 Kaggle M5 / Favorita competition CSV | generator 输出的 M5 rolling / hierarchy / price-lag、Favorita promotion / transaction-normalization / oil-holiday event-window hard tasks | `outputs/public_mtts/public_mtts_tasks.jsonl` -> `outputs/benchmark_pool/canonical/public_mtts.jsonl` | 默认 graceful skip，生成后纳入 |
 
 `private_telecom` 不是 public 数据源。它只从本地 ignored `outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl` ingest 已生成好的 canonical JSONL，不会从 raw private telecom tables 直接进入 `hybrid_benchmark/`。
 
@@ -222,6 +222,13 @@ python3 -m public_mtts_generator.generate_tasks \
 
 `--recipes` 接受 Codex 或人工提出的 `TaskRecipe` JSONL。Recipe 只描述 `source_dataset`、`family`、`tables`、`join_keys`、`grain`、`time_column` 和 `selection_strategy`；`gold_answer` 仍由 deterministic pandas executor 从 bounded source-shaped input 计算。不要把 LLM 生成的答案直接写入 benchmark。
 
+当前 recipe-supported families 包括：
+
+- M5: `m5_rolling_window_extrema`、`m5_hierarchy_reversal`、`m5_price_lag_control`
+- Favorita: `favorita_promotion_uplift_control`、`favorita_transaction_normalization`、`favorita_oil_holiday_event_window`
+
+补题型多样性时，先用 small diversity smoke batch 验证每个 family 的 `gold_answer` 可由 bounded input 复算，再扩大到 balanced 100；不要直接继承旧 batch 的 baseline 结果。
+
 做 recipe layer smoke 或只想验证固定 recipe 是否能编译进 pool 时，可以加 `--recipes-only`。这个模式会跳过常规 hand-written miners，只加载 recipe 需要的 source dataset，然后由同一套 deterministic executor 生成 bounded inputs 和 `gold_answer`：
 
 ```bash
@@ -229,11 +236,11 @@ python3 -m public_mtts_generator.generate_tasks \
   --root /Users/glenxin/Desktop/Nanobot \
   --recipes configs/public_mtts_recipes_smoke.jsonl \
   --recipes-only \
-  --max-tasks 20 \
-  --max-m5-series 1000 \
-  --favorita-start-date 2016-01-01 \
-  --max-favorita-rows 200000 \
-  --favorita-chunksize 200000
+  --max-tasks 30 \
+  --max-m5-series 10000 \
+  --favorita-start-date 2016-04-01 \
+  --max-favorita-rows 1500000 \
+  --favorita-chunksize 500000
 ```
 
 输出：
@@ -249,7 +256,9 @@ outputs/public_mtts/task_data/<task_id>/task_metadata.json
 
 `public_mtts` 的 agent-facing input 必须保持多表：M5 task 暴露 bounded `sales_train_*.csv`、`calendar.csv`、`sell_prices.csv`；Favorita task 暴露 bounded `train.csv`、`items.csv`、`stores.csv`、`transactions.csv`、`oil.csv`、`holidays_events.csv`。不要重新物化成单个 pre-joined `observations.csv`，否则无法证明 agent 会自己识别 join keys、执行 join、再做 time-series aggregation。
 
-`public_mtts` task ids 必须稳定，不能因为扩大 `--max-tasks` 而改变已有题目的 identity。当前保留区间包括：`m5_0001..0004` 为首批 rolling-window tasks，`m5_0005` / `m5_0006` 分别为 hierarchy / price-lag tasks，`favorita_0007..0010` 为首批 promotion tasks，`favorita_0011..` 为 transaction-normalization tasks；额外 promotion tasks 使用 `favorita_0105..`，避免和既有 transaction ids 冲突。扩容后建议用明确 `--ids` 跑 baseline slice，不要依赖 `--source public_mtts --limit N` 表示“旧的前 N 条”。
+Favorita `favorita_promotion_uplift_control` 的 `largest_abs_promotion_uplift` selection 会在 bounded mining frame 内做 vectorized global top-k：先按 `store_nbr` / `item_nbr` / `family` 计算 promotion window、adjacent non-promotion baseline 和 `uplift_ratio`，再按 `abs(uplift_ratio)` 全局排序取前 N，避免 recipe smoke 因 early-stop 漏掉真正最大 uplift。
+
+`public_mtts` task ids 必须稳定，不能因为扩大 `--max-tasks` 而改变已有题目的 identity。当前保留区间包括：`m5_0001..0004` 为首批 rolling-window tasks，`m5_0005` / `m5_0006` 分别为首批 hierarchy / price-lag tasks，额外 M5 hierarchy / price-lag tasks 使用高位保留区间；`favorita_0007..0010` 为首批 promotion tasks，`favorita_0011..` 为 transaction-normalization tasks，`favorita_0301..` 为 oil-holiday event-window tasks；额外 promotion tasks 使用 `favorita_0105..`，避免和既有 transaction ids 冲突。Recipe-generated tasks 另使用 `public_mtts:<source>_recipe_<recipe_id>_<ordinal>`，ordinal 必须按 recipe 局部计数。扩容后建议用明确 `--ids` 跑 baseline slice，不要依赖 `--source public_mtts --limit N` 表示“旧的前 N 条”。
 
 baseline run 和 `evaluate_results` 结束后，可以把 public_mtts results / scores 归并成 hard-task candidate artifact：
 
@@ -265,7 +274,7 @@ python3 -m public_mtts_generator.hard_candidates \
   --run-label public_mtts_batch
 ```
 
-这个 builder 会读取每条 task 的 bounded source-shaped tables / `task_metadata.json`，先按 source join graph 复算 `gold_answer`，再输出 `harness_clean`、`gold_recomputed_from_bounded_input`、`failure_attribution`、`hard_task_candidate` 和 `skill_optimization_candidate`。如果要合并多批结果，给 `--results` 和 `--scores` 传入同样数量、同样顺序的多个路径。`hard_task_candidate` 不只包含 strict score fail；如果 baseline 答对但耗时接近 timeout，也会以 `agent_framework_slow_success_after_data_access` 归因保留。`missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted` 这类 runner / agent control failures 会单独归因，不会混进 numeric mismatch。
+这个 builder 会读取每条 task 的 bounded source-shaped tables / `task_metadata.json`，先按 source join graph 复算 `gold_answer`，再输出 `harness_clean`、`gold_recomputed_from_bounded_input`、`failure_attribution`、`score_failure_type`、`score_failure_types`、`hard_task_candidate` 和 `skill_optimization_candidate`。如果要合并多批结果，给 `--results` 和 `--scores` 传入同样数量、同样顺序的多个路径。`hard_task_candidate` 不只包含 strict score fail；如果 baseline 答对但耗时接近 timeout，也会以 `agent_framework_slow_success_after_data_access` 归因保留。`missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted` 这类 runner / agent control failures 会单独归因；scorer failures 会细分为 `agent_framework_schema_mismatch`、`agent_framework_numeric_mismatch`、`agent_framework_temporal_window_mismatch`、`agent_framework_evidence_table_mismatch`、`agent_framework_evidence_column_mismatch`。
 
 hard-task candidate artifact 是筛选索引，不展开完整题面和答案。完整 `question`、`input_files`、`gold_answer` 仍在 canonical pool：
 
@@ -426,7 +435,7 @@ Summary 会报告：
 
 它是 harness-level report，不会重新解释 domain correctness，也不会在报告里加入 source-specific 解题提示。
 
-对于 `raw_json` tasks，`evaluate_results` 会使用三段式 deterministic scorer：第一段检查 final answer 是单个 raw JSON value，并用 `expected_output_schema` / `input_context.expected_output_schema` 做 required fields / type checks；第二段按 `gold_answer.numeric_answers` 和 `gold_answer.temporal.windows` 做 numeric / temporal path-level checks；第三段按 `gold_answer.evidence` 或 `gold_evidence` 里的 `required_tables` / `required_columns` 检查 model `evidence` 是否覆盖必需表和列。默认保持 path-strict mode：缺少 strict path、数值超出 tolerance、窗口不匹配或 evidence 缺项都会记为 `fail`，避免只因为输出是合法 JSON 就误判为 pass。
+对于 `raw_json` tasks，`evaluate_results` 会使用三段式 deterministic scorer：第一段检查 final answer 是单个 raw JSON value，并用 `expected_output_schema` / `input_context.expected_output_schema` 做 required fields / type checks；第二段按 `gold_answer.numeric_answers` 和 `gold_answer.temporal.windows` 做 numeric / temporal path-level checks；第三段按 `gold_answer.evidence` 或 `gold_evidence` 里的 `required_tables` / `required_columns` 检查 model `evidence` 是否覆盖必需表和列。默认保持 path-strict mode：缺少 strict path、数值超出 tolerance、窗口不匹配或 evidence 缺项都会记为 `fail`，避免只因为输出是合法 JSON 就误判为 pass。`raw_json` fail 会写入可统计的 `failure_type`，包括 `schema_mismatch`、`numeric_mismatch`、`temporal_window_mismatch`、`evidence_table_mismatch`、`evidence_column_mismatch`；table 和 column 同时缺失时，`failure_types` 会保留多个标签。
 
 如需人工复核语义等价字段名，可以在 task `validation` 里启用可选的 `semantic_alias_review: true`，并配置 `semantic_aliases` 或在 numeric spec 上配置 `aliases`。这不会把 alias 当成自动通过；只有当 strict path 缺失、configured alias path 的数值匹配 gold answer 时，scorer 才返回 `needs_review`，用于后续人工确认，而不会污染 baseline 的 path-strict 结果。
 

@@ -383,6 +383,7 @@ def test_build_candidates_classifies_timeout_and_score_fail(tmp_path: Path) -> N
             "task_id": "public_mtts:favorita_0002",
             "status": "fail",
             "reason": "numeric path missing: answer.uplift_ratio",
+            "failure_type": "numeric_mismatch",
         },
     ]
 
@@ -401,10 +402,8 @@ def test_build_candidates_classifies_timeout_and_score_fail(tmp_path: Path) -> N
     assert {row["harness_clean"] for row in candidates} == {True}
     assert {row["gold_recomputed_from_bounded_input"] for row in candidates} == {True}
     assert candidates[0]["failure_attribution"] == "agent_framework_timeout_after_data_access"
-    assert (
-        candidates[1]["failure_attribution"]
-        == "agent_framework_final_answer_contract_or_numeric_mismatch"
-    )
+    assert candidates[1]["failure_attribution"] == "agent_framework_numeric_mismatch"
+    assert candidates[1]["score_failure_type"] == "numeric_mismatch"
     assert {row["hard_task_candidate"] for row in candidates} == {True}
 
 

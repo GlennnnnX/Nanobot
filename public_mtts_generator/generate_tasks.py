@@ -189,9 +189,9 @@ def _stable_source_item_id(source_dataset: str, family: str, ordinal: int) -> st
         if family == "m5_rolling_window_extrema":
             stable_index = ordinal if ordinal <= 4 else ordinal + 2
         elif family == "m5_hierarchy_reversal":
-            stable_index = 5
+            stable_index = 5 if ordinal == 1 else 200 + ordinal
         elif family == "m5_price_lag_control":
-            stable_index = 6
+            stable_index = 6 if ordinal == 1 else 300 + ordinal
         else:
             stable_index = ordinal
         return f"m5_{stable_index:04d}"
@@ -200,6 +200,8 @@ def _stable_source_item_id(source_dataset: str, family: str, ordinal: int) -> st
             stable_index = ordinal + 6 if ordinal <= 4 else ordinal + 100
         elif family == "favorita_transaction_normalization":
             stable_index = ordinal + 10
+        elif family == "favorita_oil_holiday_event_window":
+            stable_index = ordinal + 300
         else:
             stable_index = ordinal
         return f"favorita_{stable_index:04d}"
@@ -349,7 +351,7 @@ def _source_window(task: dict[str, Any]) -> tuple[pd.Timestamp, pd.Timestamp] | 
         if parsed is not None:
             return parsed
     answer = _answer(task)
-    for key in ("window", "post_window", "promotion_window", "current_window"):
+    for key in ("window", "post_window", "promotion_window", "event_window", "current_window"):
         window = answer.get(key)
         if isinstance(window, dict) and window.get("start") and window.get("end"):
             return pd.Timestamp(window["start"]), pd.Timestamp(window["end"])
@@ -738,54 +740,131 @@ def _m5_rolling_many(
 
 
 def _m5_hierarchy(tables: DatasetTables, repo_root: Path, index: int) -> dict[str, Any] | None:
+    tasks = _m5_hierarchy_many(tables, repo_root, start_index=index, limit=1)
+    return tasks[0] if tasks else None
+
+
+def _m5_hierarchy_many(
+    tables: DatasetTables,
+    repo_root: Path,
+    *,
+    start_index: int,
+    limit: int,
+) -> list[dict[str, Any]]:
     frame = tables.frame.sort_values("date")
     dates = sorted(frame["date"].dropna().unique())
     if len(dates) < 14:
-        return None
+        return []
+    parent_daily = frame.groupby(["state_id", "date"], dropna=False)["sales"].sum().reset_index()
+    child_daily = (
+        frame.groupby(["state_id", "store_id", "cat_id", "date"], dropna=False)["sales"]
+        .sum()
+        .reset_index()
+    )
+    candidates = []
     for offset in range(0, len(dates) - 13):
         first = set(dates[offset : offset + 7])
         second = set(dates[offset + 7 : offset + 14])
-        for state_id, state_frame in frame.groupby("state_id", dropna=False):
-            parent_first = state_frame[state_frame["date"].isin(first)]["sales"].sum()
-            parent_second = state_frame[state_frame["date"].isin(second)]["sales"].sum()
+        parent_window = parent_daily[parent_daily["date"].isin(first | second)].copy()
+        parent_window["period"] = parent_window["date"].isin(second)
+        parent_pivot = (
+            parent_window.groupby(["state_id", "period"], dropna=False)["sales"]
+            .sum()
+            .unstack(fill_value=0.0)
+        )
+        child_window = child_daily[child_daily["date"].isin(first | second)].copy()
+        child_window["period"] = child_window["date"].isin(second)
+        child_pivot = (
+            child_window.groupby(["state_id", "store_id", "cat_id", "period"], dropna=False)["sales"]
+            .sum()
+            .unstack(fill_value=0.0)
+        )
+        for state_id, parent_row in parent_pivot.iterrows():
+            parent_first = float(parent_row.get(False, 0.0))
+            parent_second = float(parent_row.get(True, 0.0))
             parent_delta = parent_second - parent_first
-            if parent_delta <= 0:
+            if parent_delta <= 0 or state_id not in child_pivot.index.get_level_values("state_id"):
                 continue
-            child_rows = []
-            for (store_id, cat_id), child in state_frame.groupby(["store_id", "cat_id"], dropna=False):
-                child_first = child[child["date"].isin(first)]["sales"].sum()
-                child_second = child[child["date"].isin(second)]["sales"].sum()
-                child_delta = child_second - child_first
-                if child_delta < 0:
-                    child_rows.append((child_delta, store_id, cat_id, child_first, child_second))
-            if not child_rows:
+            state_children = child_pivot.xs(state_id, level="state_id", drop_level=False)
+            state_children = state_children.copy()
+            state_children["child_delta"] = state_children.get(True, 0.0) - state_children.get(False, 0.0)
+            negative_children = state_children[state_children["child_delta"] < 0]
+            if negative_children.empty:
                 continue
-            child_delta, store_id, cat_id, child_first, child_second = min(child_rows, key=lambda item: item[0])
+            child_index, child_row = min(
+                negative_children.iterrows(),
+                key=lambda item: item[1]["child_delta"],
+            )
+            _, store_id, cat_id = child_index
+            child_first = float(child_row.get(False, 0.0))
+            child_second = float(child_row.get(True, 0.0))
+            child_delta = float(child_row["child_delta"])
             start = min(dates[offset + 7 : offset + 14])
             end = max(dates[offset + 7 : offset + 14])
-            answer = {
-                "state_id": str(state_id),
-                "parent_delta": _finite_number(parent_delta),
-                "child_store_id": str(store_id),
-                "child_cat_id": str(cat_id),
-                "child_delta": _finite_number(child_delta),
-                "child_previous_sales": _finite_number(child_first),
-                "child_current_sales": _finite_number(child_second),
-                "window": {"start": _date(start), "end": _date(end)},
-            }
-            evidence = {
-                "required_tables": ["sales_train_validation.csv", "calendar.csv"],
-                "required_columns": ["state_id", "store_id", "cat_id", "date", "sales"],
-                "required_time_windows": [f"{_date(min(first))}..{_date(end)}"],
-                "causal_claim_allowed": False,
-            }
-            question = (
-                f"In M5, state {state_id} increased over the target window. "
-                f"Check whether a child store-category moved in the opposite direction and return the largest negative child contributor."
+            candidates.append(
+                (
+                    child_delta,
+                    -parent_delta,
+                    str(state_id),
+                    str(store_id),
+                    str(cat_id),
+                    state_id,
+                    store_id,
+                    cat_id,
+                    parent_delta,
+                    child_first,
+                    child_second,
+                    start,
+                    end,
+                    min(first),
+                )
             )
-            return _task(
+    tasks = []
+    seen: set[tuple[str, str, str, str]] = set()
+    for (
+        child_delta,
+        _,
+        _state_key,
+        _store_key,
+        _cat_key,
+        state_id,
+        store_id,
+        cat_id,
+        parent_delta,
+        child_first,
+        child_second,
+        start,
+        end,
+        previous_start,
+    ) in sorted(candidates, key=lambda item: item[:5]):
+        key = (str(state_id), str(store_id), str(cat_id), _date(start))
+        if key in seen:
+            continue
+        seen.add(key)
+        answer = {
+            "state_id": str(state_id),
+            "parent_delta": _finite_number(parent_delta),
+            "child_store_id": str(store_id),
+            "child_cat_id": str(cat_id),
+            "child_delta": _finite_number(child_delta),
+            "child_previous_sales": _finite_number(child_first),
+            "child_current_sales": _finite_number(child_second),
+            "window": {"start": _date(start), "end": _date(end)},
+        }
+        evidence = {
+            "required_tables": ["sales_train_validation.csv", "calendar.csv"],
+            "required_columns": ["state_id", "store_id", "cat_id", "date", "sales"],
+            "required_time_windows": [f"{_date(previous_start)}..{_date(end)}"],
+            "causal_claim_allowed": False,
+        }
+        question = (
+            f"In M5, state {state_id} increased over the target window. "
+            f"Check whether a child store-category moved in the opposite direction and return the largest negative child contributor."
+        )
+        tasks.append(
+            _task(
                 repo_root=repo_root,
-                source_item_id=_stable_source_item_id("m5", "m5_hierarchy_reversal", 1),
+                source_item_id=_stable_source_item_id("m5", "m5_hierarchy_reversal", len(tasks) + 1),
                 source_dataset="m5",
                 family="m5_hierarchy_reversal",
                 question=question,
@@ -802,11 +881,26 @@ def _m5_hierarchy(tables: DatasetTables, repo_root: Path, index: int) -> dict[st
                 temporal_specs=[_window("answer.window", start, end, "target_window")],
                 metadata=_metadata("m5", "m5_hierarchy_reversal", ["hierarchy_rollup", "drilldown"]),
             )
-    return None
+        )
+        if len(tasks) >= limit:
+            break
+    return tasks
 
 
 def _m5_price_lag(tables: DatasetTables, repo_root: Path, index: int) -> dict[str, Any] | None:
+    tasks = _m5_price_lag_many(tables, repo_root, start_index=index, limit=1)
+    return tasks[0] if tasks else None
+
+
+def _m5_price_lag_many(
+    tables: DatasetTables,
+    repo_root: Path,
+    *,
+    start_index: int,
+    limit: int,
+) -> list[dict[str, Any]]:
     frame = tables.frame.dropna(subset=["sell_price"]).sort_values("date")
+    tasks = []
     for (store_id, item_id), group in frame.groupby(["store_id", "item_id"], dropna=False):
         group = group.sort_values("date").copy()
         group["previous_price"] = group["sell_price"].shift(1)
@@ -822,13 +916,13 @@ def _m5_price_lag(tables: DatasetTables, repo_root: Path, index: int) -> dict[st
         pre = group[(group["date"] >= pre_start) & (group["date"] <= pre_end)]["sales"].sum()
         post = group[(group["date"] >= post_start) & (group["date"] <= post_end)]["sales"].sum()
         controls = []
-        candidates = frame[
+        control_candidates = frame[
             (frame["dept_id"] == event["dept_id"])
             & (frame["item_id"] != item_id)
             & (frame["date"] >= pre_start)
             & (frame["date"] <= post_end)
         ]
-        for control_item, control in candidates.groupby("item_id", dropna=False):
+        for control_item, control in control_candidates.groupby("item_id", dropna=False):
             if control["sell_price"].nunique(dropna=True) > 1:
                 continue
             control_pre = control[(control["date"] >= pre_start) & (control["date"] <= pre_end)]["sales"].sum()
@@ -860,26 +954,30 @@ def _m5_price_lag(tables: DatasetTables, repo_root: Path, index: int) -> dict[st
             "Compare its post-change sales against the previous window and against same-department controls with no price change. "
             "Use cautious causal language."
         )
-        return _task(
-            repo_root=repo_root,
-            source_item_id=_stable_source_item_id("m5", "m5_price_lag_control", 1),
-            source_dataset="m5",
-            family="m5_price_lag_control",
-            question=question,
-            answer=answer,
-            evidence=evidence,
-            input_files=tables.input_files,
-            required_skills=["temporal_alignment", "denominator_discipline", "diagnosis_evidence"],
-            failure_modes=["control_group_error", "causal_overclaim", "window_error"],
-            program={"family": "m5_price_lag_control", "params": answer},
-            numeric_specs=[
-                _numeric("answer.treated_sales_change", answer["treated_sales_change"], "treated_sales_change"),
-                _numeric("answer.control_sales_change", answer["control_sales_change"], "control_sales_change"),
-            ],
-            temporal_specs=[_window("answer.post_window", post_start, post_end, "post_window")],
-            metadata=_metadata("m5", "m5_price_lag_control", ["lead_lag", "control_group"]),
+        tasks.append(
+            _task(
+                repo_root=repo_root,
+                source_item_id=_stable_source_item_id("m5", "m5_price_lag_control", len(tasks) + 1),
+                source_dataset="m5",
+                family="m5_price_lag_control",
+                question=question,
+                answer=answer,
+                evidence=evidence,
+                input_files=tables.input_files,
+                required_skills=["temporal_alignment", "denominator_discipline", "diagnosis_evidence"],
+                failure_modes=["control_group_error", "causal_overclaim", "window_error"],
+                program={"family": "m5_price_lag_control", "params": answer},
+                numeric_specs=[
+                    _numeric("answer.treated_sales_change", answer["treated_sales_change"], "treated_sales_change"),
+                    _numeric("answer.control_sales_change", answer["control_sales_change"], "control_sales_change"),
+                ],
+                temporal_specs=[_window("answer.post_window", post_start, post_end, "post_window")],
+                metadata=_metadata("m5", "m5_price_lag_control", ["lead_lag", "control_group"]),
+            )
         )
-    return None
+        if len(tasks) >= limit:
+            break
+    return tasks
 
 
 def _favorita_promotion(tables: DatasetTables, repo_root: Path, index: int) -> dict[str, Any] | None:
@@ -894,59 +992,75 @@ def _favorita_promotion_many(
     start_index: int,
     limit: int,
 ) -> list[dict[str, Any]]:
-    frame = tables.frame.sort_values("date")
-    candidates = []
-    for (store_nbr, item_nbr, family), group in frame.groupby(["store_nbr", "item_nbr", "family"], dropna=False):
-        promo = group[group["onpromotion"]]
-        if len(promo) < 3:
-            continue
-        promo_start = promo["date"].min()
-        promo_end = promo["date"].max()
-        baseline_start = promo_start - pd.Timedelta(days=7)
-        baseline_end = promo_end + pd.Timedelta(days=7)
-        baseline = group[
-            (~group["onpromotion"])
-            & (group["date"] >= baseline_start)
-            & (group["date"] <= baseline_end)
-        ]
-        if len(baseline) < 3:
-            continue
-        promo_avg = promo["unit_sales"].mean()
-        baseline_avg = baseline["unit_sales"].mean()
-        uplift = (promo_avg - baseline_avg) / baseline_avg if baseline_avg else 0.0
-        candidates.append(
-            (
-                abs(float(uplift)),
-                store_nbr,
-                item_nbr,
-                family,
-                promo_start,
-                promo_end,
-                baseline_start,
-                baseline_end,
-                promo_avg,
-                baseline_avg,
-                uplift,
-            )
+    group_cols = ["store_nbr", "item_nbr", "family"]
+    frame = tables.frame[
+        [*group_cols, "date", "unit_sales", "onpromotion"]
+    ].sort_values("date")
+    promo_frame = frame[frame["onpromotion"]]
+    if promo_frame.empty:
+        return []
+    promo_stats = (
+        promo_frame.groupby(group_cols, dropna=False)
+        .agg(
+            promotion_days=("unit_sales", "size"),
+            promo_start=("date", "min"),
+            promo_end=("date", "max"),
+            promotion_avg_sales=("unit_sales", "mean"),
         )
+        .reset_index()
+    )
+    promo_stats = promo_stats[promo_stats["promotion_days"] >= 3]
+    if promo_stats.empty:
+        return []
+    baseline_frame = frame.merge(
+        promo_stats[[*group_cols, "promo_start", "promo_end"]],
+        on=group_cols,
+        how="inner",
+    )
+    baseline_frame["baseline_start"] = baseline_frame["promo_start"] - pd.Timedelta(days=7)
+    baseline_frame["baseline_end"] = baseline_frame["promo_end"] + pd.Timedelta(days=7)
+    baseline_frame = baseline_frame[
+        (~baseline_frame["onpromotion"])
+        & (baseline_frame["date"] >= baseline_frame["baseline_start"])
+        & (baseline_frame["date"] <= baseline_frame["baseline_end"])
+    ]
+    baseline_stats = (
+        baseline_frame.groupby(group_cols, dropna=False)
+        .agg(
+            baseline_days=("unit_sales", "size"),
+            baseline_avg_sales=("unit_sales", "mean"),
+        )
+        .reset_index()
+    )
+    candidates = promo_stats.merge(baseline_stats, on=group_cols, how="inner")
+    candidates = candidates[candidates["baseline_days"] >= 3].copy()
+    if candidates.empty:
+        return []
+    candidates["baseline_start"] = candidates["promo_start"] - pd.Timedelta(days=7)
+    candidates["baseline_end"] = candidates["promo_end"] + pd.Timedelta(days=7)
+    candidates["uplift_ratio"] = 0.0
+    nonzero_baseline = candidates["baseline_avg_sales"] != 0
+    candidates.loc[nonzero_baseline, "uplift_ratio"] = (
+        candidates.loc[nonzero_baseline, "promotion_avg_sales"]
+        - candidates.loc[nonzero_baseline, "baseline_avg_sales"]
+    ) / candidates.loc[nonzero_baseline, "baseline_avg_sales"]
+    candidates["abs_uplift_ratio"] = candidates["uplift_ratio"].abs()
+    candidates = candidates.sort_values(
+        ["abs_uplift_ratio", "store_nbr", "item_nbr", "family", "promo_start"],
+        ascending=[False, True, True, True, True],
+    )
     tasks = []
-    for (
-        _,
-        store_nbr,
-        item_nbr,
-        family,
-        promo_start,
-        promo_end,
-        baseline_start,
-        baseline_end,
-        promo_avg,
-        baseline_avg,
-        uplift,
-    ) in sorted(
-        candidates,
-        key=lambda item: item[0],
-        reverse=True,
-    ):
+    for _, candidate in candidates.head(limit).iterrows():
+        store_nbr = candidate["store_nbr"]
+        item_nbr = candidate["item_nbr"]
+        family = candidate["family"]
+        promo_start = candidate["promo_start"]
+        promo_end = candidate["promo_end"]
+        baseline_start = candidate["baseline_start"]
+        baseline_end = candidate["baseline_end"]
+        promo_avg = candidate["promotion_avg_sales"]
+        baseline_avg = candidate["baseline_avg_sales"]
+        uplift = candidate["uplift_ratio"]
         answer = {
             "store_nbr": int(store_nbr),
             "item_nbr": int(item_nbr),
@@ -1000,8 +1114,6 @@ def _favorita_promotion_many(
                 ),
             )
         )
-        if len(tasks) >= limit:
-            break
     return tasks
 
 
@@ -1028,21 +1140,33 @@ def _favorita_transaction_many(
         group = group.sort_values("date")
         if len(group) < 14:
             continue
-        midpoint = len(group) // 2
-        previous = group.iloc[:midpoint]
-        current = group.iloc[midpoint:]
-        prev_sales = previous["unit_sales"].sum()
-        curr_sales = current["unit_sales"].sum()
-        prev_tx = previous["transactions"].sum()
-        curr_tx = current["transactions"].sum()
-        if prev_tx <= 0 or curr_tx <= 0:
-            continue
-        prev_spt = prev_sales / prev_tx
-        curr_spt = curr_sales / curr_tx
-        sales_delta = curr_sales - prev_sales
-        spt_delta = curr_spt - prev_spt
-        if sales_delta > 0 and spt_delta > 0:
-            candidates.append((spt_delta, store_nbr, family, previous, current, prev_sales, curr_sales, prev_tx, curr_tx))
+        for offset in range(0, len(group) - 13):
+            previous = group.iloc[offset : offset + 7]
+            current = group.iloc[offset + 7 : offset + 14]
+            prev_sales = previous["unit_sales"].sum()
+            curr_sales = current["unit_sales"].sum()
+            prev_tx = previous["transactions"].sum()
+            curr_tx = current["transactions"].sum()
+            if prev_tx <= 0 or curr_tx <= 0:
+                continue
+            prev_spt = prev_sales / prev_tx
+            curr_spt = curr_sales / curr_tx
+            sales_delta = curr_sales - prev_sales
+            spt_delta = curr_spt - prev_spt
+            if sales_delta > 0 and spt_delta > 0:
+                candidates.append(
+                    (
+                        spt_delta,
+                        store_nbr,
+                        family,
+                        previous,
+                        current,
+                        prev_sales,
+                        curr_sales,
+                        prev_tx,
+                        curr_tx,
+                    )
+                )
     if not candidates:
         return []
     tasks = []
@@ -1121,6 +1245,147 @@ def _favorita_transaction_many(
     return tasks
 
 
+def _favorita_oil_holiday_many(
+    tables: DatasetTables,
+    repo_root: Path,
+    *,
+    start_index: int,
+    limit: int,
+) -> list[dict[str, Any]]:
+    frame = tables.frame.sort_values("date").copy()
+    holiday_type_column = "type_holiday" if "type_holiday" in frame.columns else "type"
+    daily = (
+        frame.groupby(["store_nbr", "family", "date"], dropna=False)
+        .agg(
+            unit_sales=("unit_sales", "sum"),
+            dcoilwtico=("dcoilwtico", "first"),
+            event_type=(holiday_type_column, "first"),
+            event_locale=("locale", "first"),
+            event_locale_name=("locale_name", "first"),
+            event_description=("description", "first"),
+        )
+        .reset_index()
+    )
+    candidates = []
+    for _, event in daily[daily["event_type"].notna()].iterrows():
+        event_date = pd.Timestamp(event["date"])
+        baseline_start = event_date - pd.Timedelta(days=7)
+        baseline_end = event_date - pd.Timedelta(days=1)
+        baseline = daily[
+            (daily["store_nbr"] == event["store_nbr"])
+            & (daily["family"] == event["family"])
+            & (daily["date"] >= baseline_start)
+            & (daily["date"] <= baseline_end)
+        ]
+        if len(baseline) < 3:
+            continue
+        event_sales = _finite_number(event["unit_sales"])
+        baseline_avg_sales = _finite_number(baseline["unit_sales"].mean())
+        delta = event_sales - baseline_avg_sales
+        candidates.append(
+            (
+                abs(float(delta)),
+                str(event["store_nbr"]),
+                str(event["family"]),
+                event,
+                baseline_start,
+                baseline_end,
+                baseline,
+                event_sales,
+                baseline_avg_sales,
+                delta,
+            )
+        )
+
+    tasks = []
+    for (
+        _,
+        _store_key,
+        _family_key,
+        event,
+        baseline_start,
+        baseline_end,
+        baseline,
+        event_sales,
+        baseline_avg_sales,
+        delta,
+    ) in sorted(candidates, key=lambda item: (-item[0], item[1], item[2])):
+        event_date = pd.Timestamp(event["date"])
+        baseline_avg_oil = _finite_number(baseline["dcoilwtico"].mean())
+        event_oil = _finite_number(event["dcoilwtico"])
+        answer = {
+            "store_nbr": int(event["store_nbr"]),
+            "family": str(event["family"]),
+            "event_date": _date(event_date),
+            "event_type": str(event["event_type"]),
+            "event_description": str(event.get("event_description") or ""),
+            "event_window": {"start": _date(event_date), "end": _date(event_date)},
+            "baseline_window": {"start": _date(baseline_start), "end": _date(baseline_end)},
+            "event_sales": _finite_number(event_sales),
+            "baseline_avg_daily_sales": _finite_number(baseline_avg_sales),
+            "event_vs_baseline_delta": _finite_number(delta),
+            "event_oil_price": _finite_number(event_oil),
+            "baseline_avg_oil_price": _finite_number(baseline_avg_oil),
+        }
+        evidence = {
+            "required_tables": ["train.csv", "items.csv", "stores.csv", "oil.csv", "holidays_events.csv"],
+            "required_columns": [
+                "date",
+                "store_nbr",
+                "family",
+                "unit_sales",
+                "dcoilwtico",
+                "type",
+                "locale",
+                "locale_name",
+            ],
+            "required_time_windows": [f"{_date(baseline_start)}..{_date(event_date)}"],
+            "causal_claim_allowed": False,
+        }
+        question = (
+            f"For Favorita store {int(event['store_nbr'])} and family {event['family']}, compare sales on "
+            f"{_date(event_date)} ({event['event_type']}) with the prior 7-day baseline and include oil price context. "
+            "Return descriptive raw JSON and avoid causal claims."
+        )
+        tasks.append(
+            _task(
+                repo_root=repo_root,
+                source_item_id=_stable_source_item_id(
+                    "favorita",
+                    "favorita_oil_holiday_event_window",
+                    len(tasks) + 1,
+                ),
+                source_dataset="favorita",
+                family="favorita_oil_holiday_event_window",
+                question=question,
+                answer=answer,
+                evidence=evidence,
+                input_files=tables.input_files,
+                required_skills=["temporal_alignment", "event_window_analysis", "diagnosis_evidence"],
+                failure_modes=["event_window_error", "context_join_error", "causal_overclaim"],
+                program={"family": "favorita_oil_holiday_event_window", "params": answer},
+                numeric_specs=[
+                    _numeric("answer.event_vs_baseline_delta", answer["event_vs_baseline_delta"], "event_delta"),
+                    _numeric("answer.event_oil_price", answer["event_oil_price"], "event_oil_price"),
+                    _numeric(
+                        "answer.baseline_avg_oil_price",
+                        answer["baseline_avg_oil_price"],
+                        "baseline_avg_oil_price",
+                    ),
+                ],
+                temporal_specs=[_window("answer.event_window", event_date, event_date, "event_window")],
+                metadata=_metadata(
+                    "favorita",
+                    "favorita_oil_holiday_event_window",
+                    ["event_window", "external_context"],
+                ),
+            )
+        )
+        if len(tasks) >= limit:
+            break
+    return tasks
+
+
 def _compile_recipe_tasks(
     recipes: list[TaskRecipe],
     *,
@@ -1141,15 +1406,15 @@ def _compile_recipe_tasks(
         if recipe.family == "m5_rolling_window_extrema":
             tasks = _m5_rolling_many(tables, repo_root, start_index=1, limit=recipe.limit)
         elif recipe.family == "m5_hierarchy_reversal":
-            task = _m5_hierarchy(tables, repo_root, 1)
-            tasks = [task] if task is not None else []
+            tasks = _m5_hierarchy_many(tables, repo_root, start_index=1, limit=recipe.limit)
         elif recipe.family == "m5_price_lag_control":
-            task = _m5_price_lag(tables, repo_root, 1)
-            tasks = [task] if task is not None else []
+            tasks = _m5_price_lag_many(tables, repo_root, start_index=1, limit=recipe.limit)
         elif recipe.family == "favorita_promotion_uplift_control":
             tasks = _favorita_promotion_many(tables, repo_root, start_index=1, limit=recipe.limit)
         elif recipe.family == "favorita_transaction_normalization":
             tasks = _favorita_transaction_many(tables, repo_root, start_index=1, limit=recipe.limit)
+        elif recipe.family == "favorita_oil_holiday_event_window":
+            tasks = _favorita_oil_holiday_many(tables, repo_root, start_index=1, limit=recipe.limit)
         else:
             tasks = []
         for ordinal, task in enumerate(tasks[: recipe.limit], start=1):

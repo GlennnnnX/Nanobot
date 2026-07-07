@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -84,6 +85,88 @@ def _write_m5_fixture(root: Path) -> None:
     )
 
 
+def _write_m5_diversity_fixture(root: Path) -> None:
+    days = [f"d_{idx}" for idx in range(1, 29)]
+    series = [
+        (
+            "FOODS_DOWN",
+            "FOODS",
+            "FOODS",
+            "CA_1",
+            "CA",
+            [20] * 7 + [1] * 7 + [10] * 14,
+        ),
+        (
+            "FOODS_CONTROL",
+            "FOODS",
+            "FOODS",
+            "CA_2",
+            "CA",
+            [1] * 7 + [40] * 7 + [8] * 14,
+        ),
+        (
+            "HOBBIES_DOWN",
+            "HOBBIES",
+            "HOBBIES",
+            "TX_1",
+            "TX",
+            [15] * 7 + [1] * 7 + [9] * 14,
+        ),
+        (
+            "HOBBIES_CONTROL",
+            "HOBBIES",
+            "HOBBIES",
+            "TX_2",
+            "TX",
+            [1] * 7 + [30] * 7 + [7] * 14,
+        ),
+    ]
+    rows = []
+    for item_id, dept_id, cat_id, store_id, state_id, values in series:
+        row = {
+            "id": f"{item_id}_{store_id}_validation",
+            "item_id": item_id,
+            "dept_id": dept_id,
+            "cat_id": cat_id,
+            "store_id": store_id,
+            "state_id": state_id,
+        }
+        row.update(dict(zip(days, values, strict=True)))
+        rows.append(row)
+    _write_csv(root / "sales_train_validation.csv", rows)
+
+    start = date(2020, 1, 1)
+    calendar = []
+    for idx, day in enumerate(days, start=1):
+        calendar.append(
+            {
+                "d": day,
+                "date": start + timedelta(days=idx - 1),
+                "wm_yr_wk": 1 + ((idx - 1) // 7),
+                "snap_CA": 0,
+                "snap_TX": 0,
+            }
+        )
+    _write_csv(root / "calendar.csv", calendar)
+    prices = []
+    for store_id, item_id, weekly_prices in [
+        ("CA_1", "FOODS_DOWN", [1.0, 2.0, 2.0, 2.0]),
+        ("CA_2", "FOODS_CONTROL", [1.0, 1.0, 1.0, 1.0]),
+        ("TX_1", "HOBBIES_DOWN", [1.0, 3.0, 3.0, 3.0]),
+        ("TX_2", "HOBBIES_CONTROL", [1.0, 1.0, 1.0, 1.0]),
+    ]:
+        for week, sell_price in enumerate(weekly_prices, start=1):
+            prices.append(
+                {
+                    "store_id": store_id,
+                    "item_id": item_id,
+                    "wm_yr_wk": week,
+                    "sell_price": sell_price,
+                }
+            )
+    _write_csv(root / "sell_prices.csv", prices)
+
+
 def _write_favorita_fixture(root: Path) -> None:
     start = date(2020, 1, 1)
     train = []
@@ -120,6 +203,109 @@ def _write_favorita_fixture(root: Path) -> None:
         ],
     )
     _write_csv(root / "oil.csv", [{"date": start + timedelta(days=idx), "dcoilwtico": 50 + idx} for idx in range(28)])
+    _write_csv(
+        root / "holidays_events.csv",
+        [
+            {
+                "date": start + timedelta(days=10),
+                "type": "Holiday",
+                "locale": "National",
+                "locale_name": "Ecuador",
+                "description": "Fixture Holiday",
+                "transferred": "False",
+            }
+        ],
+    )
+
+
+def _write_favorita_event_fixture(root: Path) -> None:
+    start = date(2020, 1, 1)
+    train = []
+    row_id = 1
+    for idx in range(21):
+        current = start + timedelta(days=idx)
+        is_event = idx == 10
+        for item_nbr, family, base, event_sales in [
+            (101, "GROCERY", 10, 60),
+            (201, "HOUSEHOLD", 8, 40),
+        ]:
+            train.append(
+                {
+                    "id": row_id,
+                    "date": current,
+                    "store_nbr": 1,
+                    "item_nbr": item_nbr,
+                    "unit_sales": event_sales if is_event else base,
+                    "onpromotion": "False",
+                }
+            )
+            row_id += 1
+    _write_csv(root / "train.csv", train)
+    _write_csv(root / "stores.csv", [{"store_nbr": 1, "city": "Quito", "state": "Pichincha", "type": "A", "cluster": 1}])
+    _write_csv(
+        root / "items.csv",
+        [
+            {"item_nbr": 101, "family": "GROCERY", "class": 1, "perishable": 0},
+            {"item_nbr": 201, "family": "HOUSEHOLD", "class": 2, "perishable": 0},
+        ],
+    )
+    _write_csv(
+        root / "transactions.csv",
+        [{"date": start + timedelta(days=idx), "store_nbr": 1, "transactions": 100 + idx} for idx in range(21)],
+    )
+    _write_csv(root / "oil.csv", [{"date": start + timedelta(days=idx), "dcoilwtico": 50 + idx} for idx in range(21)])
+    _write_csv(
+        root / "holidays_events.csv",
+        [
+            {
+                "date": start + timedelta(days=10),
+                "type": "Holiday",
+                "locale": "National",
+                "locale_name": "Ecuador",
+                "description": "Fixture Holiday",
+                "transferred": "False",
+            }
+        ],
+    )
+
+
+def _write_favorita_promotion_topk_fixture(root: Path) -> None:
+    start = date(2020, 1, 1)
+    low_items = [(1000 + idx, "GROCERY", 10, 12) for idx in range(24)]
+    items = low_items + [(9999, "GROCERY", 10, 100)]
+    train = []
+    row_id = 1
+    for idx in range(35):
+        current = start + timedelta(days=idx)
+        for item_nbr, _family, baseline_sales, promotion_sales in items:
+            low_item_promotion = 10 <= idx <= 12
+            top_item_promotion = 24 <= idx <= 26
+            promotion = top_item_promotion if item_nbr == 9999 else low_item_promotion
+            train.append(
+                {
+                    "id": row_id,
+                    "date": current,
+                    "store_nbr": 1,
+                    "item_nbr": item_nbr,
+                    "unit_sales": promotion_sales if promotion else baseline_sales,
+                    "onpromotion": "True" if promotion else "False",
+                }
+            )
+            row_id += 1
+    _write_csv(root / "train.csv", train)
+    _write_csv(root / "stores.csv", [{"store_nbr": 1, "city": "Quito", "state": "Pichincha", "type": "A", "cluster": 1}])
+    _write_csv(
+        root / "items.csv",
+        [
+            {"item_nbr": item_nbr, "family": family, "class": 1, "perishable": 0}
+            for item_nbr, family, _baseline_sales, _promotion_sales in items
+        ],
+    )
+    _write_csv(
+        root / "transactions.csv",
+        [{"date": start + timedelta(days=idx), "store_nbr": 1, "transactions": 100} for idx in range(35)],
+    )
+    _write_csv(root / "oil.csv", [{"date": start + timedelta(days=idx), "dcoilwtico": 50 + idx} for idx in range(35)])
     _write_csv(
         root / "holidays_events.csv",
         [
@@ -260,6 +446,34 @@ def test_public_mtts_recipe_validation_accepts_supported_recipe() -> None:
     assert recipe.min_table_depth == 2
 
 
+def test_public_mtts_recipe_validation_accepts_oil_holiday_event_window() -> None:
+    from public_mtts_generator.recipes import validate_recipe
+
+    recipe = validate_recipe(
+        {
+            "recipe_id": "favorita_oil_holiday_001",
+            "source_dataset": "favorita",
+            "family": "favorita_oil_holiday_event_window",
+            "tables": ["train.csv", "items.csv", "stores.csv", "oil.csv", "holidays_events.csv"],
+            "join_keys": [
+                {"left": "train.csv", "right": "items.csv", "keys": ["item_nbr"]},
+                {"left": "train.csv", "right": "stores.csv", "keys": ["store_nbr"]},
+                {"left": "train.csv", "right": "oil.csv", "keys": ["date"]},
+                {"left": "train.csv", "right": "holidays_events.csv", "keys": ["date"]},
+            ],
+            "grain": ["store_nbr", "family", "date"],
+            "time_column": "date",
+            "selection_strategy": "largest_event_window_sales_delta",
+            "question_style": "event_window_context",
+            "limit": 2,
+            "min_table_depth": 5,
+        }
+    )
+
+    assert recipe.family == "favorita_oil_holiday_event_window"
+    assert recipe.limit == 2
+
+
 def test_public_mtts_recipe_validation_rejects_unknown_strategy() -> None:
     import pytest
 
@@ -349,6 +563,215 @@ def test_public_mtts_generator_compiles_recipe_tasks_without_id_collisions(tmp_p
     assert all(row["task_id"].startswith("public_mtts:favorita_recipe_tx_norm_codex_001_") for row in recipe_rows)
     assert all(Path(path).name != "observations.csv" for row in recipe_rows for path in row["input_files"])
     assert all(gold_recomputed_from_bounded_input(row) is True for row in recipe_rows)
+
+
+def test_public_mtts_recipe_can_emit_multiple_m5_hierarchy_and_price_lag_tasks(tmp_path: Path) -> None:
+    from public_mtts_generator.generate_tasks import generate_public_mtts_tasks
+    from public_mtts_generator.hard_candidates import gold_recomputed_from_bounded_input
+
+    _write_m5_diversity_fixture(tmp_path / "data/raw/m5")
+    recipes_path = tmp_path / "recipes.jsonl"
+    recipes = [
+        {
+            "recipe_id": "m5_hierarchy_diverse",
+            "source_dataset": "m5",
+            "family": "m5_hierarchy_reversal",
+            "tables": ["sales_train_validation.csv", "calendar.csv", "sell_prices.csv"],
+            "join_keys": [
+                {"left": "sales_train_validation.csv", "right": "calendar.csv", "keys": ["d"]},
+                {"left": "sales_train_validation.csv", "right": "sell_prices.csv", "keys": ["item_id", "store_id"]},
+            ],
+            "grain": ["state_id", "store_id", "cat_id", "date"],
+            "time_column": "date",
+            "selection_strategy": "parent_up_child_down",
+            "limit": 2,
+            "min_table_depth": 3,
+        },
+        {
+            "recipe_id": "m5_price_lag_diverse",
+            "source_dataset": "m5",
+            "family": "m5_price_lag_control",
+            "tables": ["sales_train_validation.csv", "calendar.csv", "sell_prices.csv"],
+            "join_keys": [
+                {"left": "sales_train_validation.csv", "right": "calendar.csv", "keys": ["d"]},
+                {"left": "sales_train_validation.csv", "right": "sell_prices.csv", "keys": ["item_id", "store_id"]},
+            ],
+            "grain": ["item_id", "store_id", "date"],
+            "time_column": "date",
+            "selection_strategy": "first_price_change_with_controls",
+            "limit": 2,
+            "min_table_depth": 3,
+        },
+    ]
+    recipes_path.write_text("\n".join(json.dumps(recipe) for recipe in recipes) + "\n", encoding="utf-8")
+    output_path = tmp_path / "outputs/public_mtts/public_mtts_tasks.jsonl"
+
+    summary = generate_public_mtts_tasks(
+        repo_root=tmp_path,
+        m5_root=tmp_path / "data/raw/m5",
+        favorita_root=tmp_path / "data/raw/favorita",
+        output_path=output_path,
+        max_tasks=10,
+        max_m5_series=100,
+        recipes_path=recipes_path,
+        recipes_only=True,
+    )
+
+    rows = read_jsonl(output_path)
+
+    assert summary["recipe_tasks"] == 4
+    assert Counter(row["task_family"] for row in rows) == {
+        "m5_hierarchy_reversal": 2,
+        "m5_price_lag_control": 2,
+    }
+    assert all(row["metadata"]["table_depth"] == 3 for row in rows)
+    assert all(gold_recomputed_from_bounded_input(row) is True for row in rows)
+
+
+def test_public_mtts_recipe_can_emit_multiple_transaction_windows(tmp_path: Path) -> None:
+    from public_mtts_generator.generate_tasks import generate_public_mtts_tasks
+    from public_mtts_generator.hard_candidates import gold_recomputed_from_bounded_input
+
+    _write_favorita_fixture(tmp_path / "data/raw/favorita")
+    recipes_path = tmp_path / "recipes.jsonl"
+    recipes_path.write_text(
+        json.dumps(
+            {
+                "recipe_id": "tx_norm_multi_window",
+                "source_dataset": "favorita",
+                "family": "favorita_transaction_normalization",
+                "tables": ["train.csv", "items.csv", "stores.csv", "transactions.csv"],
+                "join_keys": [
+                    {"left": "train.csv", "right": "items.csv", "keys": ["item_nbr"]},
+                    {"left": "train.csv", "right": "transactions.csv", "keys": ["date", "store_nbr"]},
+                ],
+                "grain": ["store_nbr", "family", "date"],
+                "time_column": "date",
+                "selection_strategy": "largest_sales_per_transaction_delta",
+                "limit": 2,
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "outputs/public_mtts/public_mtts_tasks.jsonl"
+
+    summary = generate_public_mtts_tasks(
+        repo_root=tmp_path,
+        m5_root=tmp_path / "data/raw/m5",
+        favorita_root=tmp_path / "data/raw/favorita",
+        output_path=output_path,
+        max_tasks=10,
+        max_favorita_rows=100,
+        favorita_start_date="2020-01-01",
+        recipes_path=recipes_path,
+        recipes_only=True,
+    )
+
+    rows = read_jsonl(output_path)
+
+    assert summary["recipe_tasks"] == 2
+    assert len(rows) == 2
+    assert all(row["task_family"] == "favorita_transaction_normalization" for row in rows)
+    assert all(gold_recomputed_from_bounded_input(row) is True for row in rows)
+
+
+def test_public_mtts_recipe_can_emit_oil_holiday_event_window_tasks(tmp_path: Path) -> None:
+    from public_mtts_generator.generate_tasks import generate_public_mtts_tasks
+    from public_mtts_generator.hard_candidates import gold_recomputed_from_bounded_input
+
+    _write_favorita_event_fixture(tmp_path / "data/raw/favorita")
+    recipes_path = tmp_path / "recipes.jsonl"
+    recipes_path.write_text(
+        json.dumps(
+            {
+                "recipe_id": "favorita_oil_holiday_001",
+                "source_dataset": "favorita",
+                "family": "favorita_oil_holiday_event_window",
+                "tables": ["train.csv", "items.csv", "stores.csv", "oil.csv", "holidays_events.csv"],
+                "join_keys": [
+                    {"left": "train.csv", "right": "items.csv", "keys": ["item_nbr"]},
+                    {"left": "train.csv", "right": "stores.csv", "keys": ["store_nbr"]},
+                    {"left": "train.csv", "right": "oil.csv", "keys": ["date"]},
+                    {"left": "train.csv", "right": "holidays_events.csv", "keys": ["date"]},
+                ],
+                "grain": ["store_nbr", "family", "date"],
+                "time_column": "date",
+                "selection_strategy": "largest_event_window_sales_delta",
+                "limit": 2,
+                "min_table_depth": 5,
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "outputs/public_mtts/public_mtts_tasks.jsonl"
+
+    summary = generate_public_mtts_tasks(
+        repo_root=tmp_path,
+        m5_root=tmp_path / "data/raw/m5",
+        favorita_root=tmp_path / "data/raw/favorita",
+        output_path=output_path,
+        max_tasks=10,
+        max_favorita_rows=100,
+        favorita_start_date="2020-01-01",
+        recipes_path=recipes_path,
+        recipes_only=True,
+    )
+
+    rows = read_jsonl(output_path)
+
+    assert summary["recipe_tasks"] == 2
+    assert len(rows) == 2
+    assert all(row["task_family"] == "favorita_oil_holiday_event_window" for row in rows)
+    assert {row["gold_answer"]["answer"]["event_type"] for row in rows} == {"Holiday"}
+    assert all(row["metadata"]["table_depth"] == 6 for row in rows)
+    assert all(gold_recomputed_from_bounded_input(row) is True for row in rows)
+
+
+def test_public_mtts_recipe_selects_global_largest_abs_promotion_uplift(tmp_path: Path) -> None:
+    from public_mtts_generator.generate_tasks import generate_public_mtts_tasks
+
+    _write_m5_fixture(tmp_path / "data/raw/m5")
+    _write_favorita_promotion_topk_fixture(tmp_path / "data/raw/favorita")
+    recipes_path = tmp_path / "recipes.jsonl"
+    recipes_path.write_text(
+        json.dumps(
+            {
+                "recipe_id": "promo_codex_topk",
+                "source_dataset": "favorita",
+                "family": "favorita_promotion_uplift_control",
+                "tables": ["train.csv", "items.csv", "stores.csv"],
+                "join_keys": [{"left": "train.csv", "right": "items.csv", "keys": ["item_nbr"]}],
+                "grain": ["store_nbr", "item_nbr", "family"],
+                "time_column": "date",
+                "selection_strategy": "largest_abs_promotion_uplift",
+                "limit": 1,
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "outputs/public_mtts/public_mtts_tasks.jsonl"
+
+    summary = generate_public_mtts_tasks(
+        repo_root=tmp_path,
+        m5_root=tmp_path / "data/raw/m5",
+        favorita_root=tmp_path / "data/raw/favorita",
+        output_path=output_path,
+        max_tasks=1,
+        max_favorita_rows=1000,
+        favorita_start_date="2020-01-01",
+        recipes_path=recipes_path,
+        recipes_only=True,
+    )
+    rows = read_jsonl(output_path)
+
+    assert summary["recipe_tasks"] == 1
+    assert len(rows) == 1
+    assert rows[0]["gold_answer"]["answer"]["item_nbr"] == 9999
+    assert rows[0]["gold_answer"]["answer"]["uplift_ratio"] == 9.0
 
 
 def test_public_mtts_recipe_task_ids_are_stable_when_earlier_recipes_change(tmp_path: Path) -> None:

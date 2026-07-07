@@ -16,6 +16,7 @@ SUPPORTED_STRATEGIES: dict[tuple[str, str], set[str]] = {
     ("m5", "m5_price_lag_control"): {"first_price_change_with_controls"},
     ("favorita", "favorita_promotion_uplift_control"): {"largest_abs_promotion_uplift"},
     ("favorita", "favorita_transaction_normalization"): {"largest_sales_per_transaction_delta"},
+    ("favorita", "favorita_oil_holiday_event_window"): {"largest_event_window_sales_delta"},
 }
 
 
