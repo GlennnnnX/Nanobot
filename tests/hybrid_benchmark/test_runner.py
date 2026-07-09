@@ -63,6 +63,36 @@ def test_build_prompt_mentions_contract_context_question_and_paths(tmp_path: Pat
     assert "Intervention skill guidance:" not in prompt
 
 
+def test_build_prompt_exposes_task_level_raw_json_schema_before_question(tmp_path: Path) -> None:
+    task = canonical_task(tmp_path)
+    schema = {
+        "type": "object",
+        "required": ["answer"],
+        "properties": {
+            "answer": {
+                "type": "object",
+                "required": ["metric"],
+                "properties": {"metric": {"type": "number"}},
+                "additionalProperties": False,
+            }
+        },
+        "additionalProperties": False,
+    }
+    task["answer_contract"] = "raw_json"
+    task["expected_output_schema"] = schema
+    task["input_context"] = {
+        "note": "fixture",
+        "expected_output_schema": {"type": "object", "required": ["wrong_schema"]},
+    }
+
+    prompt = build_prompt(task, [])
+    serialized_schema = json.dumps(schema, ensure_ascii=False, sort_keys=True)
+
+    assert f"Expected output JSON Schema:\n{serialized_schema}" in prompt
+    assert prompt.index("Input context:") < prompt.index("Expected output JSON Schema:")
+    assert prompt.index("Expected output JSON Schema:") < prompt.index("Question:")
+
+
 def test_build_prompt_includes_skill_guidance_when_requested(tmp_path: Path) -> None:
     task = canonical_task(tmp_path)
     prompt = build_prompt(

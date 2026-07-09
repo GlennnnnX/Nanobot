@@ -143,10 +143,19 @@ def build_prompt(
         lines.extend(f"- {path}" for path in exposed_input_paths)
     else:
         lines.append("- none")
+    lines.extend(["Input context:", input_context])
+    if task.get("answer_contract") == "raw_json":
+        expected_output_schema = task.get("expected_output_schema")
+        if not isinstance(expected_output_schema, dict):
+            expected_output_schema = {}
+        lines.extend(
+            [
+                "Expected output JSON Schema:",
+                json.dumps(expected_output_schema, ensure_ascii=False, sort_keys=True),
+            ]
+        )
     lines.extend(
         [
-            "Input context:",
-            input_context,
             "Question:",
             str(task["question"]),
             "Output requirement:",

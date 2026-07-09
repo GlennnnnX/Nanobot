@@ -1,0 +1,43 @@
+skill_name: raw_json_schema_ledger
+version: "1.0"
+problem_it_fixes:
+  - schema_mismatch
+  - missing_required_field
+  - wrong_json_type
+  - unexpected_output_field
+trigger_conditions:
+  - answer_contract is raw_json
+  - the task prompt includes a visible JSON Schema
+procedure:
+  - Read the visible JSON Schema before calculating or formatting the response.
+  - Traverse the schema recursively and record every required field, its nesting, its JSON type, and any array item shape.
+  - Build a field ledger from that traversal and leave every required field unpopulated until its value is supported by the task evidence.
+  - Populate the ledger using the exact visible field names and types; do not substitute synonyms or invent extra fields.
+  - Assemble the final JSON from the populated ledger.
+  - Validate the complete object recursively against required fields, types, array items, and additional-properties rules.
+  - Emit only the validated JSON value after the required final-answer marker.
+required_tools:
+  - json_schema_reader
+  - required_field_ledger
+  - json_schema_validator
+output_contract:
+  visible_schema_read: boolean
+  required_fields_recorded: boolean
+  json_types_recorded: boolean
+  final_json_validated: boolean
+failure_checks:
+  - A required field is absent from the ledger or final JSON.
+  - A field uses a synonym instead of the exact visible schema name.
+  - A value or array item has a different JSON type from the visible schema.
+  - The final JSON contains a field forbidden by the visible schema.
+anti_patterns:
+  - Do not infer the output shape from prose when a visible JSON Schema is present.
+  - Do not flatten nested objects or move required fields to a different level.
+  - Do not copy placeholder values from the skill card into the final JSON.
+  - Do not add commentary, markdown fences, or a second JSON value.
+examples:
+  - ledger_rule: Record required nesting and types directly from the visible schema, then validate the populated object before emitting it.
+metrics_to_watch:
+  - schema_mismatch_rate
+  - missing_required_field_rate
+  - wrong_json_type_rate

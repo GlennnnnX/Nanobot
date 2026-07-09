@@ -18,6 +18,28 @@ def _write_csv(path: Path, rows: list[dict[str, object]]) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _schema_node_at_path(schema: dict[str, object], path: str) -> dict[str, object]:
+    current = schema
+    for part in path.split("."):
+        assert current["type"] == "object"
+        assert part in current["required"]
+        current = current["properties"][part]
+    return current
+
+
+def _assert_schema_requires_nested_value(schema: dict[str, object], value: object) -> None:
+    if isinstance(value, dict):
+        assert schema["type"] == "object"
+        assert set(schema["required"]) == set(value)
+        assert schema["additionalProperties"] is False
+        properties = schema["properties"]
+        for key, child in value.items():
+            _assert_schema_requires_nested_value(properties[key], child)
+    elif isinstance(value, list) and value:
+        assert schema["type"] == "array"
+        _assert_schema_requires_nested_value(schema["items"], value[0])
+
+
 def _write_m5_fixture(root: Path) -> None:
     days = [f"d_{idx}" for idx in range(1, 29)]
     rows = []
@@ -375,6 +397,92 @@ def test_public_mtts_generator_creates_canonical_hard_tasks(tmp_path: Path) -> N
         "holidays_events.csv",
     }.issubset({Path(path).name for path in favorita_task["input_files"]})
     assert favorita_task["input_context"]["join_graph"]
+
+
+def test_public_mtts_generator_exposes_complete_nested_schema_without_gold_values(tmp_path: Path) -> None:
+    from public_mtts_generator.generate_tasks import generate_public_mtts_tasks
+
+    _write_m5_fixture(tmp_path / "data/raw/m5")
+    _write_favorita_fixture(tmp_path / "data/raw/favorita")
+    output_path = tmp_path / "outputs/public_mtts/public_mtts_tasks.jsonl"
+    generate_public_mtts_tasks(
+        repo_root=tmp_path,
+        m5_root=tmp_path / "data/raw/m5",
+        favorita_root=tmp_path / "data/raw/favorita",
+        output_path=output_path,
+        max_tasks=10,
+        favorita_start_date="2020-01-05",
+        max_favorita_rows=100,
+    )
+
+    rows = read_jsonl(output_path)
+    assert rows
+    for row in rows:
+        schema = row["expected_output_schema"]
+        assert schema == row["input_context"]["expected_output_schema"]
+        assert schema["required"] == ["answer", "evidence", "causal_language"]
+        assert schema["additionalProperties"] is False
+        _assert_schema_requires_nested_value(
+            schema["properties"]["answer"],
+            row["gold_answer"]["answer"],
+        )
+
+        evidence_items = schema["properties"]["evidence"]["items"]
+        assert evidence_items["required"] == ["tables", "columns"]
+        assert evidence_items["properties"] == {
+            "tables": {"type": "array", "items": {"type": "string"}},
+            "columns": {"type": "array", "items": {"type": "string"}},
+        }
+        assert evidence_items["additionalProperties"] is False
+
+        numeric_specs = row["gold_answer"]["numeric_answers"]
+        temporal_specs = row["gold_answer"]["temporal"]["windows"]
+        for spec in numeric_specs:
+            assert _schema_node_at_path(schema, spec["path"])["type"] in {"integer", "number"}
+        for spec in temporal_specs:
+            assert _schema_node_at_path(schema, spec["path"])["type"] == "object"
+
+        serialized_schema = json.dumps(schema, ensure_ascii=False, sort_keys=True)
+        for spec in numeric_specs:
+            assert json.dumps(spec["expected"], ensure_ascii=False) not in serialized_schema
+
+
+def test_schema_for_answer_infers_recursive_json_types_without_values() -> None:
+    from public_mtts_generator.generate_tasks import _schema_for_answer
+
+    schema = _schema_for_answer(
+        {
+            "confirmed": True,
+            "count": 7,
+            "metric": 987654321.125,
+            "label": "fixture-secret",
+            "optional": None,
+            "rows": [{"name": "row-secret", "value": 2.5}],
+        }
+    )
+    answer = schema["properties"]["answer"]
+
+    assert answer["properties"]["confirmed"] == {"type": "boolean"}
+    assert answer["properties"]["count"] == {"type": "integer"}
+    assert answer["properties"]["metric"] == {"type": "number"}
+    assert answer["properties"]["label"] == {"type": "string"}
+    assert answer["properties"]["optional"] == {"type": "null"}
+    assert answer["properties"]["rows"] == {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "required": ["name", "value"],
+            "properties": {
+                "name": {"type": "string"},
+                "value": {"type": "number"},
+            },
+            "additionalProperties": False,
+        },
+    }
+    serialized_schema = json.dumps(schema, ensure_ascii=False, sort_keys=True)
+    assert "987654321.125" not in serialized_schema
+    assert "fixture-secret" not in serialized_schema
+    assert "row-secret" not in serialized_schema
 
 
 def test_hybrid_pool_ingests_public_mtts_source(tmp_path: Path) -> None:

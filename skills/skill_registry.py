@@ -37,6 +37,13 @@ PROFILE_SKILLS: dict[str, list[str]] = {
         "multitable_join_plan",
         "time_window_metric_computation",
         "controlled_metric_denominator",
+        "final_raw_json_guard",
+    ],
+    "v7_raw_json_schema_adapter": ["raw_json_schema_ledger"],
+    "v8_public_mtts_legacy_exact_paths": [
+        "multitable_join_plan",
+        "time_window_metric_computation",
+        "controlled_metric_denominator",
         "public_mtts_exact_answer_paths",
         "final_raw_json_guard",
     ],
@@ -57,6 +64,9 @@ PROFILE_ALIASES = {
     "nanobot_v5_full": "v5",
     "public_mtts_v1": "v6_public_mtts",
     "nanobot_public_mtts_v1": "v6_public_mtts",
+    "public_mtts_general_v1": "v6_public_mtts",
+    "raw_json_schema_adapter_v1": "v7_raw_json_schema_adapter",
+    "public_mtts_legacy_exact_paths": "v8_public_mtts_legacy_exact_paths",
 }
 
 REQUIRED_CARD_FIELDS = [

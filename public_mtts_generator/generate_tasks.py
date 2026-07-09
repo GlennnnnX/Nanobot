@@ -171,16 +171,53 @@ def load_favorita(
     )
 
 
-def _schema() -> dict[str, Any]:
+def _schema_node(value: Any) -> dict[str, Any]:
+    if isinstance(value, bool):
+        return {"type": "boolean"}
+    if isinstance(value, int):
+        return {"type": "integer"}
+    if isinstance(value, float):
+        return {"type": "number"}
+    if isinstance(value, str):
+        return {"type": "string"}
+    if value is None:
+        return {"type": "null"}
+    if isinstance(value, dict):
+        return {
+            "type": "object",
+            "required": list(value),
+            "properties": {key: _schema_node(child) for key, child in value.items()},
+            "additionalProperties": False,
+        }
+    if isinstance(value, list):
+        return {
+            "type": "array",
+            "items": _schema_node(value[0]) if value else {},
+        }
+    raise TypeError(f"unsupported answer value type: {type(value).__name__}")
+
+
+def _schema_for_answer(answer: dict[str, Any]) -> dict[str, Any]:
     return {
         "type": "object",
         "required": ["answer", "evidence", "causal_language"],
         "properties": {
-            "answer": {"type": "object"},
-            "evidence": {"type": "array"},
+            "answer": _schema_node(answer),
+            "evidence": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["tables", "columns"],
+                    "properties": {
+                        "tables": {"type": "array", "items": {"type": "string"}},
+                        "columns": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "additionalProperties": False,
+                },
+            },
             "causal_language": {"type": "string"},
         },
-        "additionalProperties": True,
+        "additionalProperties": False,
     }
 
 
@@ -225,6 +262,7 @@ def _task(
     temporal_specs: list[dict[str, Any]],
     metadata: dict[str, Any],
 ) -> dict[str, Any]:
+    expected_output_schema = _schema_for_answer(answer)
     gold_answer = {
         "answer": answer,
         "numeric_answers": numeric_specs,
@@ -244,7 +282,7 @@ def _task(
         "input_context": {
             "source_dataset": source_dataset,
             "task_family": family,
-            "expected_output_schema": _schema(),
+            "expected_output_schema": expected_output_schema,
         },
         "gold_answer": gold_answer,
         "gold_evidence": [evidence],
@@ -262,7 +300,7 @@ def _task(
         "data_files": data_files,
         "required_skills": required_skills,
         "expected_failure_modes": failure_modes,
-        "expected_output_schema": _schema(),
+        "expected_output_schema": expected_output_schema,
         "output_mode": "raw_json",
         "task_family": family,
         "difficulty": "hard",
