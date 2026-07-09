@@ -224,6 +224,35 @@ def test_run_task_with_nanobot_marks_provider_quota_errors(monkeypatch, tmp_path
     assert result["run_error"] == "provider_quota_exceeded"
 
 
+def test_run_task_with_nanobot_marks_billing_quota_text_as_provider_error(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout=(
+                "The AI provider rejected the request because the API key is out of quota "
+                "or the account is in arrears. Please top up / check the billing status."
+            ),
+            stderr="LLM returned error: account is in arrears",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:billing-quota"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["returncode"] == 0
+    assert result["run_status"] == "failed"
+    assert result["run_error"] == "provider_quota_exceeded"
+
+
 def test_run_task_with_nanobot_does_not_treat_answer_quota_text_as_provider_error(
     monkeypatch,
     tmp_path: Path,

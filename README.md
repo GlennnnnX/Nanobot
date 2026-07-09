@@ -659,7 +659,7 @@ skills/skill_cards/
 | `v3` / `temporal_denominator` | `output_contract`, `schema_grounding`, `temporal_alignment`, `denominator_discipline` |
 | `v4` / `diagnosis_evidence` | `output_contract`, `schema_grounding`, `temporal_alignment`, `denominator_discipline`, `diagnosis_evidence` |
 | `v5` / `full` | all current cards |
-| `v6_public_mtts` / `public_mtts_v1` | `output_contract`, `schema_grounding`, `temporal_alignment`, `denominator_discipline`, `multitable_join_plan`, `time_window_metric_computation`, `controlled_metric_denominator`, `final_raw_json_guard` |
+| `v6_public_mtts` / `public_mtts_v1` | `multitable_join_plan`, `time_window_metric_computation`, `controlled_metric_denominator`, `public_mtts_exact_answer_paths`, `final_raw_json_guard` |
 
 渲染某个 profile：
 

@@ -34,13 +34,10 @@ PROFILE_SKILLS: dict[str, list[str]] = {
         "abstention",
     ],
     "v6_public_mtts": [
-        "output_contract",
-        "schema_grounding",
-        "temporal_alignment",
-        "denominator_discipline",
         "multitable_join_plan",
         "time_window_metric_computation",
         "controlled_metric_denominator",
+        "public_mtts_exact_answer_paths",
         "final_raw_json_guard",
     ],
 }
