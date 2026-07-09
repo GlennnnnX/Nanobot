@@ -241,6 +241,152 @@ def test_raw_json_evaluator_checks_expected_schema_required_fields() -> None:
     assert "schema validation failed" in scored["reason"]
 
 
+def test_raw_json_evaluator_aggregates_multi_failure_components() -> None:
+    task = {
+        "task_id": "j2-multi-failure",
+        "answer_contract": "raw_json",
+        "expected_output_schema": {
+            "type": "object",
+            "required": ["answer", "evidence", "causal_language"],
+            "properties": {
+                "answer": {
+                    "type": "object",
+                    "required": ["delta", "ratio", "window", "summary"],
+                    "properties": {
+                        "delta": {"type": "number"},
+                        "ratio": {"type": "number"},
+                        "window": {"type": "object"},
+                        "summary": {"type": "string"},
+                    },
+                },
+                "evidence": {"type": "array"},
+                "causal_language": {"type": "string"},
+            },
+        },
+        "gold_answer": {
+            "numeric_answers": [
+                {
+                    "path": "answer.delta",
+                    "expected": -100.0,
+                    "relative_tolerance": 0.05,
+                },
+                {
+                    "path": "answer.ratio",
+                    "expected": 0.5,
+                    "relative_tolerance": 0.05,
+                },
+            ],
+            "temporal": {
+                "windows": [
+                    {
+                        "path": "answer.window",
+                        "expected_start": "2026-01-01",
+                        "expected_end": "2026-01-07",
+                    }
+                ]
+            },
+            "evidence": {
+                "required_tables": ["sales.csv", "calendar.csv"],
+                "required_columns": ["date", "store_id"],
+            },
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {
+            "final_answer": (
+                '{"answer": {"delta": -80.0, "ratio": 0.25, '
+                '"window": {"start": "2026-01-02", "end": "2026-01-08"}}, '
+                '"evidence": [{"tables": ["sales.csv"], "columns": ["date"]}], '
+                '"causal_language": "descriptive only"}'
+            )
+        },
+    )
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "schema_mismatch"
+    assert scored["failure_types"] == [
+        "schema_mismatch",
+        "numeric_mismatch",
+        "temporal_window_mismatch",
+        "evidence_table_mismatch",
+        "evidence_column_mismatch",
+    ]
+    assert {failure["component"] for failure in scored["failures"]} == {
+        "schema",
+        "numeric",
+        "temporal",
+        "evidence",
+    }
+    assert any(
+        failure["component"] == "schema" and failure["path"] == "answer.summary"
+        for failure in scored["failures"]
+    )
+    assert [
+        failure["path"]
+        for failure in scored["failures"]
+        if failure["component"] == "numeric"
+    ] == ["answer.delta", "answer.ratio"]
+    assert {
+        failure["failure_type"]
+        for failure in scored["failures"]
+        if failure["component"] == "evidence"
+    } == {"evidence_table_mismatch", "evidence_column_mismatch"}
+    assert list(scored["components"]) == [
+        "parse",
+        "schema",
+        "numeric",
+        "temporal",
+        "evidence",
+    ]
+    assert scored["components"]["parse"]["status"] == "pass"
+    assert scored["components"]["schema"]["status"] == "fail"
+    assert scored["components"]["numeric"]["status"] == "fail"
+    assert scored["components"]["temporal"]["status"] == "fail"
+    assert scored["components"]["evidence"]["status"] == "fail"
+
+
+def test_raw_json_component_parse_failure_marks_later_components_not_evaluated() -> None:
+    task = {
+        "task_id": "j2-component-parse-failure",
+        "answer_contract": "raw_json",
+        "expected_output_schema": {"type": "object", "required": ["answer"]},
+        "gold_answer": {
+            "numeric_answers": [{"path": "answer.delta", "expected": 1.0}],
+            "temporal": {
+                "windows": [
+                    {
+                        "path": "answer.window",
+                        "expected_start": "2026-01-01",
+                        "expected_end": "2026-01-07",
+                    }
+                ]
+            },
+            "evidence": {"required_tables": ["sales.csv"]},
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": "not JSON"})
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "parse_mismatch"
+    assert scored["failure_types"] == ["parse_mismatch"]
+    assert [failure["component"] for failure in scored["failures"]] == ["parse"]
+    assert scored["components"]["parse"]["status"] == "fail"
+    assert {
+        component: scored["components"][component]["status"]
+        for component in ("schema", "numeric", "temporal", "evidence")
+    } == {
+        "schema": "not_evaluated",
+        "numeric": "not_evaluated",
+        "temporal": "not_evaluated",
+        "evidence": "not_evaluated",
+    }
+
+
 def test_raw_json_evaluator_accepts_percent_and_comma_numeric_specs() -> None:
     task = {
         "task_id": "j2percent",
@@ -412,6 +558,52 @@ def test_raw_json_evaluator_can_route_configured_alias_matches_to_review() -> No
     assert scored["status"] == "needs_review"
     assert "semantic alias candidate" in scored["reason"]
     assert "answer.drop_units" in scored["reason"]
+
+
+def test_raw_json_component_alias_review_does_not_override_real_failure() -> None:
+    task = {
+        "task_id": "j2-component-alias-and-failure",
+        "answer_contract": "raw_json",
+        "expected_output_schema": {},
+        "gold_answer": {
+            "numeric_answers": [
+                {
+                    "path": "answer.delta",
+                    "expected": -100.0,
+                    "relative_tolerance": 0.05,
+                },
+                {
+                    "path": "answer.ratio",
+                    "expected": 0.5,
+                    "relative_tolerance": 0.05,
+                },
+            ]
+        },
+        "validation": {
+            "semantic_alias_review": True,
+            "semantic_aliases": {"answer.delta": ["answer.drop_units"]},
+        },
+    }
+
+    scored = evaluate_one(
+        task,
+        {"final_answer": '{"answer": {"drop_units": -100.0, "ratio": 0.1}}'},
+    )
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "numeric_mismatch"
+    assert scored["failure_types"] == ["numeric_mismatch"]
+    assert scored["components"]["parse"]["status"] == "pass"
+    assert scored["components"]["schema"]["status"] == "not_applicable"
+    assert scored["components"]["numeric"]["status"] == "fail"
+    assert scored["components"]["temporal"]["status"] == "not_applicable"
+    assert scored["components"]["evidence"]["status"] == "not_applicable"
+    assert any(failure["status"] == "needs_review" for failure in scored["failures"])
+    assert any(
+        failure["status"] == "fail" and failure["path"] == "answer.ratio"
+        for failure in scored["failures"]
+    )
+    assert "answer.ratio" in scored["reason"]
 
 
 def test_raw_json_evaluator_checks_temporal_window_specs() -> None:

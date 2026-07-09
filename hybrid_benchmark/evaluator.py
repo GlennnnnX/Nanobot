@@ -127,7 +127,7 @@ def _configured_alias_paths(task: dict[str, Any], spec: dict[str, Any]) -> list[
     return sorted({path for path in aliases if path})
 
 
-def _semantic_alias_review_score(
+def _semantic_alias_review_issue(
     task: dict[str, Any],
     parsed: Any,
     spec: dict[str, Any],
@@ -152,14 +152,15 @@ def _semantic_alias_review_score(
             continue
         if abs(observed_number - expected_number) <= tolerance:
             path = str(spec.get("path") or "")
-            return {
-                "task_id": task.get("task_id"),
-                "status": "needs_review",
-                "reason": (
+            return _raw_json_issue(
+                "numeric",
+                status="needs_review",
+                path=path,
+                reason=(
                     "semantic alias candidate: "
                     f"{alias_path} matches expected value for missing strict path {path}"
                 ),
-            }
+            )
     return None
 
 
@@ -181,83 +182,148 @@ def _failure_score(
     return score
 
 
-def _structured_raw_json_score(task: dict[str, Any], parsed: Any) -> dict[str, Any] | None:
+def _raw_json_issue(
+    component: str,
+    *,
+    status: str,
+    reason: str,
+    path: str = "$",
+    failure_type: str | None = None,
+) -> dict[str, Any]:
+    issue: dict[str, Any] = {
+        "component": component,
+        "path": path,
+        "reason": reason,
+        "status": status,
+    }
+    if failure_type is not None:
+        issue["failure_type"] = failure_type
+    return issue
+
+
+def _numeric_specs(task: dict[str, Any]) -> list[dict[str, Any]]:
     gold_answer = task.get("gold_answer")
     if not isinstance(gold_answer, dict):
-        return None
+        return []
+    return [spec for spec in gold_answer.get("numeric_answers") or [] if isinstance(spec, dict)]
 
-    for spec in gold_answer.get("numeric_answers") or []:
-        if not isinstance(spec, dict):
-            continue
+
+def _numeric_failures(
+    task: dict[str, Any],
+    parsed: Any,
+    specs: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    failures: list[dict[str, Any]] = []
+
+    for spec in specs:
         path = str(spec.get("path") or "")
         observed = _path_value(parsed, path)
         normalize_percentage = bool(spec.get("normalize_percentage"))
         expected_number = _as_float(spec.get("expected"), normalize_percentage=normalize_percentage)
         if expected_number is None:
-            return _failure_score(
-                task,
-                reason=f"invalid numeric gold expected: {path}",
-                failure_type="invalid_gold",
+            failures.append(
+                _raw_json_issue(
+                    "numeric",
+                    status="fail",
+                    failure_type="invalid_gold",
+                    path=path,
+                    reason=f"invalid numeric gold expected: {path}",
+                )
             )
+            continue
         tolerance = _numeric_tolerance(expected_number, spec)
         if tolerance is None:
-            return _failure_score(
-                task,
-                reason=f"invalid numeric gold tolerance: {path}",
-                failure_type="invalid_gold",
+            failures.append(
+                _raw_json_issue(
+                    "numeric",
+                    status="fail",
+                    failure_type="invalid_gold",
+                    path=path,
+                    reason=f"invalid numeric gold tolerance: {path}",
+                )
             )
+            continue
         if observed is _MISSING:
-            alias_score = _semantic_alias_review_score(
+            alias_issue = _semantic_alias_review_issue(
                 task,
                 parsed,
                 spec,
                 expected_number=expected_number,
                 normalize_percentage=normalize_percentage,
             )
-            if alias_score is not None:
-                return alias_score
-            return _failure_score(
-                task,
-                reason=f"numeric path missing: {path}",
-                failure_type="numeric_mismatch",
+            if alias_issue is not None:
+                failures.append(alias_issue)
+                continue
+            failures.append(
+                _raw_json_issue(
+                    "numeric",
+                    status="fail",
+                    failure_type="numeric_mismatch",
+                    path=path,
+                    reason=f"numeric path missing: {path}",
+                )
             )
+            continue
         observed_number = _as_float(observed, normalize_percentage=normalize_percentage)
         if observed_number is None:
-            return _failure_score(
-                task,
-                reason=f"numeric value not parseable: {path}",
-                failure_type="numeric_mismatch",
+            failures.append(
+                _raw_json_issue(
+                    "numeric",
+                    status="fail",
+                    failure_type="numeric_mismatch",
+                    path=path,
+                    reason=f"numeric value not parseable: {path}",
+                )
             )
+            continue
         if abs(observed_number - expected_number) > tolerance:
-            return _failure_score(
-                task,
-                reason=(
-                    f"numeric mismatch at {path}: "
-                    f"expected {expected_number}, observed {observed_number}"
-                ),
-                failure_type="numeric_mismatch",
+            failures.append(
+                _raw_json_issue(
+                    "numeric",
+                    status="fail",
+                    failure_type="numeric_mismatch",
+                    path=path,
+                    reason=(
+                        f"numeric mismatch at {path}: "
+                        f"expected {expected_number}, observed {observed_number}"
+                    ),
+                )
             )
 
+    return failures
+
+
+def _temporal_specs(task: dict[str, Any]) -> list[dict[str, Any]]:
+    gold_answer = task.get("gold_answer")
+    if not isinstance(gold_answer, dict):
+        return []
     temporal = gold_answer.get("temporal")
     window_specs = temporal.get("windows") if isinstance(temporal, dict) else []
-    for spec in window_specs or []:
-        if not isinstance(spec, dict):
-            continue
+    return [spec for spec in window_specs or [] if isinstance(spec, dict)]
+
+
+def _temporal_failures(parsed: Any, specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    failures: list[dict[str, Any]] = []
+    for spec in specs:
         path = str(spec.get("path") or "")
         observed = _path_value(parsed, path)
         bounds = None if observed is _MISSING else _window_bounds(observed)
         expected = (str(spec.get("expected_start")), str(spec.get("expected_end")))
         if bounds != expected:
-            return _failure_score(
-                task,
-                reason=(
-                    f"temporal mismatch at {path}: "
-                    f"expected {expected[0]}..{expected[1]}"
-                ),
-                failure_type="temporal_window_mismatch",
+            failures.append(
+                _raw_json_issue(
+                    "temporal",
+                    status="fail",
+                    failure_type="temporal_window_mismatch",
+                    path=path,
+                    reason=(
+                        f"temporal mismatch at {path}: "
+                        f"expected {expected[0]}..{expected[1]}"
+                    ),
+                )
             )
 
-    return None
+    return failures
 
 
 def _flatten_text(value: Any) -> list[str]:
@@ -304,42 +370,45 @@ def _contains_evidence_term(haystack: str, term: str) -> bool:
     return normalized in haystack
 
 
-def _evidence_score(task: dict[str, Any], parsed: Any) -> dict[str, Any] | None:
-    required_tables, required_columns = _evidence_requirements(task)
-    if not required_tables and not required_columns:
-        return None
+def _evidence_failures(
+    parsed: Any,
+    required_tables: list[str],
+    required_columns: list[str],
+) -> list[dict[str, Any]]:
     evidence = parsed.get("evidence") if isinstance(parsed, dict) else None
     haystack = "\n".join(_flatten_text(evidence)).lower()
     missing_tables = [term for term in required_tables if not _contains_evidence_term(haystack, term)]
     missing_columns = [term for term in required_columns if not _contains_evidence_term(haystack, term)]
     if not missing_tables and not missing_columns:
-        return None
+        return []
     details = []
     if missing_tables:
         details.append(f"tables: {', '.join(missing_tables)}")
     if missing_columns:
         details.append(f"columns: {', '.join(missing_columns)}")
-    failure_types = []
+    reason = f"evidence missing required terms: {'; '.join(details)}"
+    failures = []
     if missing_tables:
-        failure_types.append("evidence_table_mismatch")
+        failures.append(
+            _raw_json_issue(
+                "evidence",
+                status="fail",
+                failure_type="evidence_table_mismatch",
+                path="evidence",
+                reason=reason,
+            )
+        )
     if missing_columns:
-        failure_types.append("evidence_column_mismatch")
-    return _failure_score(
-        task,
-        reason=f"evidence missing required terms: {'; '.join(details)}",
-        failure_type=failure_types[0],
-        failure_types=failure_types,
-    )
-
-
-def _has_structured_specs(task: dict[str, Any]) -> bool:
-    gold_answer = task.get("gold_answer")
-    if not isinstance(gold_answer, dict):
-        return False
-    temporal = gold_answer.get("temporal")
-    window_specs = temporal.get("windows") if isinstance(temporal, dict) else []
-    required_tables, required_columns = _evidence_requirements(task)
-    return bool(gold_answer.get("numeric_answers") or window_specs or required_tables or required_columns)
+        failures.append(
+            _raw_json_issue(
+                "evidence",
+                status="fail",
+                failure_type="evidence_column_mismatch",
+                path="evidence",
+                reason=reason,
+            )
+        )
+    return failures
 
 
 def _expected_output_schema(task: dict[str, Any]) -> dict[str, Any] | None:
@@ -351,28 +420,160 @@ def _expected_output_schema(task: dict[str, Any]) -> dict[str, Any] | None:
     return schema if isinstance(schema, dict) else None
 
 
-def _schema_score(task: dict[str, Any], answer_text: str) -> dict[str, Any] | None:
-    schema = _expected_output_schema(task)
-    if not schema:
-        return None
+def _schema_failures(answer_text: str, schema: dict[str, Any]) -> list[dict[str, Any]]:
     result = validate_output_schema(answer_text, schema, output_mode="raw_json")
     if result.get("schema_pass"):
-        return None
-    details = []
-    if result.get("missing_required_keys"):
-        details.append(f"missing required: {', '.join(result['missing_required_keys'])}")
-    if result.get("wrong_type_fields"):
-        details.append(f"wrong type: {', '.join(result['wrong_type_fields'])}")
-    if result.get("extra_fields"):
-        details.append(f"extra fields: {', '.join(result['extra_fields'])}")
-    if result.get("other_errors"):
-        details.append("; ".join(str(item) for item in result["other_errors"]))
+        return []
+
+    failures: list[dict[str, Any]] = []
+    for result_key, label in (
+        ("missing_required_keys", "missing required"),
+        ("wrong_type_fields", "wrong type"),
+        ("extra_fields", "extra field"),
+    ):
+        for path in result.get(result_key) or []:
+            failures.append(
+                _raw_json_issue(
+                    "schema",
+                    status="fail",
+                    failure_type="schema_mismatch",
+                    path=str(path),
+                    reason=f"schema validation failed: {label}: {path}",
+                )
+            )
+    for error in result.get("other_errors") or []:
+        failures.append(
+            _raw_json_issue(
+                "schema",
+                status="fail",
+                failure_type="schema_mismatch",
+                reason=f"schema validation failed: {error}",
+            )
+        )
     if result.get("parse_error"):
-        details.append(str(result["parse_error"]))
-    reason = "schema validation failed"
-    if details:
-        reason = f"{reason}: {'; '.join(details)}"
-    return _failure_score(task, reason=reason, failure_type="schema_mismatch")
+        failures.append(
+            _raw_json_issue(
+                "schema",
+                status="fail",
+                failure_type="schema_mismatch",
+                reason=f"schema validation failed: {result['parse_error']}",
+            )
+        )
+    if not failures:
+        failures.append(
+            _raw_json_issue(
+                "schema",
+                status="fail",
+                failure_type="schema_mismatch",
+                reason="schema validation failed",
+            )
+        )
+    return failures
+
+
+def _component_status(failures: list[dict[str, Any]]) -> str:
+    statuses = {failure["status"] for failure in failures}
+    if "fail" in statuses:
+        return "fail"
+    if "needs_review" in statuses:
+        return "needs_review"
+    return "pass"
+
+
+def _evaluate_raw_json_components(task: dict[str, Any], answer_text: str) -> dict[str, Any]:
+    components: dict[str, dict[str, str]] = {}
+    try:
+        parsed = strict_json_loads(answer_text)
+    except ValueError:
+        failure = _raw_json_issue(
+            "parse",
+            status="fail",
+            failure_type="parse_mismatch",
+            reason="final answer is not raw JSON",
+        )
+        components["parse"] = {"status": "fail"}
+        for component in ("schema", "numeric", "temporal", "evidence"):
+            components[component] = {"status": "not_evaluated"}
+        return {
+            "task_id": task.get("task_id"),
+            "status": "fail",
+            "reason": failure["reason"],
+            "failure_type": failure["failure_type"],
+            "failure_types": [failure["failure_type"]],
+            "failures": [failure],
+            "components": components,
+        }
+
+    components["parse"] = {"status": "pass"}
+    failures: list[dict[str, Any]] = []
+
+    schema = _expected_output_schema(task)
+    if not schema:
+        components["schema"] = {"status": "not_applicable"}
+    else:
+        schema_failures = _schema_failures(answer_text, schema)
+        failures.extend(schema_failures)
+        components["schema"] = {"status": _component_status(schema_failures)}
+
+    numeric_specs = _numeric_specs(task)
+    if numeric_specs:
+        numeric_failures = _numeric_failures(task, parsed, numeric_specs)
+        failures.extend(numeric_failures)
+        components["numeric"] = {"status": _component_status(numeric_failures)}
+    else:
+        components["numeric"] = {"status": "not_applicable"}
+
+    temporal_specs = _temporal_specs(task)
+    if temporal_specs:
+        temporal_failures = _temporal_failures(parsed, temporal_specs)
+        failures.extend(temporal_failures)
+        components["temporal"] = {"status": _component_status(temporal_failures)}
+    else:
+        components["temporal"] = {"status": "not_applicable"}
+
+    required_tables, required_columns = _evidence_requirements(task)
+    if required_tables or required_columns:
+        evidence_failures = _evidence_failures(parsed, required_tables, required_columns)
+        failures.extend(evidence_failures)
+        components["evidence"] = {"status": _component_status(evidence_failures)}
+    else:
+        components["evidence"] = {"status": "not_applicable"}
+
+    failure_types: list[str] = []
+    for failure in failures:
+        failure_type = failure.get("failure_type")
+        if (
+            failure["status"] == "fail"
+            and isinstance(failure_type, str)
+            and failure_type not in failure_types
+        ):
+            failure_types.append(failure_type)
+
+    if failure_types:
+        status = "fail"
+        primary = next(failure for failure in failures if failure["status"] == "fail")
+        reason = primary["reason"]
+    elif failures:
+        status = "needs_review"
+        reason = failures[0]["reason"]
+    else:
+        status = "pass"
+        has_structured_specs = bool(
+            numeric_specs or temporal_specs or required_tables or required_columns
+        )
+        reason = "raw JSON structured specs matched" if has_structured_specs else "raw JSON parsed"
+
+    score: dict[str, Any] = {
+        "task_id": task.get("task_id"),
+        "status": status,
+        "reason": reason,
+        "failure_types": failure_types,
+        "failures": failures,
+        "components": components,
+    }
+    if failure_types:
+        score["failure_type"] = failure_types[0]
+    return score
 
 
 def _normalize_option_text(value: Any) -> str:
@@ -603,30 +804,7 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
         )
 
     if contract == "raw_json":
-        try:
-            parsed = strict_json_loads(answer_text)
-        except ValueError:
-            return _failure_score(
-                task,
-                reason="final answer is not raw JSON",
-                failure_type="parse_mismatch",
-            )
-        schema_score = _schema_score(task, answer_text)
-        if schema_score is not None:
-            return schema_score
-        structured_score = _structured_raw_json_score(task, parsed)
-        if structured_score is not None:
-            return structured_score
-        evidence_score = _evidence_score(task, parsed)
-        if evidence_score is not None:
-            return evidence_score
-        if _has_structured_specs(task):
-            return {
-                "task_id": task_id,
-                "status": "pass",
-                "reason": "raw JSON structured specs matched",
-            }
-        return {"task_id": task_id, "status": "pass", "reason": "raw JSON parsed"}
+        return _evaluate_raw_json_components(task, answer_text)
 
     if contract == "ranked_list":
         expected = _top_expected_item(task.get("gold_answer"))
