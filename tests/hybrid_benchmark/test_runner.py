@@ -10,6 +10,7 @@ import pytest
 from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
 from hybrid_benchmark.runner import build_prompt, expose_inputs, run_task_with_nanobot
 from hybrid_benchmark.scripts.run_nanobot_pool import _read_existing_results, filter_tasks, main
+from hybrid_benchmark.task_views import to_agent_task
 
 
 def canonical_task(tmp_path: Path, task_id: str = "ts_skill:demo/001") -> dict:
@@ -483,8 +484,10 @@ def test_cli_writes_filtered_results(monkeypatch, tmp_path: Path, capsys) -> Non
     write_jsonl(
         pool_path,
         [
-            canonical_task(tmp_path, task_id="ts_skill:001"),
-            {**canonical_task(tmp_path, task_id="tablebench:001"), "source": "tablebench"},
+            to_agent_task(canonical_task(tmp_path, task_id="ts_skill:001")),
+            to_agent_task(
+                {**canonical_task(tmp_path, task_id="tablebench:001"), "source": "tablebench"}
+            ),
         ],
     )
     out_path = tmp_path / "results.jsonl"
@@ -536,8 +539,8 @@ def test_cli_incremental_resume_skips_existing_results(monkeypatch, tmp_path: Pa
     write_jsonl(
         pool_path,
         [
-            canonical_task(tmp_path, task_id="ts_skill:001"),
-            canonical_task(tmp_path, task_id="ts_skill:002"),
+            to_agent_task(canonical_task(tmp_path, task_id="ts_skill:001")),
+            to_agent_task(canonical_task(tmp_path, task_id="ts_skill:002")),
         ],
     )
     out_path = tmp_path / "results.jsonl"
@@ -601,8 +604,8 @@ def test_cli_incremental_resume_repairs_trailing_partial_jsonl(
     write_jsonl(
         pool_path,
         [
-            canonical_task(tmp_path, task_id="ts_skill:001"),
-            canonical_task(tmp_path, task_id="ts_skill:002"),
+            to_agent_task(canonical_task(tmp_path, task_id="ts_skill:001")),
+            to_agent_task(canonical_task(tmp_path, task_id="ts_skill:002")),
         ],
     )
     out_path = tmp_path / "results.jsonl"
@@ -689,8 +692,8 @@ def test_cli_parallel_workers_use_per_task_workspaces(monkeypatch, tmp_path: Pat
     write_jsonl(
         pool_path,
         [
-            canonical_task(tmp_path, task_id="ts_skill:001"),
-            canonical_task(tmp_path, task_id="tablebench:002"),
+            to_agent_task(canonical_task(tmp_path, task_id="ts_skill:001")),
+            to_agent_task(canonical_task(tmp_path, task_id="tablebench:002")),
         ],
     )
     out_path = tmp_path / "results.jsonl"
@@ -749,7 +752,10 @@ def test_cli_parallel_workers_use_per_task_workspaces(monkeypatch, tmp_path: Pat
 
 def test_cli_forwards_skill_profile_and_cards(monkeypatch, tmp_path: Path) -> None:
     pool_path = tmp_path / "pool.jsonl"
-    write_jsonl(pool_path, [canonical_task(tmp_path, task_id="ts_skill:001")])
+    write_jsonl(
+        pool_path,
+        [to_agent_task(canonical_task(tmp_path, task_id="ts_skill:001"))],
+    )
     out_path = tmp_path / "results.jsonl"
     forwarded: dict[str, object] = {}
 
@@ -800,6 +806,81 @@ def test_cli_forwards_skill_profile_and_cards(monkeypatch, tmp_path: Path) -> No
     assert forwarded["skill_profile"] == "public_mtts_v1"
     assert forwarded["skill_cards"] == ["final_raw_json_guard"]
     assert "## final_raw_json_guard" in str(forwarded["skill_prompt"])
+
+
+def test_cli_defaults_to_agent_tasks_pool(monkeypatch, tmp_path: Path) -> None:
+    pool_path = tmp_path / "outputs/benchmark_pool/agent_tasks.jsonl"
+    write_jsonl(
+        pool_path,
+        [to_agent_task(canonical_task(tmp_path, task_id="ts_skill:default"))],
+    )
+    out_path = tmp_path / "results.jsonl"
+    called_task_ids: list[str] = []
+
+    def fake_run_task_with_nanobot(**kwargs):
+        called_task_ids.append(kwargs["task"]["task_id"])
+        return {
+            "task_id": kwargs["task"]["task_id"],
+            "source": kwargs["task"]["source"],
+            "track": kwargs["task"]["track"],
+            "run_status": "ok",
+            "run_error": "",
+        }
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "hybrid_benchmark.scripts.run_nanobot_pool.run_task_with_nanobot",
+        fake_run_task_with_nanobot,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nanobot_pool.py",
+            "--config",
+            str(tmp_path / "config.json"),
+            "--workspace",
+            str(tmp_path / "workspace"),
+            "--out",
+            str(out_path),
+        ],
+    )
+
+    assert main() == 0
+    assert called_task_ids == ["ts_skill:default"]
+
+
+def test_cli_rejects_combined_task_before_execution(monkeypatch, tmp_path: Path) -> None:
+    pool_path = tmp_path / "combined.jsonl"
+    write_jsonl(pool_path, [canonical_task(tmp_path, task_id="ts_skill:unsafe")])
+    called = False
+
+    def fake_run_task_with_nanobot(**kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("unsafe task must be rejected before execution")
+
+    monkeypatch.setattr(
+        "hybrid_benchmark.scripts.run_nanobot_pool.run_task_with_nanobot",
+        fake_run_task_with_nanobot,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nanobot_pool.py",
+            "--pool",
+            str(pool_path),
+            "--config",
+            str(tmp_path / "config.json"),
+            "--workspace",
+            str(tmp_path / "workspace"),
+        ],
+    )
+
+    with pytest.raises(ValueError, match=r"unsafe agent task ts_skill:unsafe.*gold_answer"):
+        main()
+    assert called is False
 
 
 def test_run_nanobot_pool_script_direct_help_works() -> None:

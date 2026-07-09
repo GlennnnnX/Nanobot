@@ -9,7 +9,9 @@
 - ingest public JSONL benchmark rows through source adapters
 - ingest generated `public_mtts` hard-task JSONL from local M5/Favorita sources
 - normalize tasks into the canonical task schema
-- validate and merge tasks into `outputs/benchmark_pool/benchmark_pool.jsonl`
+- validate and merge authoring tasks into `outputs/benchmark_pool/benchmark_pool.jsonl`
+- project gold-free agent tasks into `outputs/benchmark_pool/agent_tasks.jsonl`
+- project evaluator-only keys into `outputs/benchmark_pool/gold_key.jsonl`
 - render `outputs/benchmark_pool/benchmark_pool_summary.md`
 - run the pool through `nanobot agent`
 - score Nanobot outputs with an MVP deterministic evaluator
@@ -90,9 +92,13 @@ python3 -m hybrid_benchmark.scripts.build_pool --root /Users/glenxin/Desktop/Nan
 Outputs:
 
 - `outputs/benchmark_pool/canonical/<source>.jsonl`
-- `outputs/benchmark_pool/benchmark_pool.jsonl`
+- `outputs/benchmark_pool/benchmark_pool.jsonl`（保留给本地 authoring compatibility）
+- `outputs/benchmark_pool/agent_tasks.jsonl`（runner 输入，不含 `gold_*`、`validation`、`failure_modes` 或 `skill_tags`）
+- `outputs/benchmark_pool/gold_key.jsonl`（仅供 evaluator 使用）
 - `outputs/benchmark_pool/benchmark_pool_summary.md`
 - `outputs/benchmark_pool/validation_report.json`
+
+如需覆盖默认 split artifact 路径，可传 `--agent-tasks` 和 `--gold-key`。`run_nanobot_pool` 会拒绝包含 allowlist 之外字段的 row，因此不要把 combined `benchmark_pool.jsonl` 传给 agent。
 
 By default, missing public source files are skipped so the framework can be smoke-tested before datasets are staged. Use strict mode when source availability should fail fast:
 
@@ -106,7 +112,7 @@ python3 -m hybrid_benchmark.scripts.build_pool \
 
 ```bash
 python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
-  --pool outputs/benchmark_pool/benchmark_pool.jsonl \
+  --pool outputs/benchmark_pool/agent_tasks.jsonl \
   --config nanobot_probe/configs/volcengine_no_thinking_100k.json \
   --workspace outputs/hybrid_benchmark_nanobot_workspace \
   --limit 1 \
@@ -163,7 +169,7 @@ Run the planned slice with:
 ```bash
 IDS=$(paste -sd, outputs/benchmark_pool/public50_baseline_plan/baseline_ids.txt)
 python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
-  --pool outputs/benchmark_pool/benchmark_pool.jsonl \
+  --pool outputs/benchmark_pool/agent_tasks.jsonl \
   --config nanobot_probe/configs/volcengine_no_thinking_100k.json \
   --workspace outputs/benchmark_pool/public50_baseline_workspace \
   --out outputs/benchmark_pool/public50_baseline_results.jsonl \
@@ -180,10 +186,13 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
 
 ```bash
 python3 -m hybrid_benchmark.scripts.evaluate_results \
-  --pool outputs/benchmark_pool/benchmark_pool.jsonl \
+  --agent-tasks outputs/benchmark_pool/agent_tasks.jsonl \
+  --gold-key outputs/benchmark_pool/gold_key.jsonl \
   --results outputs/nanobot_results.jsonl \
   --out outputs/evaluation_scores.jsonl
 ```
+
+Evaluator 会先对 `agent_tasks`、`gold_key` 和 `results` 做 exact one-to-one `task_id` join；duplicate、missing 或 unknown IDs 会直接报错，不会静默跳过。
 
 The evaluator is conservative and deterministic:
 

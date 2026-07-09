@@ -14,6 +14,7 @@ if __package__ in {None, ""}:
 from evaluation.scoring.json_utils import strict_json_dumps, strict_json_loads
 from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
 from hybrid_benchmark.runner import run_task_with_nanobot, _sanitize_task_id
+from hybrid_benchmark.task_views import assert_agent_safe_task
 from skills.render_skill_prompt import render_skill_prompt
 
 
@@ -112,7 +113,12 @@ def _run_one(
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--pool", type=Path, default=Path("data/pool/benchmark_pool.jsonl"))
+    parser.add_argument(
+        "--pool",
+        type=Path,
+        default=Path("outputs/benchmark_pool/agent_tasks.jsonl"),
+        help="Gold-free agent task JSONL path.",
+    )
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=Path("outputs/nanobot_results.jsonl"))
@@ -145,8 +151,11 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    pool_tasks = read_jsonl(args.pool)
+    for task in pool_tasks:
+        assert_agent_safe_task(task)
     tasks = filter_tasks(
-        read_jsonl(args.pool),
+        pool_tasks,
         ids=args.ids,
         source=args.source,
         track=args.track,

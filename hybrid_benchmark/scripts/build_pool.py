@@ -22,6 +22,7 @@ from hybrid_benchmark.io_utils import write_jsonl
 from hybrid_benchmark.models import AdapterResult
 from hybrid_benchmark.registry import load_registry
 from hybrid_benchmark.summary import build_summary_markdown
+from hybrid_benchmark.task_views import to_agent_task, to_gold_key
 from hybrid_benchmark.validation import merge_tasks, validate_tasks
 
 
@@ -51,12 +52,16 @@ def build_pool(
     strict_sources: bool = False,
     canonical_dir: Path | None = None,
     pool_path: Path | None = None,
+    agent_tasks_path: Path | None = None,
+    gold_key_path: Path | None = None,
     summary_path: Path | None = None,
     validation_report_path: Path | None = None,
 ) -> dict[str, Any]:
     registry = load_registry(registry_path)
     canonical_dir = canonical_dir or root / "outputs/benchmark_pool/canonical"
     pool_path = pool_path or root / "outputs/benchmark_pool/benchmark_pool.jsonl"
+    agent_tasks_path = agent_tasks_path or root / "outputs/benchmark_pool/agent_tasks.jsonl"
+    gold_key_path = gold_key_path or root / "outputs/benchmark_pool/gold_key.jsonl"
     summary_path = summary_path or root / "outputs/benchmark_pool/benchmark_pool_summary.md"
     validation_report_path = validation_report_path or root / "outputs/benchmark_pool/validation_report.json"
     adapter_results: list[AdapterResult] = []
@@ -90,6 +95,8 @@ def build_pool(
 
     merged = merge_tasks(groups)
     write_jsonl(pool_path, merged)
+    write_jsonl(agent_tasks_path, [to_agent_task(task) for task in merged])
+    write_jsonl(gold_key_path, [to_gold_key(task) for task in merged])
     summary = build_summary_markdown(
         source_counts={
             result.source: len(result.tasks)
@@ -110,6 +117,8 @@ def build_pool(
         "skipped_sources": skipped_sources,
         "canonical_paths": canonical_paths,
         "pool_path": _relative_or_absolute(pool_path, root),
+        "agent_tasks_path": _relative_or_absolute(agent_tasks_path, root),
+        "gold_key_path": _relative_or_absolute(gold_key_path, root),
         "summary_path": _relative_or_absolute(summary_path, root),
         "validation_report_path": _relative_or_absolute(validation_report_path, root),
     }
@@ -121,6 +130,8 @@ def build_pool(
         "validation_status": "ok",
         "total_tasks": len(merged),
         "pool_path": str(pool_path),
+        "agent_tasks_path": str(agent_tasks_path),
+        "gold_key_path": str(gold_key_path),
         "summary_path": str(summary_path),
         "validation_report_path": str(validation_report_path),
         "canonical_paths": canonical_paths,
@@ -150,6 +161,18 @@ def main() -> int:
         help="Merged benchmark pool JSONL path.",
     )
     parser.add_argument(
+        "--agent-tasks",
+        type=Path,
+        default=Path("outputs/benchmark_pool/agent_tasks.jsonl"),
+        help="Gold-free agent task JSONL path.",
+    )
+    parser.add_argument(
+        "--gold-key",
+        type=Path,
+        default=Path("outputs/benchmark_pool/gold_key.jsonl"),
+        help="Evaluator-only gold key JSONL path.",
+    )
+    parser.add_argument(
         "--summary",
         type=Path,
         default=Path("outputs/benchmark_pool/benchmark_pool_summary.md"),
@@ -171,6 +194,12 @@ def main() -> int:
         if not args.canonical_dir.is_absolute()
         else args.canonical_dir,
         pool_path=(root / args.pool).resolve() if not args.pool.is_absolute() else args.pool,
+        agent_tasks_path=(root / args.agent_tasks).resolve()
+        if not args.agent_tasks.is_absolute()
+        else args.agent_tasks,
+        gold_key_path=(root / args.gold_key).resolve()
+        if not args.gold_key.is_absolute()
+        else args.gold_key,
         summary_path=(root / args.summary).resolve()
         if not args.summary.is_absolute()
         else args.summary,

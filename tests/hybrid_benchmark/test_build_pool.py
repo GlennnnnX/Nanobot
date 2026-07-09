@@ -47,10 +47,14 @@ def test_build_pool_writes_pool_and_summary_with_private_skip(tmp_path: Path) ->
     result = build_pool(root=tmp_path, registry_path=registry_path, strict_sources=False)
     canonical_path = tmp_path / "outputs/benchmark_pool/canonical/ts_skill.jsonl"
     pool_path = tmp_path / "outputs/benchmark_pool/benchmark_pool.jsonl"
+    agent_tasks_path = tmp_path / "outputs/benchmark_pool/agent_tasks.jsonl"
+    gold_key_path = tmp_path / "outputs/benchmark_pool/gold_key.jsonl"
     summary_path = tmp_path / "outputs/benchmark_pool/benchmark_pool_summary.md"
     validation_report_path = tmp_path / "outputs/benchmark_pool/validation_report.json"
     assert canonical_path.exists()
     assert pool_path.exists()
+    assert agent_tasks_path.exists()
+    assert gold_key_path.exists()
     assert summary_path.exists()
     assert validation_report_path.exists()
     validation_report = json.loads(validation_report_path.read_text(encoding="utf-8"))
@@ -58,6 +62,8 @@ def test_build_pool_writes_pool_and_summary_with_private_skip(tmp_path: Path) ->
     assert result["total_tasks"] == 1
     assert result["validation_status"] == "ok"
     assert result["pool_path"] == str(pool_path)
+    assert result["agent_tasks_path"] == str(agent_tasks_path)
+    assert result["gold_key_path"] == str(gold_key_path)
     assert result["summary_path"] == str(summary_path)
     assert result["canonical_paths"] == {
         "ts_skill": "outputs/benchmark_pool/canonical/ts_skill.jsonl"
@@ -66,12 +72,45 @@ def test_build_pool_writes_pool_and_summary_with_private_skip(tmp_path: Path) ->
     assert validation_report["total_tasks"] == 1
     assert validation_report["validation_status"] == "ok"
     assert validation_report["pool_path"] == "outputs/benchmark_pool/benchmark_pool.jsonl"
+    assert validation_report["agent_tasks_path"] == "outputs/benchmark_pool/agent_tasks.jsonl"
+    assert validation_report["gold_key_path"] == "outputs/benchmark_pool/gold_key.jsonl"
     assert validation_report["summary_path"] == "outputs/benchmark_pool/benchmark_pool_summary.md"
     assert validation_report["validation_report_path"] == "outputs/benchmark_pool/validation_report.json"
     assert validation_report["canonical_paths"] == {
         "ts_skill": "outputs/benchmark_pool/canonical/ts_skill.jsonl"
     }
     assert "private_telecom" in validation_report["skipped_sources"]
+    combined = read_jsonl(pool_path)[0]
+    agent_task = read_jsonl(agent_tasks_path)[0]
+    gold_key = read_jsonl(gold_key_path)[0]
+    assert combined["gold_answer"] == "up"
+    assert set(agent_task) == {
+        "task_id",
+        "source",
+        "source_item_id",
+        "split",
+        "track",
+        "question",
+        "input_files",
+        "input_context",
+        "metrics",
+        "answer_contract",
+    }
+    assert not any(key.startswith("gold_") for key in agent_task)
+    assert "validation" not in agent_task
+    assert "failure_modes" not in agent_task
+    assert "skill_tags" not in agent_task
+    assert gold_key["task_id"] == "ts_skill:001"
+    assert gold_key["gold_answer"] == "up"
+    assert set(gold_key) == {
+        "task_id",
+        "gold_answer",
+        "gold_evidence",
+        "gold_program",
+        "validation",
+        "provenance",
+        "scoring",
+    }
     assert "private_telecom benchmark not available yet" in summary_path.read_text(
         encoding="utf-8"
     )
