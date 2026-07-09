@@ -338,12 +338,14 @@ def test_raw_json_evaluator_aggregates_multi_failure_components() -> None:
     assert list(scored["components"]) == [
         "parse",
         "schema",
+        "selection",
         "numeric",
         "temporal",
         "evidence",
     ]
     assert scored["components"]["parse"]["status"] == "pass"
     assert scored["components"]["schema"]["status"] == "fail"
+    assert scored["components"]["selection"]["status"] == "not_applicable"
     assert scored["components"]["numeric"]["status"] == "fail"
     assert scored["components"]["temporal"]["status"] == "fail"
     assert scored["components"]["evidence"]["status"] == "fail"
@@ -379,9 +381,10 @@ def test_raw_json_component_parse_failure_marks_later_components_not_evaluated()
     assert scored["components"]["parse"]["status"] == "fail"
     assert {
         component: scored["components"][component]["status"]
-        for component in ("schema", "numeric", "temporal", "evidence")
+        for component in ("schema", "selection", "numeric", "temporal", "evidence")
     } == {
         "schema": "not_evaluated",
+        "selection": "not_evaluated",
         "numeric": "not_evaluated",
         "temporal": "not_evaluated",
         "evidence": "not_evaluated",
@@ -598,6 +601,7 @@ def test_raw_json_component_alias_review_does_not_override_real_failure() -> Non
     assert scored["failure_types"] == ["semantic_alias_review", "numeric_mismatch"]
     assert scored["components"]["parse"]["status"] == "pass"
     assert scored["components"]["schema"]["status"] == "not_applicable"
+    assert scored["components"]["selection"]["status"] == "not_applicable"
     assert scored["components"]["numeric"]["status"] == "fail"
     assert scored["components"]["temporal"]["status"] == "not_applicable"
     assert scored["components"]["evidence"]["status"] == "not_applicable"
@@ -1110,3 +1114,88 @@ def test_evaluate_results_script_direct_help_works() -> None:
 
     assert result.returncode == 0
     assert "usage:" in result.stdout
+
+
+def test_raw_json_evaluator_checks_type_sensitive_exact_answers() -> None:
+    task = {
+        "task_id": "selection-exact",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "exact_answers": [
+                {"path": "answer.entity", "expected": "store-1"},
+                {"path": "answer.rank", "expected": 1},
+            ]
+        },
+        "validation": {},
+    }
+
+    passing = evaluate_one(
+        task,
+        {"final_answer": '{"answer":{"entity":"store-1","rank":1}}'},
+    )
+    wrong_value = evaluate_one(
+        task,
+        {"final_answer": '{"answer":{"entity":"store-2","rank":1}}'},
+    )
+    wrong_type = evaluate_one(
+        task,
+        {"final_answer": '{"answer":{"entity":"store-1","rank":1.0}}'},
+    )
+
+    assert passing["status"] == "pass"
+    assert passing["components"]["selection"]["status"] == "pass"
+    assert wrong_value["failure_type"] == "selection_mismatch"
+    assert wrong_value["failures"][0]["path"] == "answer.entity"
+    assert wrong_type["failure_type"] == "selection_mismatch"
+    assert wrong_type["failures"][0]["path"] == "answer.rank"
+
+
+def test_raw_json_evaluator_supports_absolute_numeric_tolerance() -> None:
+    task = {
+        "task_id": "absolute-tolerance",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "numeric_answers": [
+                {
+                    "path": "answer.value",
+                    "expected": 0.0,
+                    "absolute_tolerance": 0.01,
+                    "relative_tolerance": 0.0,
+                }
+            ]
+        },
+        "validation": {},
+    }
+
+    assert evaluate_one(task, {"final_answer": '{"answer":{"value":0.009}}'})[
+        "status"
+    ] == "pass"
+    assert evaluate_one(task, {"final_answer": '{"answer":{"value":0.02}}'})[
+        "failure_type"
+    ] == "numeric_mismatch"
+
+
+@pytest.mark.parametrize("field", ["relative_tolerance", "absolute_tolerance"])
+@pytest.mark.parametrize("value", [-0.1, math.nan, math.inf])
+def test_raw_json_evaluator_rejects_invalid_numeric_tolerances(
+    field: str, value: float
+) -> None:
+    task = {
+        "task_id": "invalid-numeric-tolerance",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "numeric_answers": [
+                {
+                    "path": "answer.value",
+                    "expected": 1.0,
+                    field: value,
+                }
+            ]
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": '{"answer":{"value":1.0}}'})
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "invalid_gold"

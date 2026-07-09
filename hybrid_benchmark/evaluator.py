@@ -4,7 +4,7 @@ import math
 import re
 from typing import Any
 
-from evaluation.scoring.json_utils import strict_json_loads
+from evaluation.scoring.json_utils import assert_finite_json, strict_json_loads
 from evaluation.scoring.schema_validator import validate_output_schema
 
 
@@ -101,10 +101,92 @@ def _window_bounds(value: Any) -> tuple[str, str] | None:
 
 def _numeric_tolerance(expected_number: float, spec: dict[str, Any]) -> float | None:
     relative_tolerance = _as_float(spec.get("relative_tolerance", 0.0))
-    if relative_tolerance is None:
+    absolute_tolerance = _as_float(spec.get("absolute_tolerance", 0.0))
+    if (
+        relative_tolerance is None
+        or absolute_tolerance is None
+        or relative_tolerance < 0
+        or absolute_tolerance < 0
+    ):
         return None
-    tolerance = max(abs(expected_number) * relative_tolerance, 1e-9)
+    tolerance = max(
+        abs(expected_number) * relative_tolerance,
+        absolute_tolerance,
+        1e-9,
+    )
     return tolerance if math.isfinite(tolerance) else None
+
+
+def _exact_specs(task: dict[str, Any]) -> list[dict[str, Any]]:
+    gold_answer = task.get("gold_answer")
+    if not isinstance(gold_answer, dict):
+        return []
+    return [spec for spec in gold_answer.get("exact_answers") or [] if isinstance(spec, dict)]
+
+
+def _type_sensitive_equal(observed: Any, expected: Any) -> bool:
+    if type(observed) is not type(expected):
+        return False
+    if isinstance(expected, dict):
+        return observed.keys() == expected.keys() and all(
+            _type_sensitive_equal(observed[key], value) for key, value in expected.items()
+        )
+    if isinstance(expected, list):
+        return len(observed) == len(expected) and all(
+            _type_sensitive_equal(left, right) for left, right in zip(observed, expected)
+        )
+    return observed == expected
+
+
+def _exact_failures(parsed: Any, specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    failures: list[dict[str, Any]] = []
+    for spec in specs:
+        path = str(spec.get("path") or "")
+        if "expected" not in spec:
+            failures.append(
+                _raw_json_issue(
+                    "selection",
+                    status="fail",
+                    failure_type="invalid_gold",
+                    path=path,
+                    reason=f"exact gold expected missing: {path}",
+                )
+            )
+            continue
+        expected = spec["expected"]
+        try:
+            assert_finite_json(expected)
+        except ValueError:
+            failures.append(
+                _raw_json_issue(
+                    "selection",
+                    status="fail",
+                    failure_type="invalid_gold",
+                    path=path,
+                    reason=f"invalid exact gold expected: {path}",
+                )
+            )
+            continue
+        observed = _path_value(parsed, path)
+        if observed is _MISSING:
+            reason = f"selection path missing: {path}"
+        elif not _type_sensitive_equal(observed, expected):
+            reason = (
+                f"selection mismatch at {path}: "
+                f"expected {expected!r}, observed {observed!r}"
+            )
+        else:
+            continue
+        failures.append(
+            _raw_json_issue(
+                "selection",
+                status="fail",
+                failure_type="selection_mismatch",
+                path=path,
+                reason=reason,
+            )
+        )
+    return failures
 
 
 def _configured_alias_paths(task: dict[str, Any], spec: dict[str, Any]) -> list[str]:
@@ -369,15 +451,49 @@ def _contains_evidence_term(haystack: str, term: str) -> bool:
     return normalized in haystack
 
 
+def _structured_evidence_text(evidence: Any, keys: tuple[str, ...]) -> str | None:
+    if not isinstance(evidence, list):
+        return None
+    values: list[str] = []
+    found_structured_key = False
+    for item in evidence:
+        if not isinstance(item, dict):
+            continue
+        for key in keys:
+            if key not in item:
+                continue
+            found_structured_key = True
+            values.extend(_flatten_text(item[key]))
+    if not found_structured_key:
+        return None
+    return "\n".join(values).lower()
+
+
 def _evidence_failures(
     parsed: Any,
     required_tables: list[str],
     required_columns: list[str],
 ) -> list[dict[str, Any]]:
     evidence = parsed.get("evidence") if isinstance(parsed, dict) else None
-    haystack = "\n".join(_flatten_text(evidence)).lower()
-    missing_tables = [term for term in required_tables if not _contains_evidence_term(haystack, term)]
-    missing_columns = [term for term in required_columns if not _contains_evidence_term(haystack, term)]
+    legacy_haystack = "\n".join(_flatten_text(evidence)).lower()
+    table_haystack = _structured_evidence_text(evidence, ("table", "tables"))
+    column_haystack = _structured_evidence_text(evidence, ("column", "columns"))
+    missing_tables = [
+        term
+        for term in required_tables
+        if not _contains_evidence_term(
+            legacy_haystack if table_haystack is None else table_haystack,
+            term,
+        )
+    ]
+    missing_columns = [
+        term
+        for term in required_columns
+        if not _contains_evidence_term(
+            legacy_haystack if column_haystack is None else column_haystack,
+            term,
+        )
+    ]
     if not missing_tables and not missing_columns:
         return []
     details = []
@@ -524,7 +640,7 @@ def _evaluate_raw_json_components(task: dict[str, Any], answer_text: str) -> dic
             reason="final answer is not raw JSON",
         )
         components["parse"] = {"status": "fail"}
-        for component in ("schema", "numeric", "temporal", "evidence"):
+        for component in ("schema", "selection", "numeric", "temporal", "evidence"):
             components[component] = {"status": "not_evaluated"}
         return _finalize_raw_json_score(
             task,
@@ -543,6 +659,14 @@ def _evaluate_raw_json_components(task: dict[str, Any], answer_text: str) -> dic
         schema_failures = _schema_failures(answer_text, schema)
         failures.extend(schema_failures)
         components["schema"] = {"status": _component_status(schema_failures)}
+
+    exact_specs = _exact_specs(task)
+    if exact_specs:
+        exact_failures = _exact_failures(parsed, exact_specs)
+        failures.extend(exact_failures)
+        components["selection"] = {"status": _component_status(exact_failures)}
+    else:
+        components["selection"] = {"status": "not_applicable"}
 
     numeric_specs = _numeric_specs(task)
     if numeric_specs:
@@ -568,7 +692,9 @@ def _evaluate_raw_json_components(task: dict[str, Any], answer_text: str) -> dic
     else:
         components["evidence"] = {"status": "not_applicable"}
 
-    has_structured_specs = bool(numeric_specs or temporal_specs or required_tables or required_columns)
+    has_structured_specs = bool(
+        exact_specs or numeric_specs or temporal_specs or required_tables or required_columns
+    )
     return _finalize_raw_json_score(
         task,
         components=components,
