@@ -161,6 +161,16 @@ def test_numeric_evaluator_rejects_non_finite_overflow_model_output() -> None:
     assert scored["failure_type"] == "numeric_mismatch"
 
 
+def test_numeric_evaluator_rejects_leading_decimal_non_finite_overflow() -> None:
+    task = numeric_task()
+    task["gold_answer"] = {"value": 0.5}
+
+    scored = evaluate_one(task, {"final_answer": ".5e999"})
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "numeric_mismatch"
+
+
 def test_numeric_evaluator_rejects_non_finite_expected_gold() -> None:
     task = numeric_task()
     task["gold_answer"] = {"value": math.nan}

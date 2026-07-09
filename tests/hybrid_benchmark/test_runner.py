@@ -5,9 +5,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
 from hybrid_benchmark.runner import build_prompt, expose_inputs, run_task_with_nanobot
-from hybrid_benchmark.scripts.run_nanobot_pool import filter_tasks, main
+from hybrid_benchmark.scripts.run_nanobot_pool import _read_existing_results, filter_tasks, main
 
 
 def canonical_task(tmp_path: Path, task_id: str = "ts_skill:demo/001") -> dict:
@@ -593,6 +595,29 @@ def test_cli_incremental_resume_repairs_trailing_partial_jsonl(
     assert called_task_ids == ["ts_skill:002"]
     assert [row["task_id"] for row in rows] == ["ts_skill:001", "ts_skill:002"]
     assert "1 resumed, 1 newly run" in capsys.readouterr().out
+
+
+def test_read_existing_results_repairs_trailing_partial_utf8_row(tmp_path: Path) -> None:
+    out_path = tmp_path / "results.jsonl"
+    valid_line = b'{"task_id": "ts_skill:001", "run_status": "ok"}\n'
+    partial_line = b'{"task_id": "ts_skill:partial", "text": "\xe4\xb8'
+    out_path.write_bytes(valid_line + partial_line)
+
+    rows = _read_existing_results(out_path, repair_trailing_partial=True)
+
+    assert rows == [{"task_id": "ts_skill:001", "run_status": "ok"}]
+    assert out_path.read_bytes() == valid_line
+
+
+def test_read_existing_results_does_not_repair_non_finite_trailing_row(tmp_path: Path) -> None:
+    out_path = tmp_path / "results.jsonl"
+    original = b'{"task_id": "ts_skill:001"}\n{"value": NaN}'
+    out_path.write_bytes(original)
+
+    with pytest.raises(ValueError, match="non-finite"):
+        _read_existing_results(out_path, repair_trailing_partial=True)
+
+    assert out_path.read_bytes() == original
 
 
 def test_cli_parallel_workers_use_per_task_workspaces(monkeypatch, tmp_path: Path) -> None:

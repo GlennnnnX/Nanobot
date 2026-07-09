@@ -9,7 +9,8 @@ from evaluation.scoring.schema_validator import validate_output_schema
 
 
 _NUMBER_RE = re.compile(
-    r"[+-]?(?:\d+(?:,\d{3})+|\d+)(?:\.\d*)?(?:[eE][+-]?\d+)?%?|[+-]?\.\d+%?"
+    r"[+-]?(?:\d+(?:,\d{3})+|\d+)(?:\.\d*)?(?:[eE][+-]?\d+)?%?"
+    r"|[+-]?\.\d+(?:[eE][+-]?\d+)?%?"
 )
 _WHOLE_NUMBER_RE = re.compile(r"[+-]?(?:\d+(?:,\d{3})+|\d+)(?:\.\d*)?%?|[+-]?\.\d+%?")
 _FINAL_ANSWER_PREFIX_RE = re.compile(

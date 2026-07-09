@@ -62,7 +62,13 @@ def _read_existing_results(path: Path, *, repair_trailing_partial: bool = False)
                     truncate_at = offset
                     break
                 raise ValueError(f"{path}:{line_number}: invalid JSONL: {exc}") from exc
-            except (ValueError, UnicodeDecodeError) as exc:
+            except UnicodeDecodeError as exc:
+                remainder = handle.read()
+                if repair_trailing_partial and not line.endswith(b"\n") and not remainder:
+                    truncate_at = offset
+                    break
+                raise ValueError(f"{path}:{line_number}: invalid JSONL: {exc}") from exc
+            except ValueError as exc:
                 raise ValueError(f"{path}:{line_number}: invalid JSONL: {exc}") from exc
     if truncate_at is not None:
         with path.open("r+b") as handle:
