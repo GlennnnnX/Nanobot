@@ -4,6 +4,8 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from typing import Any
 
+from hybrid_benchmark.reporting_policy import read_effective_policy
+
 
 DEFAULT_EXCLUDED_SOURCES = ("private_telecom", "ts_skill")
 
@@ -14,6 +16,7 @@ def build_stratified_plan(
     per_source: int,
     include_sources: list[str] | None = None,
     exclude_sources: list[str] | None = None,
+    include_headline_ineligible: bool = False,
 ) -> dict[str, Any]:
     if per_source <= 0:
         raise ValueError("per_source must be positive")
@@ -23,6 +26,8 @@ def build_stratified_plan(
     by_source: dict[str, list[dict[str, Any]]] = defaultdict(list)
     source_order: list[str] = []
     skipped_counts: Counter[str] = Counter()
+    headline_excluded_counts: Counter[str] = Counter()
+    headline_exclusion_reasons: dict[str, set[str]] = defaultdict(set)
 
     for task in tasks:
         source = str(task.get("source", "unknown"))
@@ -31,6 +36,17 @@ def build_stratified_plan(
             continue
         if source in excluded:
             skipped_counts[source] += 1
+            continue
+        policy = read_effective_policy(task)
+        explicitly_included = bool(included) and source in included
+        if (
+            not policy["headline_eligible"]
+            and not include_headline_ineligible
+            and not explicitly_included
+        ):
+            skipped_counts[source] += 1
+            headline_excluded_counts[source] += 1
+            headline_exclusion_reasons[source].add(str(policy["exclusion_reason"]))
             continue
         if source not in by_source:
             source_order.append(source)
@@ -42,6 +58,11 @@ def build_stratified_plan(
 
     source_counts = Counter(str(task["source"]) for task in selected)
     selected_ids = [str(task["task_id"]) for task in selected]
+    selected_headline_ineligible_counts = Counter(
+        str(task["source"])
+        for task in selected
+        if not read_effective_policy(task)["headline_eligible"]
+    )
     return {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "target_per_source": per_source,
@@ -51,7 +72,16 @@ def build_stratified_plan(
         "source_order": source_order,
         "included_sources": sorted(included),
         "excluded_sources": sorted(excluded),
+        "include_headline_ineligible": include_headline_ineligible,
         "skipped_counts": dict(sorted(skipped_counts.items())),
+        "headline_excluded_counts": dict(sorted(headline_excluded_counts.items())),
+        "headline_exclusion_reasons": {
+            source: sorted(reasons)
+            for source, reasons in sorted(headline_exclusion_reasons.items())
+        },
+        "selected_headline_ineligible_counts": dict(
+            sorted(selected_headline_ineligible_counts.items())
+        ),
     }
 
 
@@ -63,6 +93,7 @@ def build_plan_markdown(plan: dict[str, Any]) -> str:
         f"- target_per_source: `{plan['target_per_source']}`",
         f"- total_selected: `{plan['total_selected']}`",
         f"- excluded_sources: `{', '.join(plan['excluded_sources']) or 'none'}`",
+        f"- include_headline_ineligible: `{str(plan['include_headline_ineligible']).lower()}`",
         "",
         "## Source Counts",
         "",
@@ -71,6 +102,24 @@ def build_plan_markdown(plan: dict[str, Any]) -> str:
     ]
     for source, count in plan["source_counts"].items():
         lines.append(f"| {source} | {count} |")
+
+    lines.extend(["", "## Headline Policy Exclusions", ""])
+    if plan["headline_excluded_counts"]:
+        lines.extend(["| source | count | reasons |", "|---|---:|---|"])
+        for source, count in plan["headline_excluded_counts"].items():
+            reasons = ", ".join(plan["headline_exclusion_reasons"].get(source, []))
+            lines.append(f"| {source} | {count} | {reasons} |")
+    else:
+        lines.append("- none")
+
+    if plan["selected_headline_ineligible_counts"]:
+        lines.extend(
+            [
+                "",
+                "> **AUXILIARY PLAN:** this selection contains headline-ineligible tasks. "
+                "They remain excluded from headline reporting.",
+            ]
+        )
 
     lines.extend(
         [

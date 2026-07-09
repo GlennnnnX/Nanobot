@@ -4,6 +4,8 @@ from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
 
+from hybrid_benchmark.reporting_policy import read_effective_policy
+
 
 def _table(title: str, rows: list[tuple[str, int]]) -> list[str]:
     lines = [f"## {title}", "", "| name | count |", "|---|---:|"]
@@ -31,6 +33,16 @@ def build_summary_markdown(
     external_pending = sum(
         1 for task in tasks if task.get("validation", {}).get("external_evaluator_pending") is True
     )
+    headline_tasks = [task for task in tasks if read_effective_policy(task)["headline_eligible"]]
+    headline_source_counts = Counter(str(task.get("source", "unknown")) for task in headline_tasks)
+    excluded_from_headline = Counter(
+        (
+            str(task.get("source", "unknown")),
+            str(read_effective_policy(task)["exclusion_reason"]),
+        )
+        for task in tasks
+        if not read_effective_policy(task)["headline_eligible"]
+    )
 
     lines = [
         "# Benchmark Pool Summary",
@@ -39,9 +51,28 @@ def build_summary_markdown(
         f"- total_tasks: `{len(tasks)}`",
         f"- merged_pool: `{pool_path}`",
         f"- external_evaluator_pending: `{external_pending}`",
+        f"- headline_eligible_tasks: `{len(headline_tasks)}`",
         "",
     ]
     lines.extend(_table("Source Counts", sorted(source_counts.items())))
+    lines.extend(
+        _table("Headline-Eligible Source Counts", sorted(headline_source_counts.items()))
+    )
+    lines.extend(["## Excluded From Headline", ""])
+    if excluded_from_headline:
+        lines.extend(
+            [
+                "| source | reason | count |",
+                "|---|---|---:|",
+                *[
+                    f"| {source} | {reason} | {count} |"
+                    for (source, reason), count in sorted(excluded_from_headline.items())
+                ],
+            ]
+        )
+    else:
+        lines.append("- none")
+    lines.append("")
     lines.extend(["## Skipped Sources", ""])
     if skipped_sources:
         for source, reason in sorted(skipped_sources.items()):

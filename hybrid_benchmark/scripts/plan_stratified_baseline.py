@@ -26,6 +26,11 @@ def main() -> int:
     parser.add_argument("--per-source", type=int, default=10)
     parser.add_argument("--include-sources")
     parser.add_argument("--exclude-sources")
+    parser.add_argument(
+        "--include-headline-ineligible",
+        action="store_true",
+        help="Include headline-ineligible tasks for auxiliary analysis.",
+    )
     args = parser.parse_args()
 
     plan = build_stratified_plan(
@@ -33,6 +38,7 @@ def main() -> int:
         per_source=args.per_source,
         include_sources=_split_csv(args.include_sources),
         exclude_sources=_split_csv(args.exclude_sources),
+        include_headline_ineligible=args.include_headline_ineligible,
     )
 
     args.out_dir.mkdir(parents=True, exist_ok=True)

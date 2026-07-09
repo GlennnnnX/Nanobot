@@ -19,6 +19,7 @@ def test_result_summary_counts_run_and_score_status_by_source() -> None:
                 "run_status": "ok",
                 "run_error": "",
                 "duration_s": 5.0,
+                "reporting": {"headline_eligible": True, "exclusion_reason": ""},
             },
             {
                 "task_id": "petshop:p1",
@@ -28,6 +29,10 @@ def test_result_summary_counts_run_and_score_status_by_source() -> None:
                 "run_status": "failed",
                 "run_error": "missing_final_answer",
                 "duration_s": 40.0,
+                "reporting": {
+                    "headline_eligible": False,
+                    "exclusion_reason": "native_petshop_evaluator_parity_unavailable",
+                },
             },
         ],
         scores=[
@@ -53,7 +58,28 @@ def test_result_summary_counts_run_and_score_status_by_source() -> None:
     assert "| fail | 1 |" in markdown
     assert "| tablebench | 1 | 1 | 0 | 0 | 1 | 0 |" in markdown
     assert "| petshop | 1 | 0 | 1 | 1 | 0 | 0 |" in markdown
+    assert "## All-Source Run Matrix" in markdown
+    assert "## Headline-Only Run Matrix" in markdown
+    assert "- headline_total_results: `1`" in markdown
+    assert "- headline_strict_pass: `0`" in markdown
+    assert "- headline_strict_pass_rate: `0.0000`" in markdown
+    assert "## Excluded From Headline" in markdown
+    assert "native_petshop_evaluator_parity_unavailable" in markdown
     assert "`petshop:p1`" in markdown
+
+
+def test_result_summary_missing_reporting_fails_closed() -> None:
+    markdown = build_result_summary_markdown(
+        results=[{"task_id": "legacy:1", "source": "tablebench", "run_status": "ok"}],
+        scores=[{"task_id": "legacy:1", "status": "pass"}],
+        results_path="results.jsonl",
+        scores_path="scores.jsonl",
+    )
+
+    assert "- headline_total_results: `0`" in markdown
+    assert "- headline_strict_pass_rate: `n/a`" in markdown
+    assert "reporting_policy_missing_or_invalid" in markdown
+    assert "| tablebench | 1 | 1 | 0 | 0 | 0 | 1 |" in markdown
 
 
 def test_summarize_results_cli_writes_markdown(monkeypatch, tmp_path: Path, capsys) -> None:
@@ -71,6 +97,7 @@ def test_summarize_results_cli_writes_markdown(monkeypatch, tmp_path: Path, caps
                 "run_status": "ok",
                 "run_error": "",
                 "duration_s": 5.0,
+                "reporting": {"headline_eligible": True, "exclusion_reason": ""},
             }
         ],
     )
