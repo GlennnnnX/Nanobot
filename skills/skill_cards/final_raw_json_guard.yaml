@@ -37,7 +37,7 @@ anti_patterns:
   - Do not summarize the result in prose instead of emitting JSON.
   - Do not leave computed values only in stdout or scratch files.
 examples:
-  - final_line: "Final answer: {\"answer\": {\"metric\": 1.23}, \"evidence\": [\"fact.csv date metric_value\"], \"causal_language\": \"descriptive only\"}"
+  - final_line: "Final answer: {\"answer\": {\"metric\": 1.23}, \"evidence\": [{\"tables\": [\"fact.csv\"], \"columns\": [\"metric_value\"]}], \"causal_language\": \"descriptive only\"}"
 metrics_to_watch:
   - missing_final_answer_rate
   - schema_mismatch_rate

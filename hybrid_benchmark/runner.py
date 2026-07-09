@@ -127,7 +127,8 @@ def build_prompt(
     skill_prompt: str = "",
     skill_profile: str = "baseline",
 ) -> str:
-    input_context = json.dumps(task.get("input_context", {}), ensure_ascii=False, sort_keys=True)
+    raw_input_context = task.get("input_context", {})
+    input_context = json.dumps(raw_input_context, ensure_ascii=False, sort_keys=True)
     lines = [
         "You are running a hybrid benchmark task.",
         "Use the exposed input files as evidence. Do not invent missing data.",
@@ -146,14 +147,15 @@ def build_prompt(
     lines.extend(["Input context:", input_context])
     if task.get("answer_contract") == "raw_json":
         expected_output_schema = task.get("expected_output_schema")
-        if not isinstance(expected_output_schema, dict):
-            expected_output_schema = {}
-        lines.extend(
-            [
-                "Expected output JSON Schema:",
-                json.dumps(expected_output_schema, ensure_ascii=False, sort_keys=True),
-            ]
-        )
+        if not isinstance(expected_output_schema, dict) and isinstance(raw_input_context, dict):
+            expected_output_schema = raw_input_context.get("expected_output_schema")
+        if isinstance(expected_output_schema, dict):
+            lines.extend(
+                [
+                    "Expected output JSON Schema:",
+                    json.dumps(expected_output_schema, ensure_ascii=False, sort_keys=True),
+                ]
+            )
     lines.extend(
         [
             "Question:",

@@ -659,13 +659,20 @@ skills/skill_cards/
 | `v3` / `temporal_denominator` | `output_contract`, `schema_grounding`, `temporal_alignment`, `denominator_discipline` |
 | `v4` / `diagnosis_evidence` | `output_contract`, `schema_grounding`, `temporal_alignment`, `denominator_discipline`, `diagnosis_evidence` |
 | `v5` / `full` | all current cards |
-| `v6_public_mtts` / `public_mtts_v1` | `multitable_join_plan`, `time_window_metric_computation`, `controlled_metric_denominator`, `public_mtts_exact_answer_paths`, `final_raw_json_guard` |
+| `v6_public_mtts` / `public_mtts_v1` / `public_mtts_general_v1` | `multitable_join_plan`, `time_window_metric_computation`, `controlled_metric_denominator`, `final_raw_json_guard` |
+| `v7_raw_json_schema_adapter` / `raw_json_schema_adapter_v1` | `raw_json_schema_ledger` |
+| `v8_public_mtts_legacy_exact_paths` / `public_mtts_legacy_exact_paths` | general cards + `public_mtts_exact_answer_paths`（仅 legacy diagnostic） |
+
+`public_mtts_general_v1` 只提供 source-agnostic 的 table/join/grain/window/denominator/verification guidance，不包含 benchmark-specific answer paths。`raw_json_schema_adapter_v1` 只读取 task-visible `Expected output JSON Schema` 并建立 field ledger。`public_mtts_legacy_exact_paths` 保留旧的 exact-path guidance，仅用于 diagnostic comparison，不进入 headline profile。
 
 渲染某个 profile：
 
 ```bash
 python -m skills.render_skill_prompt --profile v5
-python -m skills.render_skill_prompt --profile public_mtts_v1
+python -m skills.render_skill_prompt --profile public_mtts_general_v1
+python -m skills.render_skill_prompt --profile raw_json_schema_adapter_v1
+# legacy diagnostic only
+python -m skills.render_skill_prompt --profile public_mtts_legacy_exact_paths
 ```
 
 做 ablation 时，请用独立 `run_id`，并在 config 里只改变 `skill_profile`。不要把 skill card 内容写进 baseline prompt。

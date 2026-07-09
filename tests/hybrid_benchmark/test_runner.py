@@ -93,6 +93,35 @@ def test_build_prompt_exposes_task_level_raw_json_schema_before_question(tmp_pat
     assert prompt.index("Expected output JSON Schema:") < prompt.index("Question:")
 
 
+def test_build_prompt_falls_back_to_input_context_raw_json_schema(tmp_path: Path) -> None:
+    task = canonical_task(tmp_path)
+    schema = {
+        "type": "object",
+        "required": ["answer"],
+        "properties": {"answer": {"type": "object"}},
+    }
+    task["answer_contract"] = "raw_json"
+    task["input_context"] = {"expected_output_schema": schema}
+
+    prompt = build_prompt(task, [])
+
+    assert (
+        f"Expected output JSON Schema:\n{json.dumps(schema, ensure_ascii=False, sort_keys=True)}"
+        in prompt
+    )
+
+
+def test_build_prompt_omits_raw_json_schema_section_without_valid_schema(tmp_path: Path) -> None:
+    task = canonical_task(tmp_path)
+    task["answer_contract"] = "raw_json"
+    task["expected_output_schema"] = None
+    task["input_context"] = {"expected_output_schema": ["not", "a", "schema"]}
+
+    prompt = build_prompt(task, [])
+
+    assert "Expected output JSON Schema:" not in prompt
+
+
 def test_build_prompt_includes_skill_guidance_when_requested(tmp_path: Path) -> None:
     task = canonical_task(tmp_path)
     prompt = build_prompt(

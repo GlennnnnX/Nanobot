@@ -11,7 +11,7 @@ trigger_conditions:
   - question asks for an answer that depends on dimensions stored outside the fact table
 procedure:
   - List the exposed tables you need before computing.
-  - Identify the fact table, dimension tables, and event or calendar tables.
+  - Identify the fact table, dimension tables, and auxiliary lookup tables.
   - Write the join keys exactly as columns present in the exposed files.
   - Confirm the row grain after each join.
   - Join only bounded input files listed in the task prompt.
