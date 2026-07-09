@@ -147,9 +147,11 @@ def build_prompt(
     lines.extend(["Input context:", input_context])
     if task.get("answer_contract") == "raw_json":
         expected_output_schema = task.get("expected_output_schema")
-        if not isinstance(expected_output_schema, dict) and isinstance(raw_input_context, dict):
+        if (not isinstance(expected_output_schema, dict) or not expected_output_schema) and isinstance(
+            raw_input_context, dict
+        ):
             expected_output_schema = raw_input_context.get("expected_output_schema")
-        if isinstance(expected_output_schema, dict):
+        if isinstance(expected_output_schema, dict) and expected_output_schema:
             lines.extend(
                 [
                     "Expected output JSON Schema:",

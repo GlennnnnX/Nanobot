@@ -122,10 +122,24 @@ Useful filters:
 - `--source ts_skill`
 - `--track controlled_ts_skill`
 - `--limit 10`
-- `--skill-profile public_mtts_v1`
+- `--skill-profile public_mtts_general_v1`
 - `--skill-card final_raw_json_guard`
 
 `--skill-profile` / `--skill-card` 是 opt-in intervention。默认 baseline 不注入 skill guidance；只有显式传入这些参数时，runner 才会把 `skills/render_skill_prompt.py` 渲染出的 cards 追加到 prompt，并在 `prompt_metadata.skill_profile` / `prompt_metadata.skill_cards` 中记录本次 profile，方便做 baseline-vs-skill 对照。
+
+Public MTTS profiles 分层如下：
+
+| Profile | 用途 |
+| --- | --- |
+| `public_mtts_general_v1` | source-agnostic relational / temporal / denominator / verification guidance，不包含 exact answer paths |
+| `raw_json_schema_adapter_v1` | 只读取 task-visible `Expected output JSON Schema` 并建立 field ledger |
+| `public_mtts_legacy_exact_paths` | 保留 benchmark-specific exact-path guidance，仅用于 legacy diagnostic comparison |
+
+`public_mtts_v1` 是 `public_mtts_general_v1` 的 alias。运行 intervention 时显式选择一个 profile：
+
+- general：`--skill-profile public_mtts_general_v1`
+- generic schema adapter：`--skill-profile raw_json_schema_adapter_v1`
+- legacy diagnostic：`--skill-profile public_mtts_legacy_exact_paths`
 
 ## Plan A Stratified Baseline
 

@@ -6,46 +6,53 @@ problem_it_fixes:
   - single_table_shortcut
   - wrong_grain_after_join
 trigger_conditions:
-  - task exposes multiple CSV files
-  - input_context includes join_graph or required_tables
-  - question asks for an answer that depends on dimensions stored outside the fact table
+  - task exposes multiple relational tables
+  - visible metadata includes candidate join keys or table roles
+  - the answer depends on dimension attributes stored separately from measures
 procedure:
-  - List the exposed tables you need before computing.
-  - Identify the fact table, dimension tables, and auxiliary lookup tables.
-  - Write the join keys exactly as columns present in the exposed files.
-  - Confirm the row grain after each join.
-  - Join only bounded input files listed in the task prompt.
-  - Compute from the joined frame only after table, key, and grain checks pass.
+  - List the exposed relational tables needed for the computation.
+  - Identify where the measure, dimension attributes, parent group mapping, entity key, and time key reside.
+  - Write the join keys exactly as fields present in both related tables.
+  - Declare the expected one-to-one, one-to-many, or many-to-one join cardinality before joining.
+  - Confirm the entity grain and row count after each join.
+  - Join only input tables exposed by the task.
+  - Compute from the joined relation only after table, key, cardinality, and grain checks pass.
   - Mention the required tables and columns in the final evidence field.
 required_tools:
-  - csv_schema_inspection
+  - relational_schema_inspection
   - join_key_checker
+  - join_cardinality_checker
   - grain_checker
 output_contract:
   selected_tables: array
   join_keys: array
+  join_cardinalities: array
   joined_grain: string
   required_columns_used: array
   evidence_tables: array
 failure_checks:
-  - A required dimension column was used before joining its table.
+  - A required dimension attribute was used before joining its table.
   - A join key is missing from one side of the join.
-  - Aggregation happened at item grain when the answer requires family or parent grain.
+  - A join changes the row count contrary to its declared cardinality.
+  - Aggregation happens at entity grain when the answer requires a parent group.
   - The final answer omits evidence tables or columns used in the calculation.
 anti_patterns:
-  - Do not infer a family, store type, holiday, calendar date, or price from a fact table when it is in another exposed table.
-  - Do not use raw files outside the exposed benchmark_input directory.
-  - Do not materialize a shortcut answer from one table when the question requires joins.
+  - Do not infer dimension attributes, a time key, or a measure from a table that does not contain them.
+  - Do not use input tables that the task did not expose.
+  - Do not compute a shortcut from one table when the question requires relational joins.
 examples:
   - table_plan:
-      fact_table: fact.csv
+      measure_table: measures.csv
       dimension_tables:
-        - dimension_a.csv
-        - dimension_b.csv
+        - attributes.csv
+        - hierarchy.csv
       join_keys:
-        - fact.csv.entity_id = dimension_a.csv.entity_id
-        - fact.csv.location_id = dimension_b.csv.location_id
-      joined_grain: entity_id, location_id, date
+        - measures.csv.entity_key = attributes.csv.entity_key
+        - attributes.csv.parent_key = hierarchy.csv.parent_key
+      join_cardinalities:
+        - many_to_one
+        - many_to_one
+      joined_grain: entity_key, time_key
 metrics_to_watch:
   - wrong_table_or_column_rate
   - missing_join_key_rate

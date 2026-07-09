@@ -93,7 +93,9 @@ def test_build_prompt_exposes_task_level_raw_json_schema_before_question(tmp_pat
     assert prompt.index("Expected output JSON Schema:") < prompt.index("Question:")
 
 
-def test_build_prompt_falls_back_to_input_context_raw_json_schema(tmp_path: Path) -> None:
+def test_build_prompt_falls_back_from_empty_task_to_input_context_raw_json_schema(
+    tmp_path: Path,
+) -> None:
     task = canonical_task(tmp_path)
     schema = {
         "type": "object",
@@ -101,6 +103,7 @@ def test_build_prompt_falls_back_to_input_context_raw_json_schema(tmp_path: Path
         "properties": {"answer": {"type": "object"}},
     }
     task["answer_contract"] = "raw_json"
+    task["expected_output_schema"] = {}
     task["input_context"] = {"expected_output_schema": schema}
 
     prompt = build_prompt(task, [])
@@ -111,11 +114,13 @@ def test_build_prompt_falls_back_to_input_context_raw_json_schema(tmp_path: Path
     )
 
 
-def test_build_prompt_omits_raw_json_schema_section_without_valid_schema(tmp_path: Path) -> None:
+def test_build_prompt_omits_raw_json_schema_section_when_available_schemas_are_empty(
+    tmp_path: Path,
+) -> None:
     task = canonical_task(tmp_path)
     task["answer_contract"] = "raw_json"
-    task["expected_output_schema"] = None
-    task["input_context"] = {"expected_output_schema": ["not", "a", "schema"]}
+    task["expected_output_schema"] = {}
+    task["input_context"] = {"expected_output_schema": {}}
 
     prompt = build_prompt(task, [])
 

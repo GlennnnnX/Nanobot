@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -76,6 +77,13 @@ def test_public_mtts_profiles_separate_general_schema_and_legacy_path_guidance()
     ):
         assert forbidden not in general_lower
 
+    for forbidden in ("store type", "holiday", "calendar date", "benchmark_input"):
+        assert forbidden not in general_lower
+    for forbidden_token in ("item", "family", "price"):
+        assert re.search(rf"\b{forbidden_token}\b", general_lower) is None
+    for required_term in ("entity grain", "parent group", "dimension attributes", "time key", "measure"):
+        assert required_term in general_lower
+
 
 def test_final_raw_json_guard_example_validates_against_visible_schema() -> None:
     card = load_skill_card("final_raw_json_guard")
@@ -111,3 +119,17 @@ def test_readme_documents_general_adapter_and_legacy_profiles() -> None:
     assert "public_mtts_exact_answer_paths" not in general_row
     assert "raw_json_schema_ledger" in adapter_row
     assert "public_mtts_exact_answer_paths" in legacy_row
+
+
+def test_hybrid_readme_documents_profile_aliases_and_run_options() -> None:
+    readme = (
+        Path(__file__).resolve().parents[1] / "hybrid_benchmark/README.md"
+    ).read_text(encoding="utf-8")
+
+    assert "`public_mtts_general_v1`" in readme
+    assert "`raw_json_schema_adapter_v1`" in readme
+    assert "`public_mtts_legacy_exact_paths`" in readme
+    assert "`public_mtts_v1` 是 `public_mtts_general_v1` 的 alias" in readme
+    assert "--skill-profile public_mtts_general_v1" in readme
+    assert "--skill-profile raw_json_schema_adapter_v1" in readme
+    assert "--skill-profile public_mtts_legacy_exact_paths" in readme
