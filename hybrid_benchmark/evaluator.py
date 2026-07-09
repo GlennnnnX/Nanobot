@@ -155,6 +155,7 @@ def _semantic_alias_review_issue(
             return _raw_json_issue(
                 "numeric",
                 status="needs_review",
+                failure_type="semantic_alias_review",
                 path=path,
                 reason=(
                     "semantic alias candidate: "
@@ -186,19 +187,17 @@ def _raw_json_issue(
     component: str,
     *,
     status: str,
+    failure_type: str,
     reason: str,
     path: str = "$",
-    failure_type: str | None = None,
 ) -> dict[str, Any]:
-    issue: dict[str, Any] = {
+    return {
         "component": component,
+        "failure_type": failure_type,
         "path": path,
         "reason": reason,
         "status": status,
     }
-    if failure_type is not None:
-        issue["failure_type"] = failure_type
-    return issue
 
 
 def _numeric_specs(task: dict[str, Any]) -> list[dict[str, Any]]:
@@ -480,6 +479,39 @@ def _component_status(failures: list[dict[str, Any]]) -> str:
     return "pass"
 
 
+def _finalize_raw_json_score(
+    task: dict[str, Any],
+    *,
+    components: dict[str, dict[str, str]],
+    failures: list[dict[str, Any]],
+    pass_reason: str,
+) -> dict[str, Any]:
+    component_statuses = [component["status"] for component in components.values()]
+    if "fail" in component_statuses:
+        status = "fail"
+    elif "needs_review" in component_statuses:
+        status = "needs_review"
+    else:
+        status = "pass"
+
+    failure_types = list(dict.fromkeys(failure["failure_type"] for failure in failures))
+    score: dict[str, Any] = {
+        "task_id": task.get("task_id"),
+        "status": status,
+        "failure_types": failure_types,
+        "failures": failures,
+        "components": components,
+    }
+    if status == "pass":
+        score["reason"] = pass_reason
+        return score
+
+    primary = next(failure for failure in failures if failure["status"] == status)
+    score["failure_type"] = primary["failure_type"]
+    score["reason"] = primary["reason"]
+    return score
+
+
 def _evaluate_raw_json_components(task: dict[str, Any], answer_text: str) -> dict[str, Any]:
     components: dict[str, dict[str, str]] = {}
     try:
@@ -494,15 +526,12 @@ def _evaluate_raw_json_components(task: dict[str, Any], answer_text: str) -> dic
         components["parse"] = {"status": "fail"}
         for component in ("schema", "numeric", "temporal", "evidence"):
             components[component] = {"status": "not_evaluated"}
-        return {
-            "task_id": task.get("task_id"),
-            "status": "fail",
-            "reason": failure["reason"],
-            "failure_type": failure["failure_type"],
-            "failure_types": [failure["failure_type"]],
-            "failures": [failure],
-            "components": components,
-        }
+        return _finalize_raw_json_score(
+            task,
+            components=components,
+            failures=[failure],
+            pass_reason="raw JSON parsed",
+        )
 
     components["parse"] = {"status": "pass"}
     failures: list[dict[str, Any]] = []
@@ -539,41 +568,15 @@ def _evaluate_raw_json_components(task: dict[str, Any], answer_text: str) -> dic
     else:
         components["evidence"] = {"status": "not_applicable"}
 
-    failure_types: list[str] = []
-    for failure in failures:
-        failure_type = failure.get("failure_type")
-        if (
-            failure["status"] == "fail"
-            and isinstance(failure_type, str)
-            and failure_type not in failure_types
-        ):
-            failure_types.append(failure_type)
-
-    if failure_types:
-        status = "fail"
-        primary = next(failure for failure in failures if failure["status"] == "fail")
-        reason = primary["reason"]
-    elif failures:
-        status = "needs_review"
-        reason = failures[0]["reason"]
-    else:
-        status = "pass"
-        has_structured_specs = bool(
-            numeric_specs or temporal_specs or required_tables or required_columns
-        )
-        reason = "raw JSON structured specs matched" if has_structured_specs else "raw JSON parsed"
-
-    score: dict[str, Any] = {
-        "task_id": task.get("task_id"),
-        "status": status,
-        "reason": reason,
-        "failure_types": failure_types,
-        "failures": failures,
-        "components": components,
-    }
-    if failure_types:
-        score["failure_type"] = failure_types[0]
-    return score
+    has_structured_specs = bool(numeric_specs or temporal_specs or required_tables or required_columns)
+    return _finalize_raw_json_score(
+        task,
+        components=components,
+        failures=failures,
+        pass_reason=(
+            "raw JSON structured specs matched" if has_structured_specs else "raw JSON parsed"
+        ),
+    )
 
 
 def _normalize_option_text(value: Any) -> str:

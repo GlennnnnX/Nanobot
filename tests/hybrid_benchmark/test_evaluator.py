@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from hybrid_benchmark import evaluator
 from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
 from hybrid_benchmark.scripts.evaluate_results import main
 from hybrid_benchmark.evaluator import evaluate_one
@@ -556,6 +557,8 @@ def test_raw_json_evaluator_can_route_configured_alias_matches_to_review() -> No
     scored = evaluate_one(task, {"final_answer": '{"answer": {"drop_units": -100.0}}'})
 
     assert scored["status"] == "needs_review"
+    assert scored["failure_type"] == "semantic_alias_review"
+    assert scored["failure_types"] == ["semantic_alias_review"]
     assert "semantic alias candidate" in scored["reason"]
     assert "answer.drop_units" in scored["reason"]
 
@@ -592,7 +595,7 @@ def test_raw_json_component_alias_review_does_not_override_real_failure() -> Non
 
     assert scored["status"] == "fail"
     assert scored["failure_type"] == "numeric_mismatch"
-    assert scored["failure_types"] == ["numeric_mismatch"]
+    assert scored["failure_types"] == ["semantic_alias_review", "numeric_mismatch"]
     assert scored["components"]["parse"]["status"] == "pass"
     assert scored["components"]["schema"]["status"] == "not_applicable"
     assert scored["components"]["numeric"]["status"] == "fail"
@@ -603,7 +606,76 @@ def test_raw_json_component_alias_review_does_not_override_real_failure() -> Non
         failure["status"] == "fail" and failure["path"] == "answer.ratio"
         for failure in scored["failures"]
     )
+    assert [
+        (
+            failure["component"],
+            failure["status"],
+            failure["failure_type"],
+            failure["path"],
+            failure["reason"],
+        )
+        for failure in scored["failures"]
+    ] == [
+        (
+            "numeric",
+            "needs_review",
+            "semantic_alias_review",
+            "answer.delta",
+            (
+                "semantic alias candidate: answer.drop_units matches expected value "
+                "for missing strict path answer.delta"
+            ),
+        ),
+        (
+            "numeric",
+            "fail",
+            "numeric_mismatch",
+            "answer.ratio",
+            "numeric mismatch at answer.ratio: expected 0.5, observed 0.1",
+        ),
+    ]
     assert "answer.ratio" in scored["reason"]
+
+
+def test_raw_json_component_precedence_drives_overall_status() -> None:
+    components = {
+        "parse": {"status": "pass"},
+        "schema": {"status": "not_applicable"},
+        "numeric": {"status": "needs_review"},
+        "temporal": {"status": "fail"},
+        "evidence": {"status": "pass"},
+    }
+    failures = [
+        {
+            "component": "numeric",
+            "status": "needs_review",
+            "failure_type": "semantic_alias_review",
+            "path": "answer.delta",
+            "reason": "review numeric alias",
+        },
+        {
+            "component": "temporal",
+            "status": "fail",
+            "failure_type": "temporal_window_mismatch",
+            "path": "answer.window",
+            "reason": "failed temporal window",
+        },
+    ]
+
+    scored = evaluator._finalize_raw_json_score(
+        {"task_id": "component-precedence"},
+        components=components,
+        failures=failures,
+        pass_reason="raw JSON structured specs matched",
+    )
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "temporal_window_mismatch"
+    assert scored["failure_types"] == [
+        "semantic_alias_review",
+        "temporal_window_mismatch",
+    ]
+    assert scored["reason"] == "failed temporal window"
 
 
 def test_raw_json_evaluator_checks_temporal_window_specs() -> None:
