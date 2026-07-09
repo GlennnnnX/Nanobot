@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import math
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
 from hybrid_benchmark.scripts.evaluate_results import main
@@ -51,6 +54,121 @@ def test_raw_json_evaluator_accepts_parseable_json() -> None:
     scored = evaluate_one(task, result)
 
     assert scored["status"] == "pass"
+
+
+@pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity", "1e999"])
+def test_raw_json_evaluator_rejects_non_finite_numbers(token: str) -> None:
+    task = {
+        "task_id": "j2-non-finite",
+        "answer_contract": "raw_json",
+        "gold_answer": {},
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": '{"value": ' + token + "}"})
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "parse_mismatch"
+
+
+def test_raw_json_evaluator_rejects_quoted_NaN_for_numeric_spec() -> None:
+    task = {
+        "task_id": "j2-quoted-NaN",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "numeric_answers": [
+                {"path": "answer.value", "expected": 10.0, "relative_tolerance": 0.0}
+            ]
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": '{"answer": {"value": "NaN"}}'})
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "numeric_mismatch"
+
+
+@pytest.mark.parametrize("expected", [math.nan, math.inf, "NaN", "Infinity", "1e999"])
+def test_raw_json_evaluator_rejects_non_finite_expected_gold(expected: object) -> None:
+    task = {
+        "task_id": "j2-invalid-gold",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "numeric_answers": [
+                {"path": "answer.value", "expected": expected, "relative_tolerance": 0.0}
+            ]
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": '{"answer": {"value": 10.0}}'})
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "invalid_gold"
+
+
+def test_raw_json_evaluator_rejects_non_finite_gold_tolerance() -> None:
+    task = {
+        "task_id": "j2-invalid-tolerance",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "numeric_answers": [
+                {"path": "answer.value", "expected": 10.0, "relative_tolerance": math.nan}
+            ]
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": '{"answer": {"value": 11.0}}'})
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "invalid_gold"
+
+
+def test_raw_json_evaluator_rejects_overflowing_gold_tolerance() -> None:
+    task = {
+        "task_id": "j2-overflowing-tolerance",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "numeric_answers": [
+                {"path": "answer.value", "expected": 1e308, "relative_tolerance": 1e308}
+            ]
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": '{"answer": {"value": -1e308}}'})
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "invalid_gold"
+
+
+def test_numeric_evaluator_rejects_NaN_model_output() -> None:
+    scored = evaluate_one(numeric_task(), {"final_answer": "NaN"})
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "numeric_mismatch"
+
+
+def test_numeric_evaluator_rejects_non_finite_overflow_model_output() -> None:
+    task = numeric_task()
+    task["gold_answer"] = {"value": 1}
+
+    scored = evaluate_one(task, {"final_answer": "1e999"})
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "numeric_mismatch"
+
+
+def test_numeric_evaluator_rejects_non_finite_expected_gold() -> None:
+    task = numeric_task()
+    task["gold_answer"] = {"value": math.nan}
+
+    scored = evaluate_one(task, {"final_answer": "10"})
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "invalid_gold"
 
 
 def test_raw_json_evaluator_checks_numeric_specs() -> None:

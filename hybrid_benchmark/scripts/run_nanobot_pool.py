@@ -11,6 +11,7 @@ if __package__ in {None, ""}:
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from evaluation.scoring.json_utils import strict_json_dumps, strict_json_loads
 from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
 from hybrid_benchmark.runner import run_task_with_nanobot, _sanitize_task_id
 from skills.render_skill_prompt import render_skill_prompt
@@ -54,12 +55,14 @@ def _read_existing_results(path: Path, *, repair_trailing_partial: bool = False)
             if not stripped:
                 continue
             try:
-                rows.append(json.loads(stripped.decode("utf-8")))
-            except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+                rows.append(strict_json_loads(stripped.decode("utf-8")))
+            except json.JSONDecodeError as exc:
                 remainder = handle.read()
                 if repair_trailing_partial and not remainder.strip():
                     truncate_at = offset
                     break
+                raise ValueError(f"{path}:{line_number}: invalid JSONL: {exc}") from exc
+            except (ValueError, UnicodeDecodeError) as exc:
                 raise ValueError(f"{path}:{line_number}: invalid JSONL: {exc}") from exc
     if truncate_at is not None:
         with path.open("r+b") as handle:
@@ -70,7 +73,7 @@ def _read_existing_results(path: Path, *, repair_trailing_partial: bool = False)
 def _append_jsonl(path: Path, row: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        handle.write(strict_json_dumps(row, ensure_ascii=False) + "\n")
         handle.flush()
 
 

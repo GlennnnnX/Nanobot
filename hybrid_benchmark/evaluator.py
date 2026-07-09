@@ -1,13 +1,16 @@
 from __future__ import annotations
 
-import json
+import math
 import re
 from typing import Any
 
+from evaluation.scoring.json_utils import strict_json_loads
 from evaluation.scoring.schema_validator import validate_output_schema
 
 
-_NUMBER_RE = re.compile(r"[+-]?(?:\d+(?:,\d{3})+|\d+)(?:\.\d*)?%?|[+-]?\.\d+%?")
+_NUMBER_RE = re.compile(
+    r"[+-]?(?:\d+(?:,\d{3})+|\d+)(?:\.\d*)?(?:[eE][+-]?\d+)?%?|[+-]?\.\d+%?"
+)
 _WHOLE_NUMBER_RE = re.compile(r"[+-]?(?:\d+(?:,\d{3})+|\d+)(?:\.\d*)?%?|[+-]?\.\d+%?")
 _FINAL_ANSWER_PREFIX_RE = re.compile(
     r"(?im)^\s*[*_`~]*\s*final answer\s*[*_`~]*\s*:\s*[*_`~]*"
@@ -27,6 +30,8 @@ def _parse_number(value: Any, *, normalize_percentage: bool = False) -> float | 
     try:
         number = float(text)
     except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number):
         return None
     if is_percent and normalize_percentage:
         return number / 100.0
@@ -93,9 +98,12 @@ def _window_bounds(value: Any) -> tuple[str, str] | None:
     return None
 
 
-def _numeric_tolerance(expected_number: float, spec: dict[str, Any]) -> float:
-    relative_tolerance = float(spec.get("relative_tolerance", 0.0))
-    return max(abs(expected_number) * relative_tolerance, 1e-9)
+def _numeric_tolerance(expected_number: float, spec: dict[str, Any]) -> float | None:
+    relative_tolerance = _as_float(spec.get("relative_tolerance", 0.0))
+    if relative_tolerance is None:
+        return None
+    tolerance = max(abs(expected_number) * relative_tolerance, 1e-9)
+    return tolerance if math.isfinite(tolerance) else None
 
 
 def _configured_alias_paths(task: dict[str, Any], spec: dict[str, Any]) -> list[str]:
@@ -132,6 +140,8 @@ def _semantic_alias_review_score(
     if expected_number is None:
         return None
     tolerance = _numeric_tolerance(expected_number, spec)
+    if tolerance is None:
+        return None
     for alias_path in _configured_alias_paths(task, spec):
         observed = _path_value(parsed, alias_path)
         if observed is _MISSING:
@@ -182,6 +192,19 @@ def _structured_raw_json_score(task: dict[str, Any], parsed: Any) -> dict[str, A
         observed = _path_value(parsed, path)
         normalize_percentage = bool(spec.get("normalize_percentage"))
         expected_number = _as_float(spec.get("expected"), normalize_percentage=normalize_percentage)
+        if expected_number is None:
+            return _failure_score(
+                task,
+                reason=f"invalid numeric gold expected: {path}",
+                failure_type="invalid_gold",
+            )
+        tolerance = _numeric_tolerance(expected_number, spec)
+        if tolerance is None:
+            return _failure_score(
+                task,
+                reason=f"invalid numeric gold tolerance: {path}",
+                failure_type="invalid_gold",
+            )
         if observed is _MISSING:
             alias_score = _semantic_alias_review_score(
                 task,
@@ -198,13 +221,12 @@ def _structured_raw_json_score(task: dict[str, Any], parsed: Any) -> dict[str, A
                 failure_type="numeric_mismatch",
             )
         observed_number = _as_float(observed, normalize_percentage=normalize_percentage)
-        if observed_number is None or expected_number is None:
+        if observed_number is None:
             return _failure_score(
                 task,
                 reason=f"numeric value not parseable: {path}",
                 failure_type="numeric_mismatch",
             )
-        tolerance = _numeric_tolerance(expected_number, spec)
         if abs(observed_number - expected_number) > tolerance:
             return _failure_score(
                 task,
@@ -559,35 +581,34 @@ def evaluate_one(task: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
     if contract == "numeric":
         observed = _first_number(answer_text)
         expected_raw = _gold_value(task.get("gold_answer"))
-        tolerance = float(task.get("validation", {}).get("numeric_tolerance", 0.0))
-        try:
-            expected = float(expected_raw)
-        except (TypeError, ValueError):
-            return {
-                "task_id": task_id,
-                "status": "fail",
-                "reason": "gold_answer is not numeric",
-            }
+        expected = _as_float(expected_raw)
+        tolerance = _as_float(task.get("validation", {}).get("numeric_tolerance", 0.0))
+        if expected is None or tolerance is None:
+            return _failure_score(
+                task,
+                reason="gold_answer or numeric_tolerance is not finite numeric",
+                failure_type="invalid_gold",
+            )
         if observed is not None and abs(observed - expected) <= tolerance:
             return {
                 "task_id": task_id,
                 "status": "pass",
                 "reason": "numeric within tolerance",
             }
-        return {
-            "task_id": task_id,
-            "status": "fail",
-            "reason": "numeric outside tolerance",
-        }
+        return _failure_score(
+            task,
+            reason="numeric outside tolerance",
+            failure_type="numeric_mismatch",
+        )
 
     if contract == "raw_json":
         try:
-            parsed = json.loads(answer_text)
-        except json.JSONDecodeError:
+            parsed = strict_json_loads(answer_text)
+        except ValueError:
             return _failure_score(
                 task,
                 reason="final answer is not raw JSON",
-                failure_type="schema_mismatch",
+                failure_type="parse_mismatch",
             )
         schema_score = _schema_score(task, answer_text)
         if schema_score is not None:
