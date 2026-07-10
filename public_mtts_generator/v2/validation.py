@@ -1,0 +1,356 @@
+from __future__ import annotations
+
+import csv
+import json
+import math
+import shutil
+import tempfile
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+from hybrid_benchmark.evaluator import evaluate_one
+from hybrid_benchmark.task_views import assert_agent_safe_task, join_agent_gold
+from public_mtts_generator.v2.artifacts import visible_answer
+from public_mtts_generator.v2.favorita_families import (
+    assert_favorita_answers_match,
+    execute_favorita_duckdb,
+    execute_favorita_pandas,
+)
+from public_mtts_generator.v2.m5_families import (
+    assert_m5_answers_match,
+    execute_m5_duckdb,
+    execute_m5_pandas,
+)
+
+
+class NoEligibleCandidatesError(ValueError):
+    """Both independent executors found the context infeasible."""
+
+
+def execute_dual_oracle(
+    family: str,
+    spec: dict[str, Any],
+    bundle_dir: Path,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    if family.startswith("m5_"):
+        executors = (execute_m5_pandas, execute_m5_duckdb)
+        matcher = assert_m5_answers_match
+    else:
+        executors = (execute_favorita_pandas, execute_favorita_duckdb)
+        matcher = assert_favorita_answers_match
+    answers: list[dict[str, Any] | None] = []
+    no_candidate_errors: list[ValueError | None] = []
+    expected_message = f"{family}: no eligible candidates"
+    for executor in executors:
+        try:
+            answers.append(executor(spec, bundle_dir))
+            no_candidate_errors.append(None)
+        except ValueError as exc:
+            if str(exc) != expected_message:
+                raise
+            answers.append(None)
+            no_candidate_errors.append(exc)
+    if all(error is not None for error in no_candidate_errors):
+        raise NoEligibleCandidatesError(expected_message)
+    if any(error is not None for error in no_candidate_errors):
+        statuses = [
+            "no_candidates" if error is not None else "answer"
+            for error in no_candidate_errors
+        ]
+        raise AssertionError(
+            f"{family}: oracle candidate-existence mismatch: {statuses}"
+        )
+    primary, oracle = answers
+    assert primary is not None and oracle is not None
+    matcher(primary, oracle)
+    return primary, oracle
+
+
+def assert_leave_one_table_rejected(
+    family: str,
+    spec: dict[str, Any],
+    bundle_dir: Path,
+) -> int:
+    checks = 0
+    for filename in dict.fromkeys(spec["tables"].values()):
+        with tempfile.TemporaryDirectory(prefix="mtts-v2-necessity-") as raw_tmp:
+            target = Path(raw_tmp) / "bundle"
+            shutil.copytree(bundle_dir, target)
+            (target / filename).unlink()
+            for executor in (
+                (execute_m5_pandas, execute_m5_duckdb)
+                if family.startswith("m5_")
+                else (execute_favorita_pandas, execute_favorita_duckdb)
+            ):
+                try:
+                    executor(spec, target)
+                except (FileNotFoundError, ValueError):
+                    continue
+                raise AssertionError(
+                    f"{family}: executor accepted bundle missing {filename}"
+                )
+            checks += 1
+    return checks
+
+
+def assert_semantic_table_necessity(
+    family: str,
+    spec: dict[str, Any],
+    bundle_dir: Path,
+) -> int:
+    """Verify role contracts and value-level dependence for both executors."""
+    exclusive_by_role = {
+        "m5_revenue_window_extrema": {
+            "sales": {"dept_id", "d_1800"},
+            "calendar": {"date"},
+            "prices": {"sell_price"},
+        },
+        "m5_same_store_price_adjusted": {
+            "sales": {"dept_id", "d_1800"},
+            "calendar": {"date"},
+            "prices": {"sell_price"},
+        },
+        "favorita_contiguous_promotion_lift": {
+            "train": {"unit_sales", "onpromotion"},
+            "items": {"family"},
+            "stores": {"state", "type"},
+        },
+        "favorita_transaction_shapley_decomposition": {
+            "train": {"unit_sales"},
+            "items": {"family"},
+            "stores": {"state", "type"},
+            "transactions": {"transactions"},
+        },
+    }[family]
+    if family.startswith("m5_"):
+        exclusive_by_role["sales"] = {
+            "dept_id",
+            str(spec.get("day_start", "d_1800")),
+        }
+    headers: dict[str, set[str]] = {}
+    for role, filename in spec["tables"].items():
+        with (bundle_dir / filename).open(encoding="utf-8", newline="") as handle:
+            headers[role] = set(next(csv.reader(handle), []))
+    for role, exclusive_columns in exclusive_by_role.items():
+        if not exclusive_columns <= headers[role]:
+            raise AssertionError(
+                f"{family}: role {role} lacks unique semantic columns "
+                f"{sorted(exclusive_columns - headers[role])}"
+            )
+        other_columns = set().union(
+            *(columns for other, columns in headers.items() if other != role)
+        )
+        if exclusive_columns & other_columns:
+            raise AssertionError(
+                f"{family}: role {role} semantic columns duplicated elsewhere: "
+                f"{sorted(exclusive_columns & other_columns)}"
+            )
+
+    if family.startswith("m5_"):
+        if "d" not in headers["calendar"]:
+            raise AssertionError("M5 calendar join key d missing")
+        if not {"store_id", "item_id"} <= headers["sales"] & headers["prices"]:
+            raise AssertionError("M5 sales-to-price entity keys missing")
+        if "wm_yr_wk" not in headers["calendar"] & headers["prices"]:
+            raise AssertionError("M5 calendar-to-price week key missing")
+    else:
+        if "item_nbr" not in headers["train"] & headers["items"]:
+            raise AssertionError("Favorita train-to-items key missing")
+        if "store_nbr" not in headers["train"] & headers["stores"]:
+            raise AssertionError("Favorita train-to-stores key missing")
+        if (
+            family.endswith("shapley_decomposition")
+            and not {
+                "date",
+                "store_nbr",
+            }
+            <= headers["train"] & headers["transactions"]
+        ):
+            raise AssertionError("Favorita train-to-transactions keys missing")
+    executors = (
+        (execute_m5_pandas, execute_m5_duckdb)
+        if family.startswith("m5_")
+        else (execute_favorita_pandas, execute_favorita_duckdb)
+    )
+    matcher = (
+        assert_m5_answers_match
+        if family.startswith("m5_")
+        else assert_favorita_answers_match
+    )
+    baseline_answers = [executor(spec, bundle_dir) for executor in executors]
+    for role, filename in spec["tables"].items():
+        with tempfile.TemporaryDirectory(prefix="mtts-v2-counterfactual-") as raw_tmp:
+            target = Path(raw_tmp) / "bundle"
+            shutil.copytree(bundle_dir, target)
+            path = target / filename
+            frame = pd.read_csv(path)
+            if role == "sales":
+                day_columns = [
+                    column for column in frame.columns if column.startswith("d_")
+                ]
+                frame.loc[:, day_columns] = 0
+            elif role == "calendar":
+                dates = pd.to_datetime(frame["date"], errors="raise")
+                frame["date"] = (dates + pd.Timedelta(days=365)).dt.strftime("%Y-%m-%d")
+            elif role == "prices":
+                frame["sell_price"] = 0.0
+            elif role == "train":
+                frame["unit_sales"] = 0.0
+            elif role == "items":
+                frame["family"] = "__counterfactual_family__"
+            elif role == "stores":
+                frame["state"] = "__counterfactual_state__"
+                frame["type"] = "__counterfactual_type__"
+            elif role == "transactions":
+                frame["transactions"] = 0
+            else:  # pragma: no cover - family contracts enumerate all roles
+                raise AssertionError(f"unsupported semantic role: {role}")
+            frame.to_csv(path, index=False, lineterminator="\n")
+
+            for executor, baseline in zip(executors, baseline_answers):
+                try:
+                    changed = executor(spec, target)
+                except (FileNotFoundError, ValueError):
+                    continue
+                try:
+                    matcher(baseline, changed)
+                except AssertionError:
+                    continue
+                raise AssertionError(
+                    f"{family}: {role} value counterfactual left answer unchanged "
+                    f"for {executor.__name__}"
+                )
+    return len(exclusive_by_role)
+
+
+def _shift_dates(value: Any, *, days: int) -> Any:
+    if isinstance(value, dict):
+        shifted = {}
+        for key, child in value.items():
+            if key in {"start", "end", "event_date"} and isinstance(child, str):
+                import pandas as pd
+
+                shifted[key] = (
+                    (pd.Timestamp(child) + pd.Timedelta(days=days)).date().isoformat()
+                )
+            else:
+                shifted[key] = _shift_dates(child, days=days)
+        return shifted
+    if isinstance(value, list):
+        return [_shift_dates(child, days=days) for child in value]
+    return value
+
+
+def assert_metamorphic_relation(
+    family: str,
+    base_answer: dict[str, Any],
+    variant_answer: dict[str, Any],
+    *,
+    variant_kind: str,
+    date_shift_days: int,
+) -> None:
+    expected = (
+        base_answer
+        if variant_kind == "row_order_shuffle"
+        else _shift_dates(base_answer, days=date_shift_days)
+    )
+    if family.startswith("m5_"):
+        assert_m5_answers_match(expected, variant_answer)
+    else:
+        assert_favorita_answers_match(expected, variant_answer)
+
+
+def assert_visible_leaf_coverage(
+    agent_task: dict[str, Any],
+    gold_row: dict[str, Any],
+) -> None:
+    schema = agent_task["expected_output_schema"]
+    required = set(schema.get("required") or [])
+    scoring = gold_row["gold_answer"]
+    covered = {str(spec["path"]) for spec in scoring.get("exact_answers") or []}
+    covered.update(str(spec["path"]) for spec in scoring.get("numeric_answers") or [])
+    covered.update(
+        str(spec["path"])
+        for spec in (scoring.get("temporal") or {}).get("windows") or []
+    )
+    if required != covered:
+        raise AssertionError(
+            f"visible leaf coverage mismatch: required={sorted(required)} "
+            f"covered={sorted(covered)}"
+        )
+
+
+def _wrong_value(value: Any) -> Any:
+    if isinstance(value, bool):
+        return not value
+    if isinstance(value, int):
+        return value + 1
+    if isinstance(value, float):
+        return value + max(abs(value) * 0.1, 1.0)
+    if isinstance(value, str):
+        return value + "__wrong"
+    if isinstance(value, dict) and {"start", "end"} <= set(value):
+        changed = dict(value)
+        changed["start"] = "1900-01-01"
+        return changed
+    raise TypeError(f"cannot mutate visible value: {value!r}")
+
+
+def assert_scorer_mutations_fail(
+    agent_task: dict[str, Any],
+    gold_row: dict[str, Any],
+    full_answer: dict[str, Any],
+    *,
+    family: str,
+) -> int:
+    task = join_agent_gold([agent_task], [gold_row])[0]
+    correct = visible_answer(family, full_answer)
+    correct_result = {"final_answer": json.dumps(correct, allow_nan=False)}
+    if evaluate_one(task, correct_result)["status"] != "pass":
+        raise AssertionError(f"correct visible answer did not pass: {task['task_id']}")
+
+    mutations: list[dict[str, Any] | str] = []
+    for field, value in correct.items():
+        changed = deepcopy(correct)
+        changed[field] = _wrong_value(value)
+        mutations.append(changed)
+    missing = deepcopy(correct)
+    missing.pop(next(iter(missing)))
+    mutations.append(missing)
+    extra = {**correct, "fabricated": 1}
+    mutations.append(extra)
+    numeric_fields = [
+        field for field, value in correct.items() if isinstance(value, float)
+    ]
+    if numeric_fields:
+        nonfinite = deepcopy(correct)
+        nonfinite[numeric_fields[0]] = math.nan
+        mutations.append(json.dumps(nonfinite, allow_nan=True))
+
+    for mutation in mutations:
+        text = mutation if isinstance(mutation, str) else json.dumps(mutation)
+        if evaluate_one(task, {"final_answer": text})["status"] == "pass":
+            raise AssertionError(
+                f"scorer mutation passed for {task['task_id']}: {text}"
+            )
+    return len(mutations)
+
+
+def assert_agent_artifacts_safe(agent_tasks: list[dict[str, Any]]) -> None:
+    serialized = json.dumps(agent_tasks, ensure_ascii=False, sort_keys=True).casefold()
+    for task in agent_tasks:
+        assert_agent_safe_task(task)
+    forbidden_literals = (
+        "semantic_task_group_id",
+        "full_oracle_answer",
+        "hidden_checkpoints",
+        "checkpoint_contract",
+        "gold_answer",
+        "gold_program",
+    )
+    leaked = [literal for literal in forbidden_literals if literal in serialized]
+    if leaked:
+        raise AssertionError("agent artifact leakage: " + ", ".join(leaked))

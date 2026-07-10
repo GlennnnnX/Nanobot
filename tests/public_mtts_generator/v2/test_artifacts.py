@@ -1,0 +1,225 @@
+from __future__ import annotations
+
+import json
+from copy import deepcopy
+from pathlib import Path
+
+from hybrid_benchmark.task_views import assert_agent_safe_task
+from public_mtts_generator.v2.artifacts import (
+    _oracle_agreement,
+    build_task_artifacts,
+    output_schema,
+    visible_answer,
+    write_human_audit_checklist,
+)
+from public_mtts_generator.v2.metamorphic import (
+    date_shift_bundle,
+    row_order_shuffle_bundle,
+)
+from public_mtts_generator.v2.sources import rank_contexts
+
+
+def _bundle(root: Path) -> None:
+    root.mkdir()
+    (root / "sales.csv").write_text(
+        "item_id,dept_id,store_id,d_1\nI1,D1,S1,2\n",
+        encoding="utf-8",
+    )
+    (root / "calendar.csv").write_text(
+        "d,date,wm_yr_wk\nd_1,2020-01-01,1\n",
+        encoding="utf-8",
+    )
+    (root / "prices.csv").write_text(
+        "store_id,item_id,wm_yr_wk,sell_price\nS1,I1,1,2\n",
+        encoding="utf-8",
+    )
+
+
+def test_compact_agent_answer_hides_full_checkpoints_and_group_id(
+    tmp_path: Path,
+) -> None:
+    bundle = tmp_path / "bundle"
+    _bundle(bundle)
+    full = {
+        "store_id": "S1",
+        "dept_id": "D1",
+        "previous_window": {"start": "2020-01-01", "end": "2020-01-07"},
+        "current_window": {"start": "2020-01-08", "end": "2020-01-14"},
+        "previous_revenue": 100.0,
+        "current_revenue": 75.0,
+        "revenue_delta": -25.0,
+        "pct_change": -0.25,
+    }
+    agent, gold = build_task_artifacts(
+        family="m5_revenue_window_extrema",
+        dataset="m5",
+        context={"store_id": "S1"},
+        bundle_dir=bundle,
+        bundle_rel_dir=Path("task_data/opaque"),
+        table_roles={
+            "sales": "sales.csv",
+            "calendar": "calendar.csv",
+            "prices": "prices.csv",
+        },
+        oracle_spec={
+            "family": "m5_revenue_window_extrema",
+            "tables": {
+                "sales": "sales.csv",
+                "calendar": "calendar.csv",
+                "prices": "prices.csv",
+            },
+            "day_start": "d_1",
+            "day_end": "d_14",
+            "store_id": "S1",
+        },
+        full_answer=full,
+        oracle_answer=full,
+        semantic_group_id="sg_hidden",
+        variant_kind="base",
+        date_shift_days=0,
+        source_hashes={"fixture": "a" * 64},
+    )
+
+    assert_agent_safe_task(agent)
+    serialized = json.dumps(agent, sort_keys=True)
+    assert "sg_hidden" not in serialized
+    assert "full_oracle_answer" not in serialized
+    assert "m5_revenue_window_extrema" not in serialized
+    assert agent["expected_output_schema"]["required"] == [
+        "dept_id",
+        "previous_window",
+        "current_window",
+        "pct_change",
+    ]
+    assert visible_answer("m5_revenue_window_extrema", full) == {
+        "dept_id": "D1",
+        "previous_window": full["previous_window"],
+        "current_window": full["current_window"],
+        "pct_change": -0.25,
+    }
+    assert gold["provenance"]["semantic_task_group_id"] == "sg_hidden"
+    checkpoints = gold["gold_program"]["checkpoint_contract"]
+    assert [row["checkpoint"] for row in checkpoints] == [
+        "selected_entity",
+        "selected_adjacent_windows",
+        "window_revenue_arithmetic",
+        "final_metric",
+    ]
+    assert checkpoints[2]["values"]["revenue_delta"] == -25.0
+
+    noisy_oracle = deepcopy(full)
+    noisy_oracle["pct_change"] += 7e-12
+    noisy_agent, noisy_gold = build_task_artifacts(
+        family="m5_revenue_window_extrema",
+        dataset="m5",
+        context={"store_id": "S1"},
+        bundle_dir=bundle,
+        bundle_rel_dir=Path("task_data/opaque"),
+        table_roles={
+            "sales": "sales.csv",
+            "calendar": "calendar.csv",
+            "prices": "prices.csv",
+        },
+        oracle_spec={
+            "family": "m5_revenue_window_extrema",
+            "tables": {
+                "sales": "sales.csv",
+                "calendar": "calendar.csv",
+                "prices": "prices.csv",
+            },
+            "day_start": "d_1",
+            "day_end": "d_14",
+            "store_id": "S1",
+        },
+        full_answer=full,
+        oracle_answer=noisy_oracle,
+        semantic_group_id="sg_hidden",
+        variant_kind="base",
+        date_shift_days=0,
+        source_hashes={"fixture": "a" * 64},
+    )
+    assert noisy_agent == agent
+    assert noisy_gold == gold
+
+
+def test_all_v2_output_schemas_are_small_and_closed() -> None:
+    families = {
+        "m5_revenue_window_extrema": 4,
+        "m5_same_store_price_adjusted": 3,
+        "favorita_contiguous_promotion_lift": 4,
+        "favorita_transaction_shapley_decomposition": 5,
+    }
+    for family, maximum_fields in families.items():
+        schema = output_schema(family)
+        assert schema["additionalProperties"] is False
+        assert len(schema["required"]) <= maximum_fields
+
+
+def test_context_ranking_and_metamorphic_writes_are_deterministic(
+    tmp_path: Path,
+) -> None:
+    contexts = [{"store_id": "B"}, {"store_id": "A"}, {"store_id": "C"}]
+    first = rank_contexts(
+        "m5_revenue_window_extrema",
+        contexts,
+        key_fields=("store_id",),
+    )
+    second = rank_contexts(
+        "m5_revenue_window_extrema",
+        list(reversed(contexts)),
+        key_fields=("store_id",),
+    )
+    assert first == second
+
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "train.csv").write_text(
+        "date,x\n2020-01-01,a\n2020-01-02,b\n2020-01-03,c\n",
+        encoding="utf-8",
+    )
+    shuffled_a = tmp_path / "shuffle-a"
+    shuffled_b = tmp_path / "shuffle-b"
+    row_order_shuffle_bundle(source, shuffled_a, seed=7)
+    row_order_shuffle_bundle(source, shuffled_b, seed=7)
+    assert (shuffled_a / "train.csv").read_bytes() == (
+        shuffled_b / "train.csv"
+    ).read_bytes()
+
+    shifted = tmp_path / "shifted"
+    date_shift_bundle(source, shifted, dataset="favorita", days=364)
+    assert "2020-12-30" in (shifted / "train.csv").read_text(encoding="utf-8")
+
+
+def test_human_audit_checklist_requires_independent_gold_review(tmp_path: Path) -> None:
+    path = tmp_path / "audit.csv"
+    write_human_audit_checklist(
+        path,
+        [
+            {
+                "task_id": "public_mtts:v2:test",
+                "dataset": "m5",
+                "family": "m5_revenue_window_extrema",
+                "variant_kind": "base",
+            }
+        ],
+    )
+
+    header = path.read_text(encoding="utf-8").splitlines()[0].split(",")
+    for field in (
+        "question_oracle_equivalent",
+        "blind_recompute_match",
+        "winner_runner_up_verified",
+        "checkpoint_arithmetic_verified",
+        "boundary_and_tiebreak_verified",
+    ):
+        assert field in header
+
+
+def test_oracle_evidence_canonicalizes_tolerance_noise_and_signed_zero() -> None:
+    agreement = _oracle_agreement(
+        {"zero": 0.0, "value": 1.0},
+        {"zero": -1e-12, "value": 1.0 + 7e-12},
+    )
+
+    assert agreement["primary_answer_sha256"] == agreement["duckdb_answer_sha256"]
+    assert agreement["numeric_comparison"]["max_absolute_difference"] == 0.0

@@ -1,0 +1,81 @@
+# Public MTTS Generator v2
+
+这个 path 用于生成 validity-first 的 20-task pilot。它不扩展 legacy
+`generate_tasks.py`，而是固定四个修复后 family：
+
+- `m5_revenue_window_extrema`
+- `m5_same_store_price_adjusted`
+- `favorita_contiguous_promotion_lift`
+- `favorita_transaction_shapley_decomposition`
+
+核心目标不是靠复杂 JSON 难倒模型，而是让难度来自真实的 multi-table
+operator chain：join、grain normalization、fixed-horizon candidate search、window
+comparison、control/baseline construction、decomposition 和 deterministic
+selection。Agent-visible final answer 只保留 3–5 个 top-level fields；完整
+arithmetic 和 ordered checkpoint contract 只进入 evaluator-only
+`gold_key*.jsonl`，当前不作为 headline trajectory score。
+
+## Gold validity
+
+每题先从 source-shaped CSV bundle 运行 Pandas primary executor，再由 DuckDB SQL
+independent implementation 从同一 physical bundle 和 `oracle_spec` 执行 full
+candidate search。DuckDB 不读取 Pandas winner 或 answer。Generator 还执行：
+
+- 每张 required table 的 missing-file rejection；
+- role-exclusive value counterfactual dependence 与 join-key presence；
+- row-order invariance 与 +364-day temporal equivariance；
+- wrong selection / numeric / window / schema / non-finite scorer mutations；
+- agent artifact leakage scan；
+- non-empty table / join / operator-depth gate；
+- physical bundle 上 `scanned entities >= 5`、`scanned windows >= 3`、
+  `eligible candidates >= 3`。
+
+Favorita promotion context 只从 `GROCERY I` / `BEVERAGES` 中选择；context 按
+`SHA256(seed|family|context)` 排序并取前 5 个通过 gate 的结果。每题固定
+materialize 6 个 stores（最多 4 个 target stores，加 distractors）和两个
+distractor families。拒绝的 context 会写入 manifest/report。
+
+## Run
+
+```bash
+python -m public_mtts_generator.v2.generate_pilot \
+  --output-root outputs/public_mtts_v2_pilot \
+  --m5-root data/raw/m5 \
+  --favorita-root data/raw/favorita \
+  --favorita-train-cache /path/to/favorita_2017-04-24_2017-08-13.parquet
+```
+
+`--favorita-train-cache` 是 caller-provided fixed-date local cache；generator 不
+自动证明它与 raw `train.csv` 等价，但 manifest 同时记录 raw train 和 cache
+SHA256。Exact runtime pins 见 `requirements-v2.txt`。
+
+输出固定包含：
+
+```text
+agent_tasks.jsonl
+gold_key.jsonl
+metamorphic_agent_tasks.jsonl
+metamorphic_gold_key.jsonl
+task_data/<opaque-id>/*.csv
+generation_manifest.json
+validation_report.json
+human_audit_checklist.csv
+README.md
+```
+
+`human_audit_checklist.csv` 默认全部是 `pending`。Automated gate 通过不等于
+human sign-off；完成真实人工审计和至少 3 次 baseline calibration 前，不打开
+P2 locked test，也不运行 P3 headline skill ablation。
+
+Determinism 不由单次 `validation_report.json` 宣称；release gate 必须对相同
+source/config/seed 的两次独立生成做 byte-level comparison。
+
+## Checkpoint policy
+
+当前 pilot 使用 hidden checkpoints：最终回答保持短，gold 中按顺序保留
+`selection → window/event → aggregation/control → final metric/conclusion`。这样可
+分别统计中间能力，又不会强迫某一种 Agent scaffold 按固定对话协议交卷。
+
+后续可以在同一 semantic task 上增加一个小规模 interactive-checkpoint overlay，
+但它应作为 secondary protocol：否则会把 scaffold orchestration failure 与
+multi-table temporal reasoning failure 混在同一个 headline score 中。

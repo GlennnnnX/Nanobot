@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+GENERATOR_VERSION = "public_mtts_generator_v2.0"
+GENERATOR_SEED = 20260710
+DATE_SHIFT_DAYS = 364
+
+
+@dataclass(frozen=True)
+class FamilySpec:
+    family: str
+    dataset: str
+    horizon_start: str
+    horizon_end: str
+    required_table_roles: tuple[str, ...]
+    required_join_count: int
+    minimum_entities: int = 5
+    minimum_windows: int = 3
+
+
+FAMILY_SPECS = {
+    "m5_revenue_window_extrema": FamilySpec(
+        family="m5_revenue_window_extrema",
+        dataset="m5",
+        horizon_start="d_1800",
+        horizon_end="d_1883",
+        required_table_roles=("sales", "calendar", "prices"),
+        required_join_count=2,
+    ),
+    "m5_same_store_price_adjusted": FamilySpec(
+        family="m5_same_store_price_adjusted",
+        dataset="m5",
+        horizon_start="d_1800",
+        horizon_end="d_1911",
+        required_table_roles=("sales", "calendar", "prices"),
+        required_join_count=2,
+    ),
+    "favorita_contiguous_promotion_lift": FamilySpec(
+        family="favorita_contiguous_promotion_lift",
+        dataset="favorita",
+        horizon_start="2017-04-24",
+        horizon_end="2017-08-13",
+        required_table_roles=("train", "items", "stores"),
+        required_join_count=2,
+    ),
+    "favorita_transaction_shapley_decomposition": FamilySpec(
+        family="favorita_transaction_shapley_decomposition",
+        dataset="favorita",
+        horizon_start="2017-05-22",
+        horizon_end="2017-08-13",
+        required_table_roles=("train", "items", "stores", "transactions"),
+        required_join_count=3,
+    ),
+}

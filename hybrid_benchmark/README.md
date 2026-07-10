@@ -14,7 +14,8 @@
 - project evaluator-only keys into `outputs/benchmark_pool/gold_key.jsonl`
 - render `outputs/benchmark_pool/benchmark_pool_summary.md`
 - run the pool through `nanobot agent`
-- score Nanobot outputs with an MVP deterministic evaluator
+- score Nanobot outputs with a component-complete deterministic evaluator
+- bind official run/evaluation/summary artifacts through immutable manifests
 
 ## Methodology Boundary
 
@@ -51,6 +52,8 @@ outputs/public_mtts/public_mtts_tasks.jsonl
 
 Recipe-only smoke or balanced hard-set batches may point the source registry at another generated JSONL, such as `outputs/public_mtts_recipe_diversity30_YYYYMMDD/public_mtts_tasks.jsonl`. The pool layer still treats it as the same `public_mtts` source: generation, bounded source-shaped CSV packaging, and gold recomputation stay in `public_mtts_generator/`.
 
+新的 validity-first 20-task pilot 位于 `public_mtts_generator/v2/`，原生输出独立的 `agent_tasks.jsonl` / `gold_key.jsonl`，可以不经过 combined authoring pool 直接进入 official runner/evaluator。V2 final answer 只有 3–5 个字段；完整 arithmetic 与 ordered checkpoint contract 只保存在 evaluator-only gold。详情见 `public_mtts_generator/v2/README.md`。
+
 M5 / Favorita raw CSV loading and hard episode mining live in:
 
 ```text
@@ -70,6 +73,8 @@ Do not point `input_files` at full M5/Favorita raw CSV files; `run_nanobot_pool`
 `public_mtts` generated task ids are stable across `--max-tasks` expansion. When growing a baseline slice, pass explicit `--ids`; file order may include newly mined tasks between older id ranges, and `--limit N` should not be used as a proxy for a previously run slice.
 
 Current deterministic recipe families cover M5 rolling-window, hierarchy reversal, and price-lag controls plus Favorita promotion uplift, transaction normalization, and oil/holiday event-window comparisons. Favorita promotion recipes use a vectorized global top-k for `largest_abs_promotion_uplift` within the mined frame. For long-lived benchmark updates, run a small family-balanced smoke batch first and require `gold_recomputed_from_bounded_input=True` before expanding to a 100-task baseline.
+
+Legacy families 和 v2 pilot 是两条不同的 artifact lineage。V2 只有 4 个修复后 family：`m5_revenue_window_extrema`、`m5_same_store_price_adjusted`、`favorita_contiguous_promotion_lift`、`favorita_transaction_shapley_decomposition`；在 human audit 与 baseline calibration gate 完成前，其 `reporting.headline_eligible=false`，不能因为 automated validation 通过就提前计入 headline。
 
 After a public_mtts baseline run is scored, use `python3 -m public_mtts_generator.hard_candidates` to build hard-task candidate JSONL / Markdown artifacts. That builder is source-specific: it recomputes each generated task's `gold_answer` from the bounded multi-table `task_data` bundle and records `harness_clean`, `failure_attribution`, `score_failure_type`, and `skill_optimization_candidate` fields for downstream baseline-vs-intervention experiments. Slow correct runs can still be hard candidates when they consume most of the timeout budget. Final-answer control failures such as `missing_final_answer`, `empty_final_response`, and `empty_content_length_exhausted` are classified separately from scorer failures such as `schema_mismatch`, `numeric_mismatch`, `temporal_window_mismatch`, `evidence_table_mismatch`, and `evidence_column_mismatch`.
 
@@ -117,9 +122,37 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
   --workspace outputs/hybrid_benchmark_nanobot_workspace \
   --limit 1 \
   --out outputs/nanobot_results.jsonl \
+  --run-id hybrid-smoke-r1 \
+  --manifest outputs/experiment_manifest.json \
   --timeout-s 300 \
-  --incremental \
-  --resume
+  --incremental
+```
+
+Runner 会在模型调用前写出 immutable `experiment_manifest.json`，绑定 git state、selected task/input hashes、resolved model/provider config、prompt/card hashes、runtime settings 与 evaluator hash。非 `--resume` run 不覆盖已有 manifest/results；中断后用完全相同的命令追加 `--resume`，任一 lineage drift 都会拒绝继续。
+
+每题无论顺序或并发执行都使用独立目录和 session：
+
+```text
+<workspace>/runs/<run_id>/tasks/<hashed-task-slug>/
+```
+
+这是 directory/session isolation，不是 OS sandbox。Task slug 同时包含 sanitized label 与 hash，避免不同 `task_id` 清洗后碰撞。
+
+运行不在 repo root 下的 v2 pilot 时，必须让相对 `input_files` 解析到 pilot directory，并绑定 generator manifest：
+
+```bash
+python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
+  --pool outputs/public_mtts_v2_pilot/agent_tasks.jsonl \
+  --input-root outputs/public_mtts_v2_pilot \
+  --source-manifest outputs/public_mtts_v2_pilot/generation_manifest.json \
+  --config nanobot_probe/configs/volcengine_no_thinking_100k.json \
+  --workspace outputs/public_mtts_v2_pilot/baseline_workspace \
+  --out outputs/public_mtts_v2_pilot/baseline_results.jsonl \
+  --run-id public-mtts-v2-pilot-r1 \
+  --manifest outputs/public_mtts_v2_pilot/baseline_experiment_manifest.json \
+  --timeout-s 600 \
+  --parallel-workers 3 \
+  --incremental
 ```
 
 Useful filters:
@@ -149,11 +182,11 @@ Public MTTS profiles 分层如下：
 
 ## Plan A Stratified Baseline
 
-Use a fixed stratified task slice before comparing baseline and intervention profiles. By default, this excludes `private_telecom` and `ts_skill`, then takes the same number of rows from each remaining public source in file order.
+Use a fixed stratified task slice before comparing baseline and intervention profiles. Planner 默认读取 gold-free `agent_tasks.jsonl` 并遵守每题 `reporting.headline_eligible`；headline-ineligible sources/families 留在 auxiliary pool，但不会进入默认 plan。`--include-sources` 不会绕过 policy，只有显式 `--include-headline-ineligible` 才会生成 auxiliary plan。
 
 ```bash
 python3 -m hybrid_benchmark.scripts.plan_stratified_baseline \
-  --pool outputs/benchmark_pool/benchmark_pool.jsonl \
+  --pool outputs/benchmark_pool/agent_tasks.jsonl \
   --out-dir outputs/benchmark_pool/public50_baseline_plan \
   --per-source 10
 ```
@@ -173,14 +206,15 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
   --config nanobot_probe/configs/volcengine_no_thinking_100k.json \
   --workspace outputs/benchmark_pool/public50_baseline_workspace \
   --out outputs/benchmark_pool/public50_baseline_results.jsonl \
+  --run-id public50-baseline-r1 \
+  --manifest outputs/benchmark_pool/public50_baseline_experiment_manifest.json \
   --ids "$IDS" \
   --timeout-s 300 \
   --incremental \
-  --resume \
   --parallel-workers 3
 ```
 
-`--incremental` appends each result as it finishes, `--resume` skips task ids already present in `--out`, and `--parallel-workers` runs tasks in per-task child workspaces under `parallel_workspaces/`.
+`--incremental` appends each result as it finishes. 中断后追加 `--resume`；只有 result row lineage 与 manifest 中该 task 的 run/session/workspace/prompt identity 完全一致时才会跳过，不能拿另一轮同名 `task_id` 的结果续跑。
 
 ## Evaluate Results
 
@@ -188,16 +222,18 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
 python3 -m hybrid_benchmark.scripts.evaluate_results \
   --agent-tasks outputs/benchmark_pool/agent_tasks.jsonl \
   --gold-key outputs/benchmark_pool/gold_key.jsonl \
-  --results outputs/nanobot_results.jsonl \
-  --out outputs/evaluation_scores.jsonl
+  --results outputs/benchmark_pool/public50_baseline_results.jsonl \
+  --manifest outputs/benchmark_pool/public50_baseline_experiment_manifest.json \
+  --evaluation-manifest outputs/benchmark_pool/public50_baseline_evaluation_manifest.json \
+  --out outputs/benchmark_pool/public50_baseline_scores.jsonl
 ```
 
-Evaluator 会先对 `agent_tasks`、`gold_key` 和 `results` 做 exact one-to-one `task_id` join；duplicate、missing 或 unknown IDs 会直接报错，不会静默跳过。
+Official evaluator 会先验证 run manifest identity、当前 evaluator hash 与 result lineage，再对 `agent_tasks`、`gold_key` 和 `results` 做 exact one-to-one `task_id` join；duplicate、missing 或 unknown IDs 会直接报错，不会静默跳过。成功后写出 `evaluation_manifest.json`，绑定本次 agent/gold/results/scores slice hashes。
 
 The evaluator is conservative and deterministic:
 
 - `numeric` compares the first parsed number to `gold_answer` using `validation.numeric_tolerance`
-- `raw_json` checks that the parsed final answer is one JSON value, validates `expected_output_schema` / `input_context.expected_output_schema` when present, then checks `gold_answer.numeric_answers`, `gold_answer.temporal.windows`, and evidence `required_tables` / `required_columns` deterministically; failed checks include `failure_type` tags such as `schema_mismatch`, `numeric_mismatch`, `temporal_window_mismatch`, `evidence_table_mismatch`, and `evidence_column_mismatch`
+- `raw_json` rejects non-finite JSON, validates the visible schema, then collects all applicable `selection` / `numeric` / `temporal` / `evidence` / `causal` failures instead of short-circuiting at the first failure; `failure_types`、`failures` 和 `components` 保留完整诊断
 - `raw_json` stays path-strict by default; optional `validation.semantic_alias_review` plus configured alias paths only returns `needs_review`, never automatic pass
 - `ranked_list` checks whether the top expected item appears in the final answer
 - `interval` checks gold/evidence interval terms when they are available
@@ -206,16 +242,32 @@ The evaluator is conservative and deterministic:
 
 Runner output includes `final_answer` and `final_answer_source`. It prefers the last assistant `Final answer:` from the Nanobot session trajectory, then falls back to wrapped stdout.
 
+Legacy combined `--pool` 或没有 run manifest 的旧结果只能显式加 `--allow-unmanifested`。这种 score 标记为 `unmanifested_auxiliary`，不能进入 official headline。
+
 ## Summarize Results
 
 ```bash
 python3 -m hybrid_benchmark.scripts.summarize_results \
-  --results outputs/benchmark_pool/nanobot_public_30_results.jsonl \
-  --scores outputs/benchmark_pool/nanobot_public_30_scores.jsonl \
-  --out outputs/benchmark_pool/nanobot_public_30_summary.md
+  --results outputs/benchmark_pool/public50_baseline_results.jsonl \
+  --scores outputs/benchmark_pool/public50_baseline_scores.jsonl \
+  --manifest outputs/benchmark_pool/public50_baseline_experiment_manifest.json \
+  --evaluation-manifest outputs/benchmark_pool/public50_baseline_evaluation_manifest.json \
+  --out outputs/benchmark_pool/public50_baseline_summary.md
 ```
 
-The run summary reports source counts, `run_status`, `run_error`, evaluator status, per-source matrix, and runner failure examples. It is a harness-level report only; it does not reinterpret domain correctness or provide source-specific solving hints.
+Summary 只有在 run/evaluation manifests 与 results/scores 全部相互绑定时才生成 headline statistics，并同时报告 all-source、headline-only、policy exclusion reasons、`run_status`、`run_error`、evaluator status 和 failure examples。历史结果必须显式加 `--allow-unmanifested`，报告只保留 auxiliary view，不给 headline number。
+
+## P2/P3 Gate
+
+V2 automated gate 通过后仍不能直接跑 skill headline experiment。必须先完成：
+
+- `human_audit_checklist.csv` 真实 reviewer sign-off；
+- baseline 至少 3 repeats，provider/runtime failure 不高于 5%；
+- parse+schema pass 至少 90%；
+- strict pass 建议在 5%–50%；
+- 不允许单一 contract failure 占全部失败 70% 以上。
+
+Gate 未满足时可以继续检查或实现 split tooling，但不得打开 locked test，也不得运行 P3 headline ablation。P2 以 `semantic_task_group_id` 为 split unit，base 与两个 metamorphic variants 永远同 split；P3 继续保持 baseline harness 与 skill intervention 分离。
 
 ## Registry Layout
 
