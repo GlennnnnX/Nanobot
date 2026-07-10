@@ -31,9 +31,9 @@
       "type": "string",
       "enum": ["free_form", "numeric", "sql", "interval", "ranked_list", "raw_json"]
     },
-    "expected_output_schema": {},
+    "expected_output_schema": {"type": "object"},
     "output_mode": {"type": "string"},
-    "reporting": {}
+    "reporting": {"type": "object"}
   },
   "additionalProperties": false
 }

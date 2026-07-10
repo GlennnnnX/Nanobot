@@ -79,7 +79,6 @@ def _normalize_generator_row(
         "input_files": [str(path) for path in _as_list(row.get("data_files"))],
         "input_context": {
             "source": "telecom_benchmark_generator",
-            "task_family": row.get("task_family"),
         },
         "gold_answer": deepcopy(row.get("gold_answer")),
         "gold_evidence": _as_list(deepcopy(row.get("gold_evidence"))),
@@ -103,6 +102,8 @@ def _normalize_generator_row(
         "metadata": deepcopy(row.get("metadata") or {}),
         "scoring": scoring,
     }
+    if expected_schema is None:
+        task.pop("expected_output_schema")
     return task
 
 
@@ -126,7 +127,10 @@ class PrivateTelecomAdapter:
             if not isinstance(row, dict):
                 return _skip(source_name)
             if _is_canonical_task(row):
-                task = row
+                task = deepcopy(row)
+                input_context = task.get("input_context")
+                if isinstance(input_context, dict):
+                    input_context.pop("task_family", None)
             elif _is_generator_row(row):
                 task = _normalize_generator_row(
                     row,

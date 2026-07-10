@@ -1062,21 +1062,22 @@ def test_cli_writes_matching_scores(monkeypatch, tmp_path: Path, capsys) -> None
     write_jsonl(
         pool_path,
         [
-            numeric_task(),
             {
-                "task_id": "missing-result",
-                "answer_contract": "raw_json",
-                "gold_answer": {},
-                "validation": {},
+                **numeric_task(),
+                "source": "fixture",
+                "source_item_id": "n1",
+                "split": "test",
+                "track": "business_multi_table_ts",
+                "question": "Return the value.",
+                "input_files": [],
+                "input_context": {},
+                "metrics": ["numeric"],
             },
         ],
     )
     write_jsonl(
         results_path,
-        [
-            {"task_id": "n1", "stdout": "10.05"},
-            {"task_id": "unknown", "stdout": "ignored"},
-        ],
+        [{"task_id": "n1", "stdout": "10.05"}],
     )
     monkeypatch.setattr(
         sys,

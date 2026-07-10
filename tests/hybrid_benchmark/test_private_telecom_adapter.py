@@ -47,7 +47,9 @@ def test_missing_private_file_skips_gracefully(tmp_path: Path) -> None:
 
 def test_existing_private_file_is_loaded(tmp_path: Path) -> None:
     raw_path = tmp_path / "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl"
-    write_jsonl(raw_path, [private_task()])
+    task = private_task()
+    task["input_context"]["task_family"] = "hidden_family"
+    write_jsonl(raw_path, [task])
     adapter = PrivateTelecomAdapter()
     result = adapter.load(
         root=tmp_path,
@@ -56,6 +58,7 @@ def test_existing_private_file_is_loaded(tmp_path: Path) -> None:
     )
     assert result.skipped is False
     assert result.tasks[0]["task_id"] == "private_telecom:001"
+    assert "task_family" not in result.tasks[0]["input_context"]
 
 
 def test_existing_noncanonical_private_file_skips_gracefully(tmp_path: Path) -> None:
@@ -112,6 +115,7 @@ def test_existing_generator_private_file_is_normalized(tmp_path: Path) -> None:
     assert task["skill_tags"] == ["output_contract"]
     assert task["required_skills"] == ["output_contract"]
     assert task["expected_output_schema"]["required"] == ["province"]
+    assert "task_family" not in task["input_context"]
 
 
 def test_existing_empty_private_file_skips_gracefully(tmp_path: Path) -> None:

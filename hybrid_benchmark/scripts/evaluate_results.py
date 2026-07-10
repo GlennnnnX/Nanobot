@@ -10,7 +10,7 @@ if __package__ in {None, ""}:
 
 from hybrid_benchmark.evaluator import evaluate_one
 from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
-from hybrid_benchmark.task_views import join_agent_gold
+from hybrid_benchmark.task_views import join_agent_gold, to_agent_task, to_gold_key
 
 
 DEFAULT_AGENT_TASKS_PATH = Path("outputs/benchmark_pool/agent_tasks.jsonl")
@@ -52,6 +52,30 @@ def _evaluate_exact(
     ]
 
 
+def _select_requested_tasks(
+    agent_tasks: list[dict],
+    gold_rows: list[dict],
+    raw_ids: str | None,
+) -> tuple[list[dict], list[dict]]:
+    if raw_ids is None:
+        return agent_tasks, gold_rows
+    wanted = {task_id.strip() for task_id in raw_ids.split(",") if task_id.strip()}
+    if not wanted:
+        raise ValueError("--ids must contain at least one task_id")
+    available = {
+        task["task_id"]
+        for task in agent_tasks
+        if isinstance(task.get("task_id"), str)
+    }
+    unknown = sorted(wanted - available)
+    if unknown:
+        raise ValueError(f"unknown --ids task_id: {','.join(unknown)}")
+    return (
+        [task for task in agent_tasks if task.get("task_id") in wanted],
+        [row for row in gold_rows if row.get("task_id") in wanted],
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--agent-tasks", type=Path)
@@ -62,26 +86,23 @@ def main() -> int:
         help="Legacy combined authoring pool input; do not use for agent execution.",
     )
     parser.add_argument("--results", type=Path, required=True)
+    parser.add_argument("--ids", help="Comma-separated task_ids to evaluate.")
     parser.add_argument("--out", type=Path, default=Path("outputs/evaluation_scores.jsonl"))
     args = parser.parse_args()
 
     if args.pool is not None:
         if args.agent_tasks is not None or args.gold_key is not None:
             parser.error("--pool cannot be combined with --agent-tasks or --gold-key")
-        tasks = {task["task_id"]: task for task in read_jsonl(args.pool)}
-        scores = [
-            evaluate_one(tasks[result["task_id"]], result)
-            for result in read_jsonl(args.results)
-            if result.get("task_id") in tasks
-        ]
+        authoring_tasks = read_jsonl(args.pool)
+        agent_tasks = [to_agent_task(task) for task in authoring_tasks]
+        gold_rows = [to_gold_key(task) for task in authoring_tasks]
     else:
         agent_tasks_path = args.agent_tasks or DEFAULT_AGENT_TASKS_PATH
         gold_key_path = args.gold_key or DEFAULT_GOLD_KEY_PATH
-        scores = _evaluate_exact(
-            read_jsonl(agent_tasks_path),
-            read_jsonl(gold_key_path),
-            read_jsonl(args.results),
-        )
+        agent_tasks = read_jsonl(agent_tasks_path)
+        gold_rows = read_jsonl(gold_key_path)
+    agent_tasks, gold_rows = _select_requested_tasks(agent_tasks, gold_rows, args.ids)
+    scores = _evaluate_exact(agent_tasks, gold_rows, read_jsonl(args.results))
     write_jsonl(args.out, scores)
     print(f"wrote {len(scores)} scores to {args.out}")
     return 0

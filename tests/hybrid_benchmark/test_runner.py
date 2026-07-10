@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -140,6 +141,18 @@ def test_build_prompt_includes_skill_guidance_when_requested(tmp_path: Path) -> 
     assert "Intervention skill guidance:" in prompt
     assert "Skill profile: public_mtts_v1" in prompt
     assert "## final_raw_json_guard" in prompt
+
+
+def test_build_prompt_does_not_direct_interval_tasks_to_context_windows(
+    tmp_path: Path,
+) -> None:
+    task = canonical_task(tmp_path)
+    task["answer_contract"] = "interval"
+    task["input_context"] = {"root_cause_window": ["09:00", "09:05"]}
+
+    prompt = build_prompt(task, [])
+
+    assert "use the windows in the input context" not in prompt
 
 
 def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path) -> None:
@@ -879,6 +892,44 @@ def test_cli_rejects_combined_task_before_execution(monkeypatch, tmp_path: Path)
     )
 
     with pytest.raises(ValueError, match=r"unsafe agent task ts_skill:unsafe.*gold_answer"):
+        main()
+    assert called is False
+
+
+def test_cli_rejects_nested_oracle_before_execution(monkeypatch, tmp_path: Path) -> None:
+    pool_path = tmp_path / "nested-unsafe.jsonl"
+    unsafe_task = to_agent_task(canonical_task(tmp_path, task_id="ts_skill:nested-unsafe"))
+    unsafe_task["input_context"] = {"rows": [{"oracle": {"gold_answer": 10}}]}
+    write_jsonl(pool_path, [unsafe_task])
+    called = False
+
+    def fake_run_task_with_nanobot(**kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("nested oracle must be rejected before execution")
+
+    monkeypatch.setattr(
+        "hybrid_benchmark.scripts.run_nanobot_pool.run_task_with_nanobot",
+        fake_run_task_with_nanobot,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nanobot_pool.py",
+            "--pool",
+            str(pool_path),
+            "--config",
+            str(tmp_path / "config.json"),
+            "--workspace",
+            str(tmp_path / "workspace"),
+        ],
+    )
+
+    with pytest.raises(
+        ValueError,
+        match=re.escape("$.input_context.rows[0].oracle"),
+    ):
         main()
     assert called is False
 

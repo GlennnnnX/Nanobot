@@ -281,7 +281,6 @@ def _task(
         "input_files": data_files,
         "input_context": {
             "source_dataset": source_dataset,
-            "task_family": family,
             "expected_output_schema": expected_output_schema,
         },
         "gold_answer": gold_answer,
@@ -593,25 +592,6 @@ def _bounded_favorita_source_tables(tables: DatasetTables, task: dict[str, Any])
     }
 
 
-def _join_graph(source_dataset: str, table_names: list[str]) -> list[dict[str, Any]]:
-    if source_dataset == "m5":
-        sales_name = next((name for name in table_names if name.startswith("sales_train_")), "sales_train_validation.csv")
-        return [
-            {"left": sales_name, "right": "calendar.csv", "keys": ["d"]},
-            {"left": sales_name, "right": "sell_prices.csv", "keys": ["store_id", "item_id"]},
-            {"left": "calendar.csv", "right": "sell_prices.csv", "keys": ["wm_yr_wk"]},
-        ]
-    if source_dataset == "favorita":
-        return [
-            {"left": "train.csv", "right": "items.csv", "keys": ["item_nbr"]},
-            {"left": "train.csv", "right": "stores.csv", "keys": ["store_nbr"]},
-            {"left": "train.csv", "right": "transactions.csv", "keys": ["date", "store_nbr"]},
-            {"left": "train.csv", "right": "oil.csv", "keys": ["date"]},
-            {"left": "train.csv", "right": "holidays_events.csv", "keys": ["date"]},
-        ]
-    return []
-
-
 def _source_tables_metadata(source_tables: dict[str, pd.DataFrame]) -> list[dict[str, Any]]:
     return [
         {
@@ -648,33 +628,10 @@ def _materialize_task_inputs(
             table_path = task_dir / table_name
             rows.to_csv(table_path, index=False)
             files.append(str(table_path.resolve()))
-        table_names = list(source_tables)
         table_metadata = _source_tables_metadata(source_tables)
-        join_graph = _join_graph(str(source_dataset or ""), table_names)
-        metadata_path = task_dir / "task_metadata.json"
-        metadata_path.write_text(
-            json.dumps(
-                {
-                    "task_id": task["task_id"],
-                    "source_dataset": source_dataset,
-                    "task_family": task.get("task_family"),
-                    "row_count": int(sum(len(rows) for rows in source_tables.values())),
-                    "source_tables": table_metadata,
-                    "join_graph": join_graph,
-                    "bounded": True,
-                    "source_shaped_tables": True,
-                },
-                ensure_ascii=False,
-                indent=2,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        files.append(str(metadata_path.resolve()))
         task["input_files"] = files
         task["data_files"] = files
         task.setdefault("input_context", {})["source_tables"] = table_metadata
-        task.setdefault("input_context", {})["join_graph"] = join_graph
         task.setdefault("input_context", {})["bounded_input_note"] = (
             "Input files are task-specific, source-shaped extracts from the local public dataset. "
             "They are not pre-joined; solve the task by joining the bounded tables."

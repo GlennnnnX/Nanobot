@@ -20,19 +20,37 @@ def _value_or_default(row: dict[str, Any], key: str, default: Any) -> Any:
     return row[key] if key in row else default
 
 
-SOURCE_CONTEXT_KEYS = (
-    "db_path",
-    "database_path",
-    "interaction_goal",
-    "turns",
-    "root_cause_window",
-    "effect_window",
-    "driver_ranking",
-    "incident_id",
-    "affected_services",
-)
-
 DEFAULT_EVIDENCE_KEYS = ("root_cause_window", "effect_window", "driver_ranking")
+
+
+def _project_public_context(
+    row: dict[str, Any],
+    allowed_keys: tuple[str, ...],
+) -> dict[str, Any]:
+    raw_context = row.get("input_context", {})
+    if not isinstance(raw_context, dict):
+        raise ValueError("public input_context must be an object")
+    context: dict[str, Any] = {}
+    for key in allowed_keys:
+        if key in raw_context:
+            context[key] = deepcopy(raw_context[key])
+        elif key in row:
+            context[key] = deepcopy(row[key])
+    return context
+
+
+def _project_public_files(
+    row: dict[str, Any],
+    allowed_names: tuple[str, ...],
+    allowed_suffixes: tuple[str, ...],
+) -> list[str]:
+    files: list[str] = []
+    for raw_path in _as_list(row.get("input_files")):
+        path = str(raw_path)
+        name = Path(path).name
+        if name in allowed_names or any(name.endswith(suffix) for suffix in allowed_suffixes):
+            files.append(path)
+    return files
 
 
 class PublicJsonlAdapter:
@@ -44,12 +62,18 @@ class PublicJsonlAdapter:
         default_metrics: list[str],
         default_failure_modes: list[str],
         external_evaluator_pending: bool = False,
+        public_context_keys: tuple[str, ...] = (),
+        public_file_names: tuple[str, ...] = (),
+        public_file_suffixes: tuple[str, ...] = (),
     ) -> None:
         self.track = track
         self.default_answer_contract = default_answer_contract
         self.default_metrics = default_metrics
         self.default_failure_modes = default_failure_modes
         self.external_evaluator_pending = external_evaluator_pending
+        self.public_context_keys = public_context_keys
+        self.public_file_names = public_file_names
+        self.public_file_suffixes = public_file_suffixes
 
     def load(self, *, root: Path, source_name: str, config: dict[str, Any]) -> AdapterResult:
         raw_path = resolve_under(root, str(config["raw_path"]))
@@ -99,12 +123,7 @@ class PublicJsonlAdapter:
         single_skill = row.get("skill") or row.get("category") or row.get("template")
         if single_skill and single_skill not in skill_tags:
             skill_tags = [*skill_tags, str(single_skill)]
-        input_context = deepcopy(dict(row["input_context"])) if "input_context" in row else {}
-        if "context" in row and "context" not in input_context:
-            input_context["context"] = deepcopy(row["context"])
-        for key in SOURCE_CONTEXT_KEYS:
-            if key in row and key not in input_context:
-                input_context[key] = deepcopy(row[key])
+        input_context = _project_public_context(row, self.public_context_keys)
         if "gold_evidence" in row:
             gold_evidence_value = row["gold_evidence"]
         elif "evidence" in row:
@@ -127,7 +146,11 @@ class PublicJsonlAdapter:
             "split": str(config.get("split", row.get("split", "test"))),
             "track": self.track,
             "question": str(row.get("question") or row.get("prompt") or row.get("goal") or ""),
-            "input_files": [str(path) for path in _as_list(row.get("input_files"))],
+            "input_files": _project_public_files(
+                row,
+                self.public_file_names,
+                self.public_file_suffixes,
+            ),
             "input_context": input_context,
             "gold_answer": deepcopy(row.get("gold_answer", row.get("answer", row.get("gold_sql")))),
             "gold_evidence": deepcopy(_as_list(gold_evidence_value)),

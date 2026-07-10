@@ -21,6 +21,10 @@ from hybrid_benchmark.adapters.ts_skill_adapter import TsSkillAdapter
 from hybrid_benchmark.io_utils import write_jsonl
 from hybrid_benchmark.models import AdapterResult
 from hybrid_benchmark.registry import load_registry
+from hybrid_benchmark.reporting_policy import (
+    effective_task_policy,
+    normalize_registry_policy,
+)
 from hybrid_benchmark.summary import build_summary_markdown
 from hybrid_benchmark.task_views import to_agent_task, to_gold_key
 from hybrid_benchmark.validation import merge_tasks, validate_tasks
@@ -72,6 +76,10 @@ def build_pool(
     for source_name, config in registry["sources"].items():
         if not config.get("enabled", False):
             continue
+        base_reporting, family_reporting = normalize_registry_policy(
+            source_name,
+            config,
+        )
         adapter_cls = ADAPTERS.get(source_name)
         if adapter_cls is None:
             skipped_sources[source_name] = "no adapter registered"
@@ -85,6 +93,13 @@ def build_pool(
             if strict_sources and source_name != "private_telecom":
                 raise FileNotFoundError(f"{source_name}: {skipped_sources[source_name]}")
             continue
+        for task in result.tasks:
+            task["reporting"] = effective_task_policy(
+                source_name,
+                task,
+                base_reporting,
+                family_reporting,
+            )
         failures = validate_tasks(result.tasks, base_dir=root)
         if failures:
             raise ValueError(json.dumps(failures, ensure_ascii=False, indent=2))

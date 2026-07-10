@@ -380,7 +380,14 @@ def test_public_mtts_generator_creates_canonical_hard_tasks(tmp_path: Path) -> N
     assert all(Path(path).exists() for row in rows for path in row["input_files"])
     assert all("task_data" in Path(path).parts for row in rows for path in row["input_files"])
     assert not any(Path(path).name == "observations.csv" for row in rows for path in row["input_files"])
-    assert all(row["metadata"]["table_depth"] == len(row["input_files"]) - 1 for row in rows)
+    assert all(row["metadata"]["table_depth"] == len(row["input_files"]) for row in rows)
+    assert all(
+        Path(path).name != "task_metadata.json"
+        for row in rows
+        for path in row["input_files"]
+    )
+    assert all("task_family" not in row["input_context"] for row in rows)
+    assert all("join_graph" not in row["input_context"] for row in rows)
 
     m5_task = next(row for row in rows if row["metadata"]["source_dataset"] == "m5")
     assert {"sales_train_validation.csv", "calendar.csv", "sell_prices.csv"}.issubset(
@@ -396,7 +403,7 @@ def test_public_mtts_generator_creates_canonical_hard_tasks(tmp_path: Path) -> N
         "oil.csv",
         "holidays_events.csv",
     }.issubset({Path(path).name for path in favorita_task["input_files"]})
-    assert favorita_task["input_context"]["join_graph"]
+    assert favorita_task["input_context"]["source_tables"]
 
 
 def test_public_mtts_generator_exposes_complete_nested_schema_without_gold_values(tmp_path: Path) -> None:
@@ -511,6 +518,10 @@ def test_hybrid_pool_ingests_public_mtts_source(tmp_path: Path) -> None:
                         "split": "generated",
                         "sample_limit": None,
                         "license_note": "fixture",
+                        "reporting": {
+                            "headline_eligible": False,
+                            "exclusion_reason": "legacy_fixture_auxiliary",
+                        },
                     }
                 }
             }
@@ -1235,6 +1246,10 @@ def test_public_mtts_empty_generated_file_is_gracefully_skipped(tmp_path: Path) 
                         "split": "generated",
                         "sample_limit": None,
                         "license_note": "fixture",
+                        "reporting": {
+                            "headline_eligible": False,
+                            "exclusion_reason": "empty_fixture_auxiliary",
+                        },
                     }
                 }
             }

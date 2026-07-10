@@ -11,4 +11,10 @@ class BirdInteractAdapter(PublicJsonlAdapter):
             default_metrics=["execution_accuracy"],
             default_failure_modes=["F16_multi_file_join_failure"],
             external_evaluator_pending=True,
+            public_context_keys=("selected_database", "runner_contract"),
+            public_file_suffixes=(
+                "_schema.txt",
+                "_kb.jsonl",
+                "_column_meaning_base.json",
+            ),
         )

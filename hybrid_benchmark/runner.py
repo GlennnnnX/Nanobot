@@ -170,8 +170,6 @@ def build_prompt(
         lines.append("For raw_json tasks, the text after `Final answer:` must be one parseable JSON value with no prose.")
     if task.get("answer_contract") == "sql":
         lines.append("For sql tasks, output the SQL query; if no database file is exposed, do not try to locate one.")
-    if task.get("answer_contract") == "interval":
-        lines.append("For interval tasks, use the windows in the input context when they are provided.")
     if skill_prompt.strip():
         lines.extend(
             [
