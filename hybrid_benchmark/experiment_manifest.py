@@ -56,6 +56,12 @@ _SENSITIVE_KEYS = {
 }
 _API_BASE_KEYS = {"apibase", "baseurl", "endpointurl"}
 _RUNTIME_CONFIG_KEYS = {"workspace"}
+_SOURCE_VERSION_KEYS = (
+    "dataset_version",
+    "generator_version",
+    "oracle_version",
+    "source_version",
+)
 
 
 def _sha256_bytes(value: bytes) -> str:
@@ -357,6 +363,92 @@ def _prompt_manifest(
     }
 
 
+def _task_index(tasks: list[dict[str, Any]]) -> dict[str, Any]:
+    by_task = {
+        str(task["task_id"]): {
+            "source": task.get("source"),
+            "track": task.get("track"),
+            "reporting": task.get("reporting"),
+        }
+        for task in tasks
+    }
+    return {"by_task": by_task, "aggregate_sha256": canonical_sha256(by_task)}
+
+
+def _runtime_plan_manifest(
+    *,
+    tasks: list[dict[str, Any]],
+    prompts: dict[str, str],
+    runtime_plan: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    task_ids = [str(task["task_id"]) for task in tasks]
+    expected_ids = set(task_ids)
+    observed_ids = set(runtime_plan)
+    if expected_ids != observed_ids:
+        missing = sorted(expected_ids - observed_ids)
+        unknown = sorted(observed_ids - expected_ids)
+        details = []
+        if missing:
+            details.append(f"missing={','.join(missing)}")
+        if unknown:
+            details.append(f"unknown={','.join(unknown)}")
+        raise ValueError(f"runtime plan/task task_id mismatch: {'; '.join(details)}")
+
+    tasks_by_id = {str(task["task_id"]): task for task in tasks}
+    normalized: dict[str, dict[str, Any]] = {}
+    for task_id in task_ids:
+        entry = runtime_plan[task_id]
+        if not isinstance(entry, dict):
+            raise ValueError(f"runtime plan entry must be an object: {task_id}")
+        prompt_hash = _sha256_text(prompts[task_id])
+        if entry.get("prompt_sha256") != prompt_hash:
+            raise ValueError(f"runtime prompt hash mismatch: {task_id}")
+        task = tasks_by_id[task_id]
+        for field in ("source", "track", "reporting"):
+            if entry.get(field) != task.get(field):
+                raise ValueError(f"runtime task metadata mismatch: {task_id}.{field}")
+        normalized[task_id] = sanitize_secrets(entry)
+    return {
+        "by_task": normalized,
+        "aggregate_sha256": canonical_sha256(normalized),
+    }
+
+
+def _artifact_entry(path: Path, *, root: Path) -> dict[str, Any]:
+    resolved = path.resolve()
+    if not resolved.is_file():
+        raise FileNotFoundError(f"manifest artifact not found: {resolved}")
+    return {
+        "path": _portable_path(resolved, root=root),
+        "size": resolved.stat().st_size,
+        "sha256": sha256_file(resolved),
+    }
+
+
+def _source_manifest_entries(
+    paths: list[Path],
+    *,
+    root: Path,
+) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
+    for path in paths:
+        resolved = path if path.is_absolute() else root / path
+        entry = _artifact_entry(resolved, root=root)
+        try:
+            payload = strict_json_loads(resolved.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+            raise ValueError(f"source manifest is invalid: {resolved}: {exc}") from exc
+        if not isinstance(payload, dict):
+            raise ValueError(f"source manifest must contain one object: {resolved}")
+        entry["versions"] = {
+            key: sanitize_secrets(payload[key])
+            for key in _SOURCE_VERSION_KEYS
+            if key in payload
+        }
+        entries.append(entry)
+    return entries
+
+
 def _skill_manifest(
     *,
     root: Path,
@@ -541,6 +633,9 @@ def build_experiment_manifest(
     prompts: dict[str, str],
     timeout_s: int,
     parallel_workers: int,
+    runtime_plan: dict[str, dict[str, Any]],
+    agent_tasks_path: Path,
+    source_manifest_paths: list[Path] | None = None,
     input_root: Path | None = None,
 ) -> dict[str, Any]:
     """Build a deterministic, secret-safe identity for one Nanobot run."""
@@ -560,6 +655,9 @@ def build_experiment_manifest(
     resolved_input_root = input_root
     if resolved_input_root is not None and not resolved_input_root.is_absolute():
         resolved_input_root = root / resolved_input_root
+    resolved_agent_tasks_path = (
+        agent_tasks_path if agent_tasks_path.is_absolute() else root / agent_tasks_path
+    )
 
     config = _load_nanobot_config(resolved_config_path)
     effective_runtime = _effective_runtime(config)
@@ -579,6 +677,7 @@ def build_experiment_manifest(
         "git": _git_manifest(root),
         "selected_task_ids": selected_task_ids,
         "agent_task_slice_sha256": canonical_sha256(tasks),
+        "task_index": _task_index(tasks),
         "inputs": _input_manifest(
             root=root,
             tasks=tasks,
@@ -602,6 +701,21 @@ def build_experiment_manifest(
             skill_prompt=skill_prompt,
         ),
         "prompts": _prompt_manifest(tasks=tasks, prompts=prompts),
+        "runtime_plan": _runtime_plan_manifest(
+            tasks=tasks,
+            prompts=prompts,
+            runtime_plan=runtime_plan,
+        ),
+        "artifacts": {
+            "agent_tasks": _artifact_entry(
+                resolved_agent_tasks_path,
+                root=root,
+            ),
+            "source_manifests": _source_manifest_entries(
+                list(source_manifest_paths or []),
+                root=root,
+            ),
+        },
         "runner": {
             "timeout_s": timeout_s,
             "parallel_workers": parallel_workers,
@@ -649,6 +763,30 @@ def _validate_identity(manifest: dict[str, Any], *, label: str) -> str:
     return declared
 
 
+def load_and_validate_manifest(path: Path) -> dict[str, Any]:
+    """Strictly load a stored run manifest and verify its self-identity."""
+    try:
+        value = strict_json_loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ValueError(f"stored manifest is invalid: {path}: {exc}") from exc
+    if not isinstance(value, dict):
+        raise ValueError(f"stored manifest must contain one object: {path}")
+    if value.get("manifest_schema_version") != MANIFEST_SCHEMA_VERSION:
+        raise ValueError(
+            f"unsupported manifest schema version: {value.get('manifest_schema_version')}"
+        )
+    _validate_identity(value, label="stored")
+    return value
+
+
+def verify_current_evaluator(manifest: dict[str, Any], *, root: Path) -> None:
+    """Fail if the current deterministic evaluator bundle differs from the run."""
+    declared = manifest.get("evaluator_sha256")
+    current = _evaluator_manifest(root.resolve())["aggregate_sha256"]
+    if declared != current:
+        raise ValueError(f"evaluator drift: manifest={declared} current={current}")
+
+
 def _changed_top_level_keys(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
     return sorted(
         key
@@ -667,13 +805,8 @@ def write_or_validate_manifest(
     if resume:
         if not path.exists():
             raise FileNotFoundError(f"resume manifest does not exist: {path}")
-        try:
-            existing = strict_json_loads(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
-            raise ValueError(f"stored manifest is invalid: {path}: {exc}") from exc
-        if not isinstance(existing, dict):
-            raise ValueError(f"stored manifest must contain one object: {path}")
-        old_identity = _validate_identity(existing, label="stored")
+        existing = load_and_validate_manifest(path)
+        old_identity = str(existing["identity_sha256"])
         if old_identity != new_identity:
             changed = ",".join(_changed_top_level_keys(existing, manifest)) or "unknown"
             raise ValueError(

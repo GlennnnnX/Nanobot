@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 import subprocess
 import sys
@@ -97,7 +98,11 @@ def test_raw_json_evaluator_rejects_non_finite_expected_gold(expected: object) -
         "answer_contract": "raw_json",
         "gold_answer": {
             "numeric_answers": [
-                {"path": "answer.value", "expected": expected, "relative_tolerance": 0.0}
+                {
+                    "path": "answer.value",
+                    "expected": expected,
+                    "relative_tolerance": 0.0,
+                }
             ]
         },
         "validation": {},
@@ -115,7 +120,11 @@ def test_raw_json_evaluator_rejects_non_finite_gold_tolerance() -> None:
         "answer_contract": "raw_json",
         "gold_answer": {
             "numeric_answers": [
-                {"path": "answer.value", "expected": 10.0, "relative_tolerance": math.nan}
+                {
+                    "path": "answer.value",
+                    "expected": 10.0,
+                    "relative_tolerance": math.nan,
+                }
             ]
         },
         "validation": {},
@@ -235,7 +244,9 @@ def test_raw_json_evaluator_checks_expected_schema_required_fields() -> None:
         "validation": {},
     }
 
-    scored = evaluate_one(task, {"final_answer": '{"answer": {"delta": -100.0}, "evidence": []}'})
+    scored = evaluate_one(
+        task, {"final_answer": '{"answer": {"delta": -100.0}, "evidence": []}'}
+    )
 
     assert scored["status"] == "fail"
     assert scored["failure_type"] == "schema_mismatch"
@@ -351,7 +362,9 @@ def test_raw_json_evaluator_aggregates_multi_failure_components() -> None:
     assert scored["components"]["evidence"]["status"] == "fail"
 
 
-def test_raw_json_component_parse_failure_marks_later_components_not_evaluated() -> None:
+def test_raw_json_component_parse_failure_marks_later_components_not_evaluated() -> (
+    None
+):
     task = {
         "task_id": "j2-component-parse-failure",
         "answer_contract": "raw_json",
@@ -511,6 +524,240 @@ def test_raw_json_evaluator_passes_when_evidence_terms_are_present() -> None:
 
     assert scored["status"] == "pass"
     assert scored["reason"] == "raw JSON structured specs matched"
+
+
+def test_raw_json_structured_evidence_rejects_cross_table_column_bindings() -> None:
+    task = {
+        "task_id": "structured-evidence-cross-binding",
+        "answer_contract": "raw_json",
+        "input_context": {
+            "source_tables": [
+                {"file": "train.csv", "columns": ["date", "unit_sales"]},
+                {"file": "transactions.csv", "columns": ["date", "transactions"]},
+            ]
+        },
+        "gold_answer": {
+            "evidence": {
+                "required_tables": ["train.csv", "transactions.csv"],
+                "required_columns": [
+                    "train.csv.unit_sales",
+                    "transactions.csv.transactions",
+                ],
+            }
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {
+            "final_answer": json.dumps(
+                {
+                    "evidence": [
+                        {
+                            "tables": ["train.csv"],
+                            "columns": ["transactions.csv.transactions"],
+                        },
+                        {
+                            "tables": ["transactions.csv"],
+                            "columns": ["train.csv.unit_sales"],
+                        },
+                    ]
+                }
+            )
+        },
+    )
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "evidence_column_mismatch"
+    assert "wrong table binding" in scored["reason"]
+
+
+def test_raw_json_structured_evidence_rejects_fabricated_visible_refs() -> None:
+    task = {
+        "task_id": "structured-evidence-fabricated",
+        "answer_contract": "raw_json",
+        "input_context": {
+            "source_tables": [
+                {"file": "train.csv", "columns": ["date", "unit_sales"]},
+            ]
+        },
+        "gold_answer": {
+            "evidence": {
+                "required_tables": ["train.csv"],
+                "required_columns": ["train.csv.unit_sales"],
+            }
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {
+            "final_answer": json.dumps(
+                {
+                    "evidence": [
+                        {
+                            "tables": ["train.csv", "train.csv.bak"],
+                            "columns": ["train.csv.unit_sales", "train.csv.fabricated"],
+                        }
+                    ]
+                }
+            )
+        },
+    )
+
+    assert scored["status"] == "fail"
+    assert scored["failure_types"] == [
+        "evidence_table_mismatch",
+        "evidence_column_mismatch",
+    ]
+    assert "fabricated tables: train.csv.bak" in scored["reason"]
+    assert any(
+        "fabricated columns: train.csv.fabricated" in failure["reason"]
+        for failure in scored["failures"]
+    )
+
+
+def test_raw_json_structured_evidence_checks_both_singular_and_plural_refs() -> None:
+    task = {
+        "task_id": "structured-evidence-singular-plural",
+        "answer_contract": "raw_json",
+        "input_context": {
+            "source_tables": [
+                {"file": "train.csv", "columns": ["unit_sales"]},
+            ]
+        },
+        "gold_answer": {
+            "evidence": {
+                "required_tables": ["train.csv"],
+                "required_columns": ["train.csv.unit_sales"],
+            }
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {
+            "final_answer": json.dumps(
+                {
+                    "evidence": [
+                        {
+                            "tables": ["train.csv"],
+                            "table": "fabricated.csv",
+                            "columns": ["train.csv.unit_sales"],
+                            "column": "train.csv.fabricated",
+                        }
+                    ]
+                }
+            )
+        },
+    )
+
+    assert scored["status"] == "fail"
+    assert scored["failure_types"] == [
+        "evidence_table_mismatch",
+        "evidence_column_mismatch",
+    ]
+
+
+def test_raw_json_structured_evidence_uses_exact_normalized_tokens() -> None:
+    task = {
+        "task_id": "structured-evidence-normalized",
+        "answer_contract": "raw_json",
+        "input_context": {
+            "source_tables": [
+                {"file": "Train.CSV", "columns": ["Date", "Unit_Sales"]},
+            ]
+        },
+        "gold_answer": {
+            "evidence": {
+                "required_tables": ["train.csv"],
+                "required_columns": ["train.csv.unit_sales"],
+            }
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {
+            "final_answer": json.dumps(
+                {
+                    "evidence": [
+                        {
+                            "tables": ["  TRAIN.CSV  "],
+                            "columns": ["  TRAIN.CSV.UNIT_SALES  "],
+                        }
+                    ]
+                }
+            )
+        },
+    )
+
+    assert scored["status"] == "pass"
+    assert scored["components"]["evidence"]["status"] == "pass"
+
+
+def test_raw_json_structured_evidence_uses_gold_allowed_refs_without_visible_schema() -> (
+    None
+):
+    task = {
+        "task_id": "structured-evidence-gold-allowlist",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "evidence": {
+                "required_tables": ["train.csv"],
+                "required_columns": ["train.csv.unit_sales"],
+                "allowed_tables": ["train.csv"],
+                "allowed_columns": ["train.csv.unit_sales"],
+            }
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {
+            "final_answer": json.dumps(
+                {
+                    "evidence": [
+                        {
+                            "tables": ["train.csv"],
+                            "columns": ["train.csv.unit_sales", "train.csv.fabricated"],
+                        }
+                    ]
+                }
+            )
+        },
+    )
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "evidence_column_mismatch"
+    assert "fabricated columns: train.csv.fabricated" in scored["reason"]
+
+
+def test_raw_json_evidence_keeps_legacy_free_text_substring_matching() -> None:
+    task = {
+        "task_id": "legacy-free-text-evidence",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "evidence": {
+                "required_tables": ["train.csv"],
+                "required_columns": ["unit_sales"],
+            }
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(
+        task,
+        {"final_answer": '{"evidence": ["Used train.csv and unit_sales"]}'},
+    )
+
+    assert scored["status"] == "pass"
+    assert scored["components"]["evidence"]["status"] == "pass"
 
 
 def test_raw_json_evaluator_keeps_missing_path_strict_by_default() -> None:
@@ -750,7 +997,7 @@ def test_raw_json_evaluator_uses_last_final_answer_marker() -> None:
         "gold_answer": {},
         "validation": {},
     }
-    result = {"stdout": "Final answer: not json\nRetry\nFinal answer: {\"a\": 1}"}
+    result = {"stdout": 'Final answer: not json\nRetry\nFinal answer: {"a": 1}'}
 
     scored = evaluate_one(task, result)
 
@@ -992,7 +1239,9 @@ def test_free_form_binary_option_strips_markdown_suffix() -> None:
         "validation": {},
     }
 
-    scored = evaluate_one(task, {"final_answer": "No, they have different underlying distribution**"})
+    scored = evaluate_one(
+        task, {"final_answer": "No, they have different underlying distribution**"}
+    )
 
     assert scored["status"] == "pass"
     assert scored["reason"] == "multiple-choice option matched"
@@ -1084,6 +1333,7 @@ def test_cli_writes_matching_scores(monkeypatch, tmp_path: Path, capsys) -> None
         "argv",
         [
             "evaluate_results.py",
+            "--allow-unmanifested",
             "--pool",
             str(pool_path),
             "--results",
@@ -1151,6 +1401,73 @@ def test_raw_json_evaluator_checks_type_sensitive_exact_answers() -> None:
     assert wrong_type["failures"][0]["path"] == "answer.rank"
 
 
+def test_raw_json_exact_answer_can_route_to_typed_causal_component() -> None:
+    task = {
+        "task_id": "causal-exact",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "exact_answers": [
+                {
+                    "component": "causal",
+                    "path": "causal_language",
+                    "expected": "descriptive_association_only",
+                }
+            ]
+        },
+        "validation": {},
+    }
+
+    passing = evaluate_one(
+        task,
+        {"final_answer": '{"causal_language":"descriptive_association_only"}'},
+    )
+    overclaim = evaluate_one(
+        task,
+        {"final_answer": '{"causal_language":"causal_effect"}'},
+    )
+
+    assert passing["status"] == "pass"
+    assert passing["components"]["selection"]["status"] == "not_applicable"
+    assert passing["components"]["causal"]["status"] == "pass"
+    assert overclaim["status"] == "fail"
+    assert overclaim["failure_type"] == "causal_mismatch"
+    assert overclaim["failures"] == [
+        {
+            "component": "causal",
+            "failure_type": "causal_mismatch",
+            "path": "causal_language",
+            "reason": (
+                "causal mismatch at causal_language: expected "
+                "'descriptive_association_only', observed 'causal_effect'"
+            ),
+            "status": "fail",
+        }
+    ]
+
+
+def test_raw_json_parse_failure_marks_typed_causal_component_not_evaluated() -> None:
+    task = {
+        "task_id": "causal-parse-failure",
+        "answer_contract": "raw_json",
+        "gold_answer": {
+            "exact_answers": [
+                {
+                    "component": "causal",
+                    "path": "causal_language",
+                    "expected": "descriptive_association_only",
+                }
+            ]
+        },
+        "validation": {},
+    }
+
+    scored = evaluate_one(task, {"final_answer": "not JSON"})
+
+    assert scored["status"] == "fail"
+    assert scored["failure_type"] == "parse_mismatch"
+    assert scored["components"]["causal"]["status"] == "not_evaluated"
+
+
 def test_raw_json_evaluator_supports_absolute_numeric_tolerance() -> None:
     task = {
         "task_id": "absolute-tolerance",
@@ -1168,12 +1485,16 @@ def test_raw_json_evaluator_supports_absolute_numeric_tolerance() -> None:
         "validation": {},
     }
 
-    assert evaluate_one(task, {"final_answer": '{"answer":{"value":0.009}}'})[
-        "status"
-    ] == "pass"
-    assert evaluate_one(task, {"final_answer": '{"answer":{"value":0.02}}'})[
-        "failure_type"
-    ] == "numeric_mismatch"
+    assert (
+        evaluate_one(task, {"final_answer": '{"answer":{"value":0.009}}'})["status"]
+        == "pass"
+    )
+    assert (
+        evaluate_one(task, {"final_answer": '{"answer":{"value":0.02}}'})[
+            "failure_type"
+        ]
+        == "numeric_mismatch"
+    )
 
 
 @pytest.mark.parametrize("field", ["relative_tolerance", "absolute_tolerance"])

@@ -93,10 +93,16 @@ def test_build_stratified_plan_defaults_to_headline_eligible_tasks() -> None:
         "tablebench:2",
     ]
     assert plan["source_counts"] == {"tablebench": 2, "timeseries_exam": 2}
-    assert plan["excluded_sources"] == ["private_telecom", "ts_skill"]
-    assert plan["headline_excluded_counts"] == {"petshop": 1}
+    assert plan["excluded_sources"] == []
+    assert plan["headline_excluded_counts"] == {
+        "petshop": 1,
+        "private_telecom": 1,
+        "ts_skill": 1,
+    }
     assert plan["headline_exclusion_reasons"] == {
-        "petshop": ["native_petshop_evaluator_parity_unavailable"]
+        "petshop": ["native_petshop_evaluator_parity_unavailable"],
+        "private_telecom": ["private_source_not_external_public_headline"],
+        "ts_skill": ["controlled_single_series_incomplete_local_assets_auxiliary_only"],
     }
     assert plan["target_per_source"] == 2
 
@@ -119,15 +125,18 @@ def test_build_stratified_plan_auxiliary_opt_in_keeps_policy_visible() -> None:
         "timeseries_exam:1",
         "petshop:1",
         "public_mtts:1",
+        "private_telecom:1",
     ]
     assert plan["selected_headline_ineligible_counts"] == {
         "petshop": 1,
         "public_mtts": 1,
+        "private_telecom": 1,
     }
-    assert "private_telecom:1" not in plan["selected_ids"]
 
 
-def test_explicit_source_include_can_select_auxiliary_source_but_exclude_wins() -> None:
+def test_explicit_source_include_still_requires_auxiliary_opt_in_and_exclude_wins() -> (
+    None
+):
     tasks = [_task("petshop", 1), _task("tablebench", 1)]
 
     included = build_stratified_plan(tasks, per_source=1, include_sources=["petshop"])
@@ -138,8 +147,8 @@ def test_explicit_source_include_can_select_auxiliary_source_but_exclude_wins() 
         exclude_sources=["petshop"],
     )
 
-    assert included["selected_ids"] == ["petshop:1"]
-    assert included["selected_headline_ineligible_counts"] == {"petshop": 1}
+    assert included["selected_ids"] == []
+    assert included["headline_excluded_counts"] == {"petshop": 1}
     assert excluded["selected_ids"] == []
 
 
@@ -189,19 +198,33 @@ def test_plan_stratified_baseline_cli_writes_reproducible_artifacts(
     assert main() == 0
 
     ids = (out_dir / "baseline_ids.txt").read_text(encoding="utf-8").splitlines()
-    manifest = json.loads((out_dir / "baseline_manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads(
+        (out_dir / "baseline_manifest.json").read_text(encoding="utf-8")
+    )
     markdown = (out_dir / "baseline_plan.md").read_text(encoding="utf-8")
-    assert ids == ["timeseries_exam:1", "tablebench:1", "petshop:1"]
+    assert ids == [
+        "timeseries_exam:1",
+        "tablebench:1",
+        "private_telecom:1",
+        "ts_skill:1",
+        "petshop:1",
+    ]
     assert manifest["selected_ids"] == ids
     assert manifest["source_counts"] == {
         "petshop": 1,
+        "private_telecom": 1,
         "tablebench": 1,
         "timeseries_exam": 1,
+        "ts_skill": 1,
     }
     assert manifest["include_headline_ineligible"] is True
-    assert manifest["selected_headline_ineligible_counts"] == {"petshop": 1}
-    assert "private_telecom" in manifest["excluded_sources"]
+    assert manifest["selected_headline_ineligible_counts"] == {
+        "petshop": 1,
+        "private_telecom": 1,
+        "ts_skill": 1,
+    }
+    assert manifest["excluded_sources"] == []
     assert "# Stratified Baseline Plan" in markdown
-    assert "private_telecom" not in "\n".join(ids)
+    assert "private_telecom" in "\n".join(ids)
     assert "AUXILIARY PLAN" in markdown
     assert "wrote stratified baseline plan" in capsys.readouterr().out

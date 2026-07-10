@@ -194,9 +194,7 @@ def test_to_agent_task_rejects_forbidden_keys_at_any_depth(
 
 def test_assert_agent_safe_task_reports_nested_json_path() -> None:
     task = to_agent_task(authoring_task())
-    task["reporting"] = {
-        "audit": {"provenance": {"original_row": {"answer": 10}}}
-    }
+    task["reporting"] = {"audit": {"provenance": {"original_row": {"answer": 10}}}}
 
     with pytest.raises(
         ValueError,
@@ -310,6 +308,7 @@ def test_evaluate_results_exact_joins_agent_gold_and_results(
         "argv",
         [
             "evaluate_results.py",
+            "--allow-unmanifested",
             "--agent-tasks",
             str(agent_tasks_path),
             "--gold-key",
@@ -328,12 +327,15 @@ def test_evaluate_results_exact_joins_agent_gold_and_results(
             "task_id": "source:001",
             "status": "pass",
             "reason": "numeric within tolerance",
+            "evaluation_trust": "unmanifested_auxiliary",
         }
     ]
     assert "wrote 1 scores" in capsys.readouterr().out
 
 
-def test_evaluate_results_rejects_nonmatching_result_ids(monkeypatch, tmp_path: Path) -> None:
+def test_evaluate_results_rejects_nonmatching_result_ids(
+    monkeypatch, tmp_path: Path
+) -> None:
     agent_tasks_path = tmp_path / "agent_tasks.jsonl"
     gold_key_path = tmp_path / "gold_key.jsonl"
     results_path = tmp_path / "results.jsonl"
@@ -346,6 +348,7 @@ def test_evaluate_results_rejects_nonmatching_result_ids(monkeypatch, tmp_path: 
         "argv",
         [
             "evaluate_results.py",
+            "--allow-unmanifested",
             "--agent-tasks",
             str(agent_tasks_path),
             "--gold-key",
@@ -364,7 +367,9 @@ def test_evaluate_results_rejects_nonmatching_result_ids(monkeypatch, tmp_path: 
         evaluate_results_main()
 
 
-def test_evaluate_results_rejects_duplicate_result_ids(monkeypatch, tmp_path: Path) -> None:
+def test_evaluate_results_rejects_duplicate_result_ids(
+    monkeypatch, tmp_path: Path
+) -> None:
     agent_tasks_path = tmp_path / "agent_tasks.jsonl"
     gold_key_path = tmp_path / "gold_key.jsonl"
     results_path = tmp_path / "results.jsonl"
@@ -383,6 +388,7 @@ def test_evaluate_results_rejects_duplicate_result_ids(monkeypatch, tmp_path: Pa
         "argv",
         [
             "evaluate_results.py",
+            "--allow-unmanifested",
             "--agent-tasks",
             str(agent_tasks_path),
             "--gold-key",
@@ -422,6 +428,7 @@ def test_evaluate_results_legacy_pool_projects_before_evaluation(
         "argv",
         [
             "evaluate_results.py",
+            "--allow-unmanifested",
             "--pool",
             str(pool_path),
             "--results",
@@ -484,6 +491,7 @@ def test_evaluate_results_legacy_pool_requires_exact_one_to_one_join(
         "argv",
         [
             "evaluate_results.py",
+            "--allow-unmanifested",
             "--pool",
             str(pool_path),
             "--results",
@@ -515,6 +523,7 @@ def test_evaluate_results_ids_filters_agent_and_gold_before_exact_join(
         "argv",
         [
             "evaluate_results.py",
+            "--allow-unmanifested",
             "--agent-tasks",
             str(agent_tasks_path),
             "--gold-key",
@@ -555,6 +564,7 @@ def test_evaluate_results_ids_does_not_hide_extra_results(
         "argv",
         [
             "evaluate_results.py",
+            "--allow-unmanifested",
             "--agent-tasks",
             str(agent_tasks_path),
             "--gold-key",
@@ -586,6 +596,7 @@ def test_evaluate_results_legacy_pool_honors_ids(monkeypatch, tmp_path: Path) ->
         "argv",
         [
             "evaluate_results.py",
+            "--allow-unmanifested",
             "--pool",
             str(pool_path),
             "--results",
@@ -601,7 +612,9 @@ def test_evaluate_results_legacy_pool_honors_ids(monkeypatch, tmp_path: Path) ->
     assert [row["task_id"] for row in read_jsonl(out_path)] == ["source:002"]
 
 
-def test_evaluate_results_rejects_unknown_requested_ids(monkeypatch, tmp_path: Path) -> None:
+def test_evaluate_results_rejects_unknown_requested_ids(
+    monkeypatch, tmp_path: Path
+) -> None:
     agent_tasks_path = tmp_path / "agent_tasks.jsonl"
     gold_key_path = tmp_path / "gold_key.jsonl"
     results_path = tmp_path / "results.jsonl"
@@ -614,6 +627,7 @@ def test_evaluate_results_rejects_unknown_requested_ids(monkeypatch, tmp_path: P
         "argv",
         [
             "evaluate_results.py",
+            "--allow-unmanifested",
             "--agent-tasks",
             str(agent_tasks_path),
             "--gold-key",
@@ -631,7 +645,9 @@ def test_evaluate_results_rejects_unknown_requested_ids(monkeypatch, tmp_path: P
         evaluate_results_main()
 
 
-def test_evaluate_results_rejects_empty_requested_ids(monkeypatch, tmp_path: Path) -> None:
+def test_evaluate_results_rejects_empty_requested_ids(
+    monkeypatch, tmp_path: Path
+) -> None:
     agent_tasks_path = tmp_path / "agent_tasks.jsonl"
     gold_key_path = tmp_path / "gold_key.jsonl"
     results_path = tmp_path / "results.jsonl"
@@ -644,6 +660,7 @@ def test_evaluate_results_rejects_empty_requested_ids(monkeypatch, tmp_path: Pat
         "argv",
         [
             "evaluate_results.py",
+            "--allow-unmanifested",
             "--agent-tasks",
             str(agent_tasks_path),
             "--gold-key",

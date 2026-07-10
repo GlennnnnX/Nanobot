@@ -19,7 +19,15 @@ def _table(title: str, rows: list[tuple[str, int]]) -> list[str]:
 
 
 def _score_by_task_id(scores: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    return {str(score.get("task_id")): score for score in scores if score.get("task_id")}
+    indexed: dict[str, dict[str, Any]] = {}
+    for row_number, score in enumerate(scores, start=1):
+        task_id = score.get("task_id")
+        if not isinstance(task_id, str) or not task_id:
+            raise ValueError(f"score row {row_number} missing task_id")
+        if task_id in indexed:
+            raise ValueError(f"duplicate score task_id: {task_id}")
+        indexed[task_id] = score
+    return indexed
 
 
 def _run_matrix(
@@ -37,9 +45,15 @@ def _run_matrix(
         "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for source, source_rows in sorted(rows_by_source.items()):
-        source_scores = [score_by_id.get(str(row.get("task_id")), {}) for row in source_rows]
-        run_counts = Counter(str(row.get("run_status") or "unknown") for row in source_rows)
-        source_score_counts = Counter(str(score.get("status") or "missing") for score in source_scores)
+        source_scores = [
+            score_by_id.get(str(row.get("task_id")), {}) for row in source_rows
+        ]
+        run_counts = Counter(
+            str(row.get("run_status") or "unknown") for row in source_rows
+        )
+        source_score_counts = Counter(
+            str(score.get("status") or "missing") for score in source_scores
+        )
         lines.append(
             "| {source} | {total} | {ok} | {failed} | {fail} | {needs_review} | {passed} |".format(
                 source=source,
@@ -64,21 +78,73 @@ def build_result_summary_markdown(
     results_path: str,
     scores_path: str,
     max_failure_examples: int = 20,
+    authoritative_tasks: dict[str, dict[str, Any]] | None = None,
+    trust_status: str = "unmanifested_auxiliary",
+    run_id: str | None = None,
+    manifest_identity_sha256: str | None = None,
+    evaluation_identity_sha256: str | None = None,
 ) -> str:
     score_by_id = _score_by_task_id(scores)
+    result_ids: list[str] = []
+    seen_result_ids: set[str] = set()
+    trusted_results: list[dict[str, Any]] = []
+    for row_number, result in enumerate(results, start=1):
+        task_id = result.get("task_id")
+        if not isinstance(task_id, str) or not task_id:
+            raise ValueError(f"result row {row_number} missing task_id")
+        if task_id in seen_result_ids:
+            raise ValueError(f"duplicate result task_id: {task_id}")
+        seen_result_ids.add(task_id)
+        result_ids.append(task_id)
+        trusted = dict(result)
+        if authoritative_tasks is not None:
+            if task_id not in authoritative_tasks:
+                raise ValueError(f"result has unknown authoritative task_id: {task_id}")
+            contract = authoritative_tasks[task_id]
+            for field in ("source", "track", "reporting"):
+                trusted[field] = contract[field]
+        else:
+            trusted["reporting"] = {
+                "headline_eligible": False,
+                "exclusion_reason": "unmanifested_auxiliary_no_headline",
+            }
+        trusted_results.append(trusted)
+    if set(result_ids) != set(score_by_id):
+        missing = sorted(set(result_ids) - set(score_by_id))
+        unknown = sorted(set(score_by_id) - set(result_ids))
+        details = []
+        if missing:
+            details.append(f"missing scores={','.join(missing)}")
+        if unknown:
+            details.append(f"unknown scores={','.join(unknown)}")
+        raise ValueError(f"result/score task_id mismatch: {'; '.join(details)}")
+    if authoritative_tasks is not None and set(authoritative_tasks) != set(result_ids):
+        raise ValueError("authoritative task/result task_id mismatch")
+
+    results = trusted_results
     source_counts = Counter(str(result.get("source", "unknown")) for result in results)
-    run_status_counts = Counter(str(result.get("run_status") or "unknown") for result in results)
+    run_status_counts = Counter(
+        str(result.get("run_status") or "unknown") for result in results
+    )
     run_error_counts = Counter(str(result.get("run_error") or "") for result in results)
     score_counts = Counter(str(score.get("status") or "unknown") for score in scores)
 
-    headline_results = [
-        result for result in results if read_effective_policy(result)["headline_eligible"]
-    ]
+    headline_results = (
+        [
+            result
+            for result in results
+            if read_effective_policy(result)["headline_eligible"]
+        ]
+        if authoritative_tasks is not None
+        else []
+    )
     headline_ids = {str(result.get("task_id")) for result in headline_results}
     headline_scores = [
         score for score in scores if str(score.get("task_id")) in headline_ids
     ]
-    headline_passes = sum(1 for score in headline_scores if score.get("status") == "pass")
+    headline_passes = sum(
+        1 for score in headline_scores if score.get("status") == "pass"
+    )
     headline_rate = (
         f"{headline_passes / len(headline_results):.4f}" if headline_results else "n/a"
     )
@@ -95,6 +161,10 @@ def build_result_summary_markdown(
         "# Benchmark Run Summary",
         "",
         f"- build_timestamp_utc: `{datetime.now(timezone.utc).isoformat()}`",
+        f"- trust_status: `{trust_status}`",
+        f"- run_id: `{run_id or 'n/a'}`",
+        f"- manifest_identity_sha256: `{manifest_identity_sha256 or 'n/a'}`",
+        f"- evaluation_identity_sha256: `{evaluation_identity_sha256 or 'n/a'}`",
         f"- total_results: `{len(results)}`",
         f"- total_scores: `{len(scores)}`",
         f"- headline_total_results: `{len(headline_results)}`",
@@ -106,8 +176,12 @@ def build_result_summary_markdown(
         "",
     ]
     lines.extend(_table("All-Source Source Counts", sorted(source_counts.items())))
-    lines.extend(_table("All-Source Run Status Counts", sorted(run_status_counts.items())))
-    lines.extend(_table("All-Source Run Error Counts", sorted(run_error_counts.items())))
+    lines.extend(
+        _table("All-Source Run Status Counts", sorted(run_status_counts.items()))
+    )
+    lines.extend(
+        _table("All-Source Run Error Counts", sorted(run_error_counts.items()))
+    )
     lines.extend(_table("All-Source Score Counts", sorted(score_counts.items())))
     lines.extend(_run_matrix("All-Source Run Matrix", results, score_by_id))
     lines.extend(_run_matrix("Headline-Only Run Matrix", headline_results, score_by_id))

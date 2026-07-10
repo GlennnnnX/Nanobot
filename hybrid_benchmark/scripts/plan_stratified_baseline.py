@@ -10,7 +10,10 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from hybrid_benchmark.io_utils import read_jsonl
-from hybrid_benchmark.stratified_baseline import build_plan_markdown, build_stratified_plan
+from hybrid_benchmark.stratified_baseline import (
+    build_plan_markdown,
+    build_stratified_plan,
+)
 
 
 def _split_csv(value: str | None) -> list[str] | None:
@@ -21,8 +24,16 @@ def _split_csv(value: str | None) -> list[str] | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--pool", type=Path, default=Path("outputs/benchmark_pool/benchmark_pool.jsonl"))
-    parser.add_argument("--out-dir", type=Path, default=Path("outputs/benchmark_pool/stratified_baseline"))
+    parser.add_argument(
+        "--pool",
+        type=Path,
+        default=Path("outputs/benchmark_pool/agent_tasks.jsonl"),
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=Path("outputs/benchmark_pool/stratified_baseline"),
+    )
     parser.add_argument("--per-source", type=int, default=10)
     parser.add_argument("--include-sources")
     parser.add_argument("--exclude-sources")

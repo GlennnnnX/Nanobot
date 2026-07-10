@@ -7,7 +7,7 @@ from typing import Any
 from hybrid_benchmark.reporting_policy import read_effective_policy
 
 
-DEFAULT_EXCLUDED_SOURCES = ("private_telecom", "ts_skill")
+DEFAULT_EXCLUDED_SOURCES: tuple[str, ...] = ()
 
 
 def build_stratified_plan(
@@ -21,7 +21,9 @@ def build_stratified_plan(
     if per_source <= 0:
         raise ValueError("per_source must be positive")
 
-    excluded = set(DEFAULT_EXCLUDED_SOURCES if exclude_sources is None else exclude_sources)
+    excluded = set(
+        DEFAULT_EXCLUDED_SOURCES if exclude_sources is None else exclude_sources
+    )
     included = set(include_sources or [])
     by_source: dict[str, list[dict[str, Any]]] = defaultdict(list)
     source_order: list[str] = []
@@ -38,12 +40,7 @@ def build_stratified_plan(
             skipped_counts[source] += 1
             continue
         policy = read_effective_policy(task)
-        explicitly_included = bool(included) and source in included
-        if (
-            not policy["headline_eligible"]
-            and not include_headline_ineligible
-            and not explicitly_included
-        ):
+        if not policy["headline_eligible"] and not include_headline_ineligible:
             skipped_counts[source] += 1
             headline_excluded_counts[source] += 1
             headline_exclusion_reasons[source].add(str(policy["exclusion_reason"]))
@@ -129,10 +126,12 @@ def build_plan_markdown(plan: dict[str, Any]) -> str:
             "```bash",
             "IDS=$(paste -sd, baseline_ids.txt)",
             "python3 -m hybrid_benchmark.scripts.run_nanobot_pool \\",
-            "  --pool outputs/benchmark_pool/benchmark_pool.jsonl \\",
+            "  --pool outputs/benchmark_pool/agent_tasks.jsonl \\",
             "  --config nanobot_probe/configs/volcengine_no_thinking_100k.json \\",
             "  --workspace outputs/benchmark_pool/baseline_workspace \\",
             "  --out outputs/benchmark_pool/baseline_results.jsonl \\",
+            "  --run-id baseline-v1 \\",
+            "  --manifest outputs/benchmark_pool/experiment_manifest.json \\",
             '  --ids "$IDS" \\',
             "  --timeout-s 240",
             "```",
@@ -141,8 +140,10 @@ def build_plan_markdown(plan: dict[str, Any]) -> str:
             "",
             "```bash",
             "python3 -m hybrid_benchmark.scripts.evaluate_results \\",
-            "  --pool outputs/benchmark_pool/benchmark_pool.jsonl \\",
+            "  --agent-tasks outputs/benchmark_pool/agent_tasks.jsonl \\",
+            "  --gold-key outputs/benchmark_pool/gold_key.jsonl \\",
             "  --results outputs/benchmark_pool/baseline_results.jsonl \\",
+            "  --manifest outputs/benchmark_pool/experiment_manifest.json \\",
             "  --out outputs/benchmark_pool/baseline_scores.jsonl",
             "",
             "python3 -m hybrid_benchmark.scripts.summarize_results \\",

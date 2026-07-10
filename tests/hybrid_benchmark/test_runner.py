@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -9,14 +10,42 @@ from pathlib import Path
 import pytest
 
 from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
-from hybrid_benchmark.runner import build_prompt, expose_inputs, run_task_with_nanobot
-from hybrid_benchmark.scripts.run_nanobot_pool import _read_existing_results, filter_tasks, main
-from hybrid_benchmark.task_views import to_agent_task
+from hybrid_benchmark.run_lineage import stable_task_slug
+from hybrid_benchmark.runner import (
+    build_prompt,
+    expose_inputs,
+    materialize_task_inputs,
+    plan_task_inputs,
+    prepare_task_workspace,
+    run_task_with_nanobot,
+)
+from hybrid_benchmark.scripts.run_nanobot_pool import (
+    _read_existing_results,
+    filter_tasks,
+    main,
+)
+from hybrid_benchmark.task_views import to_agent_task, to_gold_key
 
 
 def canonical_task(tmp_path: Path, task_id: str = "ts_skill:demo/001") -> dict:
     input_file = tmp_path / "input.csv"
     input_file.write_text("x,y\n1,2\n", encoding="utf-8")
+    config_path = tmp_path / "config.json"
+    if not config_path.exists():
+        config_path.write_text(
+            json.dumps(
+                {
+                    "agents": {
+                        "defaults": {
+                            "provider": "fixture-provider",
+                            "model": "fixture-model",
+                        }
+                    },
+                    "tools": {"restrictToWorkspace": True},
+                }
+            ),
+            encoding="utf-8",
+        )
     return {
         "task_id": task_id,
         "source": "ts_skill",
@@ -33,6 +62,10 @@ def canonical_task(tmp_path: Path, task_id: str = "ts_skill:demo/001") -> dict:
         "failure_modes": [],
         "metrics": ["exact_match"],
         "answer_contract": "numeric",
+        "reporting": {
+            "headline_eligible": False,
+            "exclusion_reason": "runner_fixture_auxiliary",
+        },
         "validation": {},
         "provenance": {"source_path": "fixture", "license_note": "fixture"},
     }
@@ -48,7 +81,98 @@ def test_expose_inputs_copies_to_sanitized_task_directory(tmp_path: Path) -> Non
     assert (workspace / exposed[0]).read_text(encoding="utf-8") == "x,y\n1,2\n"
 
 
-def test_build_prompt_mentions_contract_context_question_and_paths(tmp_path: Path) -> None:
+def test_plan_task_inputs_is_read_only_and_resolves_relative_paths_from_input_root(
+    tmp_path: Path,
+) -> None:
+    input_root = tmp_path / "bundle"
+    source = input_root / "tables/input.csv"
+    source.parent.mkdir(parents=True)
+    source.write_text("x,y\n1,2\n", encoding="utf-8")
+    task = canonical_task(tmp_path, task_id="ts_skill:relative")
+    task["input_files"] = ["tables/input.csv"]
+    workspace = tmp_path / "workspace"
+
+    plan = plan_task_inputs(
+        task,
+        input_root=input_root,
+        task_slug="relative--abc123",
+    )
+
+    assert not workspace.exists()
+    assert plan[0]["source_path"] == source.resolve()
+    assert plan[0]["declared_path"] == "tables/input.csv"
+    assert plan[0]["exposed_path"] == Path("benchmark_input/relative--abc123/input.csv")
+    assert len(plan[0]["sha256"]) == 64
+
+
+def test_plan_task_inputs_rejects_escape_and_duplicate_target_basenames(
+    tmp_path: Path,
+) -> None:
+    input_root = tmp_path / "bundle"
+    for relative in ("a/input.csv", "b/input.csv"):
+        path = input_root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x\n1\n", encoding="utf-8")
+    task = canonical_task(tmp_path, task_id="ts_skill:bad-inputs")
+
+    task["input_files"] = ["../outside.csv"]
+    with pytest.raises(ValueError, match="escapes input_root"):
+        plan_task_inputs(task, input_root=input_root, task_slug="bad--1")
+
+    task["input_files"] = ["a/input.csv", "b/input.csv"]
+    with pytest.raises(ValueError, match="duplicate input basename"):
+        plan_task_inputs(task, input_root=input_root, task_slug="bad--1")
+
+
+def test_materialize_task_inputs_rechecks_source_and_target_hashes(
+    tmp_path: Path,
+) -> None:
+    task = canonical_task(tmp_path, task_id="ts_skill:copy")
+    plan = plan_task_inputs(task, input_root=tmp_path, task_slug="copy--abc")
+    workspace = tmp_path / "workspace"
+
+    exposed = materialize_task_inputs(input_plan=plan, workspace=workspace)
+
+    assert exposed == [Path("benchmark_input/copy--abc/input.csv")]
+    assert (workspace / exposed[0]).read_bytes() == (
+        tmp_path / "input.csv"
+    ).read_bytes()
+
+    (tmp_path / "input.csv").write_text("drifted\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="source input drift"):
+        materialize_task_inputs(input_plan=plan, workspace=tmp_path / "other")
+
+
+def test_prepare_task_workspace_recreates_only_direct_non_symlink_child(
+    tmp_path: Path,
+) -> None:
+    tasks_root = tmp_path / "runs/run/tasks"
+    task_workspace = tasks_root / "task--abc"
+    task_workspace.mkdir(parents=True)
+    (task_workspace / "stale.txt").write_text("stale", encoding="utf-8")
+
+    prepare_task_workspace(tasks_root=tasks_root, task_workspace=task_workspace)
+
+    assert task_workspace.is_dir()
+    assert not (task_workspace / "stale.txt").exists()
+
+    with pytest.raises(ValueError, match="direct child"):
+        prepare_task_workspace(
+            tasks_root=tasks_root,
+            task_workspace=tasks_root / "nested/task",
+        )
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = tasks_root / "linked--task"
+    link.symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ValueError, match="symlink"):
+        prepare_task_workspace(tasks_root=tasks_root, task_workspace=link)
+
+
+def test_build_prompt_mentions_contract_context_question_and_paths(
+    tmp_path: Path,
+) -> None:
     task = canonical_task(tmp_path)
     prompt = build_prompt(task, [Path("benchmark_input/ts_skill_demo_001/input.csv")])
 
@@ -59,13 +183,17 @@ def test_build_prompt_mentions_contract_context_question_and_paths(tmp_path: Pat
     assert "Track: controlled_ts_skill" in prompt
     assert "benchmark_input/ts_skill_demo_001/input.csv" in prompt
     assert "workspace/benchmark_input/ts_skill_demo_001/input.csv" not in prompt
-    assert json.dumps(task["input_context"], ensure_ascii=False, sort_keys=True) in prompt
+    assert (
+        json.dumps(task["input_context"], ensure_ascii=False, sort_keys=True) in prompt
+    )
     assert "Question:\nWhat is y?" in prompt
     assert "Final answer:" in prompt
     assert "Intervention skill guidance:" not in prompt
 
 
-def test_build_prompt_exposes_task_level_raw_json_schema_before_question(tmp_path: Path) -> None:
+def test_build_prompt_exposes_task_level_raw_json_schema_before_question(
+    tmp_path: Path,
+) -> None:
     task = canonical_task(tmp_path)
     schema = {
         "type": "object",
@@ -155,7 +283,9 @@ def test_build_prompt_does_not_direct_interval_tasks_to_context_windows(
     assert "use the windows in the input context" not in prompt
 
 
-def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path) -> None:
+def test_run_task_with_nanobot_uses_expected_command(
+    monkeypatch, tmp_path: Path
+) -> None:
     calls = []
 
     def fake_run(*args, **kwargs):
@@ -179,7 +309,12 @@ def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path
     cmd = calls[0][0][0]
     assert cmd[:3] == ["nanobot", "agent", "--config"]
     assert cmd[3] == str(tmp_path / "config.json")
-    assert cmd[4:8] == ["--workspace", str(tmp_path / "workspace"), "--session", "hybrid:ts_skill:001"]
+    assert cmd[4:8] == [
+        "--workspace",
+        str(tmp_path / "workspace"),
+        "--session",
+        "hybrid:ts_skill:001",
+    ]
     assert cmd[8:11] == ["--logs", "--no-markdown", "-m"]
     assert "Answer contract: numeric" in cmd[11]
     assert calls[0][1]["text"] is True
@@ -204,7 +339,46 @@ def test_run_task_with_nanobot_uses_expected_command(monkeypatch, tmp_path: Path
     assert result["timed_out"] is False
 
 
-def test_run_task_with_nanobot_prefers_session_final_answer(monkeypatch, tmp_path: Path) -> None:
+def test_run_task_with_nanobot_uses_exact_prebuilt_prompt_and_session_contract(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    calls = []
+
+    def fake_run(*args, **kwargs):
+        calls.append((args, kwargs))
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="Final answer: OK\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    prompt = "exact prebuilt prompt"
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:official"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+        prompt=prompt,
+        exposed_input_paths=[Path("benchmark_input/task/input.csv")],
+        session_id="hybrid:run-1:task--abc",
+        session_file=Path("sessions/hybrid_run-1_task--abc.jsonl"),
+    )
+
+    cmd = calls[0][0][0]
+    assert cmd[7] == "hybrid:run-1:task--abc"
+    assert cmd[-1] == prompt
+    assert (
+        result["prompt_metadata"]["prompt_sha256"]
+        == hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+    )
+
+
+def test_run_task_with_nanobot_prefers_session_final_answer(
+    monkeypatch, tmp_path: Path
+) -> None:
     task = canonical_task(tmp_path, task_id="ts_skill:session-final")
     workspace = tmp_path / "workspace"
 
@@ -212,7 +386,10 @@ def test_run_task_with_nanobot_prefers_session_final_answer(monkeypatch, tmp_pat
         session_dir = workspace / "sessions"
         session_dir.mkdir(parents=True)
         (session_dir / "hybrid_ts_skill_session-final.jsonl").write_text(
-            json.dumps({"role": "assistant", "content": "Draft\nFinal answer: session-ok"}) + "\n",
+            json.dumps(
+                {"role": "assistant", "content": "Draft\nFinal answer: session-ok"}
+            )
+            + "\n",
             encoding="utf-8",
         )
         return subprocess.CompletedProcess(
@@ -236,9 +413,13 @@ def test_run_task_with_nanobot_prefers_session_final_answer(monkeypatch, tmp_pat
     assert result["final_answer_source"] == "session"
 
 
-def test_run_task_with_nanobot_returns_timeout_result(monkeypatch, tmp_path: Path) -> None:
+def test_run_task_with_nanobot_returns_timeout_result(
+    monkeypatch, tmp_path: Path
+) -> None:
     def fake_run(*args, **kwargs):
-        raise subprocess.TimeoutExpired(args[0], timeout=5, output="partial", stderr="slow")
+        raise subprocess.TimeoutExpired(
+            args[0], timeout=5, output="partial", stderr="slow"
+        )
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
@@ -258,7 +439,9 @@ def test_run_task_with_nanobot_returns_timeout_result(monkeypatch, tmp_path: Pat
     assert result["run_error"] == "timeout"
 
 
-def test_run_task_with_nanobot_marks_llm_errors_as_failed(monkeypatch, tmp_path: Path) -> None:
+def test_run_task_with_nanobot_marks_llm_errors_as_failed(
+    monkeypatch, tmp_path: Path
+) -> None:
     def fake_run(*args, **kwargs):
         return subprocess.CompletedProcess(
             args=args[0],
@@ -281,7 +464,9 @@ def test_run_task_with_nanobot_marks_llm_errors_as_failed(monkeypatch, tmp_path:
     assert result["run_error"] == "llm_error"
 
 
-def test_run_task_with_nanobot_marks_provider_quota_errors(monkeypatch, tmp_path: Path) -> None:
+def test_run_task_with_nanobot_marks_provider_quota_errors(
+    monkeypatch, tmp_path: Path
+) -> None:
     def fake_run(*args, **kwargs):
         return subprocess.CompletedProcess(
             args=args[0],
@@ -359,7 +544,9 @@ def test_run_task_with_nanobot_does_not_treat_answer_quota_text_as_provider_erro
     assert result["final_answer"] == "The quota exceeded the forecast by 2 units."
 
 
-def test_run_task_with_nanobot_marks_missing_final_answer_as_failed(monkeypatch, tmp_path: Path) -> None:
+def test_run_task_with_nanobot_marks_missing_final_answer_as_failed(
+    monkeypatch, tmp_path: Path
+) -> None:
     def fake_run(*args, **kwargs):
         return subprocess.CompletedProcess(
             args=args[0],
@@ -382,7 +569,9 @@ def test_run_task_with_nanobot_marks_missing_final_answer_as_failed(monkeypatch,
     assert result["run_error"] == "missing_final_answer"
 
 
-def test_run_task_with_nanobot_marks_empty_length_exhaustion(monkeypatch, tmp_path: Path) -> None:
+def test_run_task_with_nanobot_marks_empty_length_exhaustion(
+    monkeypatch, tmp_path: Path
+) -> None:
     def fake_run(*args, **kwargs):
         return subprocess.CompletedProcess(
             args=args[0],
@@ -405,7 +594,9 @@ def test_run_task_with_nanobot_marks_empty_length_exhaustion(monkeypatch, tmp_pa
     assert result["run_error"] == "empty_content_length_exhausted"
 
 
-def test_run_task_with_nanobot_marks_empty_final_response_with_retry_logs(monkeypatch, tmp_path: Path) -> None:
+def test_run_task_with_nanobot_marks_empty_final_response_with_retry_logs(
+    monkeypatch, tmp_path: Path
+) -> None:
     def fake_run(*args, **kwargs):
         return subprocess.CompletedProcess(
             args=args[0],
@@ -428,7 +619,9 @@ def test_run_task_with_nanobot_marks_empty_final_response_with_retry_logs(monkey
     assert result["run_error"] == "empty_final_response"
 
 
-def test_run_task_with_nanobot_requires_final_answer_line(monkeypatch, tmp_path: Path) -> None:
+def test_run_task_with_nanobot_requires_final_answer_line(
+    monkeypatch, tmp_path: Path
+) -> None:
     def fake_run(*args, **kwargs):
         return subprocess.CompletedProcess(
             args=args[0],
@@ -451,7 +644,9 @@ def test_run_task_with_nanobot_requires_final_answer_line(monkeypatch, tmp_path:
     assert result["run_error"] == "missing_final_answer"
 
 
-def test_run_task_with_nanobot_accepts_markdown_final_answer_label(monkeypatch, tmp_path: Path) -> None:
+def test_run_task_with_nanobot_accepts_markdown_final_answer_label(
+    monkeypatch, tmp_path: Path
+) -> None:
     def fake_run(*args, **kwargs):
         return subprocess.CompletedProcess(
             args=args[0],
@@ -499,7 +694,10 @@ def test_cli_writes_filtered_results(monkeypatch, tmp_path: Path, capsys) -> Non
         [
             to_agent_task(canonical_task(tmp_path, task_id="ts_skill:001")),
             to_agent_task(
-                {**canonical_task(tmp_path, task_id="tablebench:001"), "source": "tablebench"}
+                {
+                    **canonical_task(tmp_path, task_id="tablebench:001"),
+                    "source": "tablebench",
+                }
             ),
         ],
     )
@@ -547,7 +745,93 @@ def test_cli_writes_filtered_results(monkeypatch, tmp_path: Path, capsys) -> Non
     assert "wrote 1 results" in capsys.readouterr().out
 
 
-def test_cli_incremental_resume_skips_existing_results(monkeypatch, tmp_path: Path, capsys) -> None:
+def test_manifest_bound_run_can_be_officially_evaluated(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    from hybrid_benchmark.scripts.evaluate_results import main as evaluate_main
+
+    authoring = canonical_task(tmp_path, task_id="ts_skill:official-eval")
+    pool_path = tmp_path / "agent_tasks.jsonl"
+    gold_path = tmp_path / "gold_key.jsonl"
+    results_path = tmp_path / "results.jsonl"
+    scores_path = tmp_path / "scores.jsonl"
+    manifest_path = tmp_path / "run_manifest.json"
+    evaluation_manifest_path = tmp_path / "evaluation_manifest.json"
+    write_jsonl(pool_path, [to_agent_task(authoring)])
+    write_jsonl(gold_path, [to_gold_key(authoring)])
+
+    def fake_run_task_with_nanobot(**kwargs):
+        return {
+            "task_id": kwargs["task"]["task_id"],
+            "source": kwargs["task"]["source"],
+            "track": kwargs["task"]["track"],
+            "stdout": "Final answer: 2",
+            "final_answer": "2",
+            "run_status": "ok",
+            "run_error": "",
+        }
+
+    monkeypatch.setattr(
+        "hybrid_benchmark.scripts.run_nanobot_pool.run_task_with_nanobot",
+        fake_run_task_with_nanobot,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nanobot_pool.py",
+            "--pool",
+            str(pool_path),
+            "--config",
+            str(tmp_path / "config.json"),
+            "--workspace",
+            str(tmp_path / "workspace"),
+            "--out",
+            str(results_path),
+            "--run-id",
+            "official-eval",
+            "--manifest",
+            str(manifest_path),
+        ],
+    )
+    assert main() == 0
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "evaluate_results.py",
+            "--agent-tasks",
+            str(pool_path),
+            "--gold-key",
+            str(gold_path),
+            "--results",
+            str(results_path),
+            "--manifest",
+            str(manifest_path),
+            "--evaluation-manifest",
+            str(evaluation_manifest_path),
+            "--out",
+            str(scores_path),
+        ],
+    )
+    assert evaluate_main() == 0
+
+    score = read_jsonl(scores_path)[0]
+    assert score["status"] == "pass"
+    assert score["run_id"] == "official-eval"
+    assert score["evaluation_trust"] == "manifest_bound"
+    assert (
+        score["manifest_identity_sha256"]
+        == read_jsonl(results_path)[0]["manifest_identity_sha256"]
+    )
+    assert evaluation_manifest_path.is_file()
+
+
+def test_cli_incremental_resume_skips_existing_results(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
     pool_path = tmp_path / "pool.jsonl"
     write_jsonl(
         pool_path,
@@ -557,7 +841,6 @@ def test_cli_incremental_resume_skips_existing_results(monkeypatch, tmp_path: Pa
         ],
     )
     out_path = tmp_path / "results.jsonl"
-    write_jsonl(out_path, [{"task_id": "ts_skill:001", "run_status": "ok"}])
     called_task_ids: list[str] = []
 
     def fake_run_task_with_nanobot(**kwargs):
@@ -582,23 +865,24 @@ def test_cli_incremental_resume_skips_existing_results(monkeypatch, tmp_path: Pa
         "hybrid_benchmark.scripts.run_nanobot_pool.run_task_with_nanobot",
         fake_run_task_with_nanobot,
     )
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "run_nanobot_pool.py",
-            "--pool",
-            str(pool_path),
-            "--config",
-            str(tmp_path / "config.json"),
-            "--workspace",
-            str(tmp_path / "workspace"),
-            "--out",
-            str(out_path),
-            "--incremental",
-            "--resume",
-        ],
-    )
+    base_argv = [
+        "run_nanobot_pool.py",
+        "--pool",
+        str(pool_path),
+        "--config",
+        str(tmp_path / "config.json"),
+        "--workspace",
+        str(tmp_path / "workspace"),
+        "--out",
+        str(out_path),
+        "--incremental",
+    ]
+    monkeypatch.setattr(sys, "argv", base_argv)
+    assert main() == 0
+    first_run = read_jsonl(out_path)
+    write_jsonl(out_path, [first_run[0]])
+    called_task_ids.clear()
+    monkeypatch.setattr(sys, "argv", [*base_argv, "--resume"])
 
     assert main() == 0
 
@@ -622,11 +906,6 @@ def test_cli_incremental_resume_repairs_trailing_partial_jsonl(
         ],
     )
     out_path = tmp_path / "results.jsonl"
-    out_path.write_text(
-        json.dumps({"task_id": "ts_skill:001", "run_status": "ok"}) + "\n"
-        '{"task_id": "ts_skill:partial"',
-        encoding="utf-8",
-    )
     called_task_ids: list[str] = []
 
     def fake_run_task_with_nanobot(**kwargs):
@@ -651,23 +930,28 @@ def test_cli_incremental_resume_repairs_trailing_partial_jsonl(
         "hybrid_benchmark.scripts.run_nanobot_pool.run_task_with_nanobot",
         fake_run_task_with_nanobot,
     )
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "run_nanobot_pool.py",
-            "--pool",
-            str(pool_path),
-            "--config",
-            str(tmp_path / "config.json"),
-            "--workspace",
-            str(tmp_path / "workspace"),
-            "--out",
-            str(out_path),
-            "--incremental",
-            "--resume",
-        ],
+    base_argv = [
+        "run_nanobot_pool.py",
+        "--pool",
+        str(pool_path),
+        "--config",
+        str(tmp_path / "config.json"),
+        "--workspace",
+        str(tmp_path / "workspace"),
+        "--out",
+        str(out_path),
+        "--incremental",
+    ]
+    monkeypatch.setattr(sys, "argv", base_argv)
+    assert main() == 0
+    first_run = read_jsonl(out_path)
+    out_path.write_text(
+        json.dumps(first_run[0], ensure_ascii=False) + "\n"
+        '{"task_id": "ts_skill:partial"',
+        encoding="utf-8",
     )
+    called_task_ids.clear()
+    monkeypatch.setattr(sys, "argv", [*base_argv, "--resume"])
 
     assert main() == 0
 
@@ -677,7 +961,9 @@ def test_cli_incremental_resume_repairs_trailing_partial_jsonl(
     assert "1 resumed, 1 newly run" in capsys.readouterr().out
 
 
-def test_read_existing_results_repairs_trailing_partial_utf8_row(tmp_path: Path) -> None:
+def test_read_existing_results_repairs_trailing_partial_utf8_row(
+    tmp_path: Path,
+) -> None:
     out_path = tmp_path / "results.jsonl"
     valid_line = b'{"task_id": "ts_skill:001", "run_status": "ok"}\n'
     partial_line = b'{"task_id": "ts_skill:partial", "text": "\xe4\xb8'
@@ -689,7 +975,9 @@ def test_read_existing_results_repairs_trailing_partial_utf8_row(tmp_path: Path)
     assert out_path.read_bytes() == valid_line
 
 
-def test_read_existing_results_does_not_repair_non_finite_trailing_row(tmp_path: Path) -> None:
+def test_read_existing_results_does_not_repair_non_finite_trailing_row(
+    tmp_path: Path,
+) -> None:
     out_path = tmp_path / "results.jsonl"
     original = b'{"task_id": "ts_skill:001"}\n{"value": NaN}'
     out_path.write_bytes(original)
@@ -700,7 +988,9 @@ def test_read_existing_results_does_not_repair_non_finite_trailing_row(tmp_path:
     assert out_path.read_bytes() == original
 
 
-def test_cli_parallel_workers_use_per_task_workspaces(monkeypatch, tmp_path: Path) -> None:
+def test_cli_parallel_workers_use_per_task_workspaces(
+    monkeypatch, tmp_path: Path
+) -> None:
     pool_path = tmp_path / "pool.jsonl"
     write_jsonl(
         pool_path,
@@ -758,8 +1048,8 @@ def test_cli_parallel_workers_use_per_task_workspaces(monkeypatch, tmp_path: Pat
     rows = read_jsonl(out_path)
     assert {row["task_id"] for row in rows} == {"ts_skill:001", "tablebench:002"}
     assert set(used_workspaces) == {
-        tmp_path / "workspace/parallel_workspaces/ts_skill_001",
-        tmp_path / "workspace/parallel_workspaces/tablebench_002",
+        tmp_path / "workspace/runs/results/tasks" / stable_task_slug("ts_skill:001"),
+        tmp_path / "workspace/runs/results/tasks" / stable_task_slug("tablebench:002"),
     }
 
 
@@ -863,7 +1153,9 @@ def test_cli_defaults_to_agent_tasks_pool(monkeypatch, tmp_path: Path) -> None:
     assert called_task_ids == ["ts_skill:default"]
 
 
-def test_cli_rejects_combined_task_before_execution(monkeypatch, tmp_path: Path) -> None:
+def test_cli_rejects_combined_task_before_execution(
+    monkeypatch, tmp_path: Path
+) -> None:
     pool_path = tmp_path / "combined.jsonl"
     write_jsonl(pool_path, [canonical_task(tmp_path, task_id="ts_skill:unsafe")])
     called = False
@@ -891,14 +1183,20 @@ def test_cli_rejects_combined_task_before_execution(monkeypatch, tmp_path: Path)
         ],
     )
 
-    with pytest.raises(ValueError, match=r"unsafe agent task ts_skill:unsafe.*gold_answer"):
+    with pytest.raises(
+        ValueError, match=r"unsafe agent task ts_skill:unsafe.*gold_answer"
+    ):
         main()
     assert called is False
 
 
-def test_cli_rejects_nested_oracle_before_execution(monkeypatch, tmp_path: Path) -> None:
+def test_cli_rejects_nested_oracle_before_execution(
+    monkeypatch, tmp_path: Path
+) -> None:
     pool_path = tmp_path / "nested-unsafe.jsonl"
-    unsafe_task = to_agent_task(canonical_task(tmp_path, task_id="ts_skill:nested-unsafe"))
+    unsafe_task = to_agent_task(
+        canonical_task(tmp_path, task_id="ts_skill:nested-unsafe")
+    )
     unsafe_task["input_context"] = {"rows": [{"oracle": {"gold_answer": 10}}]}
     write_jsonl(pool_path, [unsafe_task])
     called = False

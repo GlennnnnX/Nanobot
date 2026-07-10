@@ -16,8 +16,10 @@ from hybrid_benchmark.experiment_manifest import (
     RUNTIME_ARTIFACT_EXCLUSIONS,
     build_experiment_manifest,
     canonical_sha256,
+    load_and_validate_manifest,
     sanitize_secrets,
     sha256_file,
+    verify_current_evaluator,
     write_or_validate_manifest,
 )
 
@@ -119,20 +121,71 @@ def manifest_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[st
             "input_context": {"horizon": ["2026-01-01", "2026-01-31"]},
             "metrics": ["raw_json"],
             "answer_contract": "raw_json",
+            "reporting": {
+                "headline_eligible": False,
+                "exclusion_reason": "pilot_pending_human_audit",
+            },
         }
     ]
+    agent_tasks_path = tmp_path / "artifacts/agent_tasks.jsonl"
+    agent_tasks_path.parent.mkdir(parents=True)
+    agent_tasks_path.write_text(
+        json.dumps(tasks[0], ensure_ascii=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    source_manifest_path = tmp_path / "artifacts/generation_manifest.json"
+    _write_json(
+        source_manifest_path,
+        {
+            "generator_version": "public_mtts_v2",
+            "source_version": "m5-frozen",
+            "oracle_version": "duckdb-1.5.4",
+            "ignored": "not copied into experiment manifest",
+        },
+    )
+    prompt = "visible prompt v1"
+    runtime_plan = {
+        "public_mtts:m5:001": {
+            "task_slug": "public_mtts-m5-001--abc123def456",
+            "task_workspace_relpath": (
+                "runs/p0-manifest-test/tasks/public_mtts-m5-001--abc123def456"
+            ),
+            "session_id": ("hybrid:p0-manifest-test:public_mtts-m5-001--abc123def456"),
+            "session_file": (
+                "sessions/hybrid_p0-manifest-test_public_mtts-m5-001--abc123def456.jsonl"
+            ),
+            "exposed_input_paths": [
+                "benchmark_input/public_mtts-m5-001--abc123def456/sales.csv"
+            ],
+            "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+            "source": "public_mtts",
+            "track": "business_multi_table_ts",
+            "reporting": tasks[0]["reporting"],
+        }
+    }
     return {
         "root": root,
         "config_path": config_path,
         "input_root": input_root,
         "input_path": input_path,
         "tasks": tasks,
-        "prompts": {"public_mtts:m5:001": "visible prompt v1"},
+        "prompts": {"public_mtts:m5:001": prompt},
         "card_names": card_names,
+        "agent_tasks_path": agent_tasks_path,
+        "source_manifest_path": source_manifest_path,
+        "runtime_plan": runtime_plan,
     }
 
 
 def _build(fixture: dict[str, Any], **overrides: Any) -> dict[str, Any]:
+    prompts = overrides.get("prompts", fixture["prompts"])
+    runtime_plan = deepcopy(fixture["runtime_plan"])
+    if "runtime_plan" not in overrides:
+        for task_id, prompt in prompts.items():
+            if task_id in runtime_plan:
+                runtime_plan[task_id]["prompt_sha256"] = hashlib.sha256(
+                    prompt.encode("utf-8")
+                ).hexdigest()
     kwargs = {
         "root": fixture["root"],
         "run_id": "p0-manifest-test",
@@ -142,9 +195,12 @@ def _build(fixture: dict[str, Any], **overrides: Any) -> dict[str, Any]:
         "skill_profile": "baseline",
         "skill_cards": [],
         "skill_prompt": "",
-        "prompts": fixture["prompts"],
+        "prompts": prompts,
         "timeout_s": 300,
         "parallel_workers": 2,
+        "runtime_plan": runtime_plan,
+        "agent_tasks_path": fixture["agent_tasks_path"],
+        "source_manifest_paths": [fixture["source_manifest_path"]],
     }
     kwargs.update(overrides)
     return build_experiment_manifest(**kwargs)
@@ -208,6 +264,9 @@ def test_build_manifest_has_complete_stable_identity_and_required_sections(
         "runner",
         "evaluator_sha256",
         "evaluator",
+        "task_index",
+        "runtime_plan",
+        "artifacts",
         "identity_sha256",
     }
 
@@ -220,6 +279,48 @@ def test_build_manifest_has_complete_stable_identity_and_required_sections(
     assert first["agent_task_slice_sha256"] == canonical_sha256(
         manifest_fixture["tasks"]
     )
+    assert first["runtime_plan"]["by_task"] == manifest_fixture["runtime_plan"]
+    assert first["task_index"]["by_task"]["public_mtts:m5:001"] == {
+        "source": "public_mtts",
+        "track": "business_multi_table_ts",
+        "reporting": {
+            "headline_eligible": False,
+            "exclusion_reason": "pilot_pending_human_audit",
+        },
+    }
+
+
+def test_manifest_hashes_agent_task_and_allowlisted_source_manifest_versions(
+    manifest_fixture: dict[str, Any],
+) -> None:
+    manifest = _build(manifest_fixture)
+    artifacts = manifest["artifacts"]
+
+    assert artifacts["agent_tasks"]["sha256"] == sha256_file(
+        manifest_fixture["agent_tasks_path"]
+    )
+    assert artifacts["source_manifests"][0]["sha256"] == sha256_file(
+        manifest_fixture["source_manifest_path"]
+    )
+    assert artifacts["source_manifests"][0]["versions"] == {
+        "generator_version": "public_mtts_v2",
+        "oracle_version": "duckdb-1.5.4",
+        "source_version": "m5-frozen",
+    }
+    assert "ignored" not in artifacts["source_manifests"][0]["versions"]
+
+
+def test_runtime_plan_must_exactly_cover_tasks_and_prompt_hashes(
+    manifest_fixture: dict[str, Any],
+) -> None:
+    missing = {}
+    with pytest.raises(ValueError, match="runtime plan/task task_id mismatch"):
+        _build(manifest_fixture, runtime_plan=missing)
+
+    wrong_hash = deepcopy(manifest_fixture["runtime_plan"])
+    wrong_hash["public_mtts:m5:001"]["prompt_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="runtime prompt hash mismatch"):
+        _build(manifest_fixture, runtime_plan=wrong_hash)
 
 
 def test_input_root_resolves_relative_p1_bundle_files_without_absolute_identity_paths(
@@ -599,6 +700,31 @@ def test_exact_resume_is_read_only_and_accepts_identical_identity(
     write_or_validate_manifest(path, manifest, resume=True)
 
     assert path.read_bytes() == before
+
+
+def test_load_manifest_and_verify_current_evaluator_reject_tampering_or_drift(
+    manifest_fixture: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    manifest = _build(manifest_fixture)
+    path = tmp_path / "experiment_manifest.json"
+    write_or_validate_manifest(path, manifest, resume=False)
+
+    loaded = load_and_validate_manifest(path)
+    assert loaded == manifest
+    verify_current_evaluator(loaded, root=manifest_fixture["root"])
+
+    tampered = deepcopy(manifest)
+    tampered["run_id"] = "tampered"
+    path.write_text(json.dumps(tampered), encoding="utf-8")
+    with pytest.raises(ValueError, match="identity integrity failure"):
+        load_and_validate_manifest(path)
+
+    (manifest_fixture["root"] / "hybrid_benchmark/evaluator.py").write_text(
+        "# drift\n", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="evaluator drift"):
+        verify_current_evaluator(manifest, root=manifest_fixture["root"])
 
 
 def test_resume_rejects_drift_without_mutating_the_stored_manifest(

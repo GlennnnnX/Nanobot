@@ -36,7 +36,11 @@ def test_result_summary_counts_run_and_score_status_by_source() -> None:
             },
         ],
         scores=[
-            {"task_id": "tablebench:t1", "status": "needs_review", "reason": "free-form"},
+            {
+                "task_id": "tablebench:t1",
+                "status": "needs_review",
+                "reason": "free-form",
+            },
             {
                 "task_id": "petshop:p1",
                 "status": "fail",
@@ -45,6 +49,25 @@ def test_result_summary_counts_run_and_score_status_by_source() -> None:
         ],
         results_path="outputs/results.jsonl",
         scores_path="outputs/scores.jsonl",
+        authoritative_tasks={
+            "tablebench:t1": {
+                "source": "tablebench",
+                "track": "table_protocol",
+                "reporting": {
+                    "headline_eligible": True,
+                    "exclusion_reason": "",
+                },
+            },
+            "petshop:p1": {
+                "source": "petshop",
+                "track": "industrial_diagnosis",
+                "reporting": {
+                    "headline_eligible": False,
+                    "exclusion_reason": ("native_petshop_evaluator_parity_unavailable"),
+                },
+            },
+        },
+        trust_status="manifest_bound",
     )
 
     assert "# Benchmark Run Summary" in markdown
@@ -78,11 +101,13 @@ def test_result_summary_missing_reporting_fails_closed() -> None:
 
     assert "- headline_total_results: `0`" in markdown
     assert "- headline_strict_pass_rate: `n/a`" in markdown
-    assert "reporting_policy_missing_or_invalid" in markdown
+    assert "unmanifested_auxiliary_no_headline" in markdown
     assert "| tablebench | 1 | 1 | 0 | 0 | 0 | 1 |" in markdown
 
 
-def test_summarize_results_cli_writes_markdown(monkeypatch, tmp_path: Path, capsys) -> None:
+def test_summarize_results_cli_writes_markdown(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
     results_path = tmp_path / "results.jsonl"
     scores_path = tmp_path / "scores.jsonl"
     out_path = tmp_path / "summary.md"
@@ -107,6 +132,7 @@ def test_summarize_results_cli_writes_markdown(monkeypatch, tmp_path: Path, caps
         "argv",
         [
             "summarize_results.py",
+            "--allow-unmanifested",
             "--results",
             str(results_path),
             "--scores",
@@ -120,3 +146,23 @@ def test_summarize_results_cli_writes_markdown(monkeypatch, tmp_path: Path, caps
 
     assert "# Benchmark Run Summary" in out_path.read_text(encoding="utf-8")
     assert "wrote run summary" in capsys.readouterr().out
+
+
+def test_result_summary_rejects_duplicate_or_nonmatching_scores() -> None:
+    results = [{"task_id": "t1", "source": "fixture", "run_status": "ok"}]
+    duplicate_scores = [
+        {"task_id": "t1", "status": "pass"},
+        {"task_id": "t1", "status": "fail"},
+    ]
+
+    try:
+        build_result_summary_markdown(
+            results=results,
+            scores=duplicate_scores,
+            results_path="results.jsonl",
+            scores_path="scores.jsonl",
+        )
+    except ValueError as exc:
+        assert "duplicate score task_id" in str(exc)
+    else:
+        raise AssertionError("duplicate scores must fail")
