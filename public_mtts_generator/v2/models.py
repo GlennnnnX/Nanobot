@@ -4,8 +4,12 @@ from dataclasses import dataclass
 
 
 GENERATOR_VERSION = "public_mtts_generator_v2.0"
+V21_GENERATOR_VERSION = "public_mtts_generator_v2.1"
 GENERATOR_SEED = 20260710
 DATE_SHIFT_DAYS = 364
+
+M5_CASCADE_FAMILY = "m5_dept_price_cascade"
+FAVORITA_CASCADE_FAMILY = "favorita_promotion_transaction_cascade"
 
 
 @dataclass(frozen=True)
@@ -53,4 +57,28 @@ FAMILY_SPECS = {
         required_table_roles=("train", "items", "stores", "transactions"),
         required_join_count=3,
     ),
+    M5_CASCADE_FAMILY: FamilySpec(
+        family=M5_CASCADE_FAMILY,
+        dataset="m5",
+        horizon_start="d_1800",
+        horizon_end="d_1911",
+        required_table_roles=("sales", "calendar", "prices"),
+        required_join_count=2,
+    ),
+    FAVORITA_CASCADE_FAMILY: FamilySpec(
+        family=FAVORITA_CASCADE_FAMILY,
+        dataset="favorita",
+        horizon_start="2017-04-24",
+        horizon_end="2017-08-13",
+        required_table_roles=("train", "items", "stores", "transactions"),
+        required_join_count=3,
+    ),
 }
+
+V2_PILOT_FAMILIES = (
+    "m5_revenue_window_extrema",
+    "m5_same_store_price_adjusted",
+    "favorita_contiguous_promotion_lift",
+    "favorita_transaction_shapley_decomposition",
+)
+V21_PILOT_FAMILIES = (M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY)

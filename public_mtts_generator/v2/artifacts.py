@@ -8,7 +8,12 @@ from typing import Any
 
 from hybrid_benchmark.experiment_manifest import canonical_sha256, sha256_file
 from hybrid_benchmark.task_views import to_agent_task, to_gold_key
-from public_mtts_generator.v2.models import FAMILY_SPECS, GENERATOR_VERSION
+from public_mtts_generator.v2.models import (
+    FAMILY_SPECS,
+    FAVORITA_CASCADE_FAMILY,
+    GENERATOR_VERSION,
+    M5_CASCADE_FAMILY,
+)
 
 
 OUTPUT_NOTE = (
@@ -58,6 +63,24 @@ def output_schema(family: str) -> dict[str, Any]:
         fields = {
             "store_nbr": {"type": "integer"},
             "family": {"type": "string"},
+            "current_window": _window_schema(),
+            "sales_delta": {"type": "number"},
+            "dominant_driver": {
+                "type": "string",
+                "enum": ["transactions", "sales_per_transaction", "mixed"],
+            },
+        }
+    elif family == M5_CASCADE_FAMILY:
+        fields = {
+            "selected_dept_id": {"type": "string"},
+            "treated_item_id": {"type": "string"},
+            "event_date": {"type": "string"},
+            "adjusted_change_pp": {"type": "number"},
+        }
+    elif family == FAVORITA_CASCADE_FAMILY:
+        fields = {
+            "store_nbr": {"type": "integer"},
+            "promotion_window": _window_schema(),
             "current_window": _window_schema(),
             "sales_delta": {"type": "number"},
             "dominant_driver": {
@@ -183,6 +206,44 @@ contributions differ by at most 1% of max(abs(sales_delta),1), otherwise the
 larger absolute contribution. Return only store, family, current window,
 sales_delta, and dominant_driver.
 """
+    elif family == M5_CASCADE_FAMILY:
+        body = f"""
+For M5 store `{context["store_id"]}`, use only d_1800..d_1911 and join wide
+sales to calendar by `d`, then to prices by
+`store_id,item_id,wm_yr_wk`. Stage 1 uses d_1800..d_1855: aggregate revenue
+at department × 14-day-block grain, require all four complete blocks and each
+of the first three block revenues at least 200, compute the three adjacent
+fractional changes, and select the department with the smallest median change;
+tie-break by department. Stage 2 uses only d_1856..d_1911 and only that
+selected department. A treated event is an adjacent price-week change of at
+least 2%; compare the preceding and current 7-day weeks, requiring treated
+pre-sales at least 7. Controls are other items in the selected store and
+department with one stable price across both weeks and pre-sales at least 7;
+at least five are required. Compute
+`100*(treated_fraction-control_median)` and select maximum absolute value,
+tie-breaking by item and event date. Return only selected_dept_id,
+treated_item_id, event_date, and adjusted_change_pp.
+"""
+    elif family == FAVORITA_CASCADE_FAMILY:
+        body = f"""
+Within Favorita state `{context["state"]}` and store type
+`{context["store_type"]}`, use 2017-04-24..2017-08-13. Join train to items and
+stores. Stage 1 considers campaigns beginning 2017-05-22..2017-06-18: a
+campaign is a maximal contiguous explicit-true run of 3..7 days bracketed by
+observed explicit-false non-negative rows. For each active date require
+explicit-false non-negative baselines at lags 7,14,21,28. Compute one baseline
+mean and uplift per lag, require every baseline mean at least 10, and score the
+campaign by its minimum lag-specific uplift. Select the maximum robust uplift,
+tie-breaking by store, item, and start. Stage 2 uses only the selected store
+and that item's family. Aggregate family sales by date, join transactions once
+per store-date, and form four fixed 14-day blocks from 2017-06-19 through
+2017-08-13. Across adjacent pairs with previous sales at least 100, split
+`S=T*R` change symmetrically into transaction and sales-per-transaction
+contributions, then select maximum absolute sales delta. Driver is mixed when
+absolute contributions differ by at most 1% of max(abs(sales_delta),1), else
+the larger contribution. Return only store_nbr, promotion_window,
+current_window, sales_delta, and dominant_driver.
+"""
     else:  # pragma: no cover
         raise ValueError(f"unknown v2 family: {family}")
     return " ".join(body.split()) + "\n\n" + OUTPUT_NOTE
@@ -239,6 +300,26 @@ def _operator_dag(family: str) -> list[str]:
             "SHAPLEY_DECOMPOSITION",
             "ARGMAX_ABS",
         ],
+        M5_CASCADE_FAMILY: [
+            "WIDE_TO_LONG",
+            "TEMPORAL_PRICE_JOIN",
+            "STAGE1_14D_REVENUE",
+            "ROBUST_MEDIAN_SELECTION",
+            "STAGE2_SCOPE_DEPENDENCY",
+            "PRICE_EVENT_DETECTION",
+            "SAME_GRAIN_CONTROL_MEDIAN",
+            "ARGMAX_ABS",
+        ],
+        FAVORITA_CASCADE_FAMILY: [
+            "DIMENSION_JOIN",
+            "CONTIGUOUS_SEGMENTATION",
+            "LAG_SPECIFIC_BASELINES",
+            "ROBUST_MIN_SELECTION",
+            "STAGE2_SCOPE_DEPENDENCY",
+            "TRANSACTION_JOIN",
+            "SHAPLEY_DECOMPOSITION",
+            "ARGMAX_ABS",
+        ],
     }[family]
 
 
@@ -246,6 +327,93 @@ def _checkpoint_contract(
     family: str,
     answer: dict[str, Any],
 ) -> list[dict[str, Any]]:
+    if family == M5_CASCADE_FAMILY:
+        return [
+            {
+                "checkpoint": "stage1_department_selection",
+                "values": {
+                    "store_id": answer["store_id"],
+                    "selected_dept_id": answer["selected_dept_id"],
+                    "stage1_block_changes": answer["stage1_block_changes"],
+                    "stage1_median_change": answer["stage1_median_change"],
+                },
+            },
+            {
+                "checkpoint": "stage2_treated_event",
+                "values": {
+                    "treated_item_id": answer["treated_item_id"],
+                    "event_date": answer["event_date"],
+                    "pre_window": answer["pre_window"],
+                    "post_window": answer["post_window"],
+                    "price_before": answer["price_before"],
+                    "price_after": answer["price_after"],
+                    "pre_sales": answer["pre_sales"],
+                    "post_sales": answer["post_sales"],
+                    "treated_sales_change_fraction": answer[
+                        "treated_sales_change_fraction"
+                    ],
+                },
+            },
+            {
+                "checkpoint": "stage2_same_grain_controls",
+                "values": {
+                    "eligible_control_count": answer["eligible_control_count"],
+                    "control_median_sales_change_fraction": answer[
+                        "control_median_sales_change_fraction"
+                    ],
+                },
+            },
+            {
+                "checkpoint": "final_adjusted_effect",
+                "values": {"adjusted_change_pp": answer["adjusted_change_pp"]},
+            },
+        ]
+    if family == FAVORITA_CASCADE_FAMILY:
+        return [
+            {
+                "checkpoint": "stage1_robust_campaign",
+                "values": {
+                    "store_nbr": answer["store_nbr"],
+                    "item_nbr": answer["item_nbr"],
+                    "family": answer["family"],
+                    "promotion_window": answer["promotion_window"],
+                    "lag_uplift_ratios": answer["lag_uplift_ratios"],
+                    "robust_uplift_ratio": answer["robust_uplift_ratio"],
+                },
+            },
+            {
+                "checkpoint": "stage2_selected_store_family_windows",
+                "values": {
+                    "previous_window": answer["previous_window"],
+                    "current_window": answer["current_window"],
+                    "previous_sales": answer["previous_sales"],
+                    "current_sales": answer["current_sales"],
+                    "previous_transactions": answer["previous_transactions"],
+                    "current_transactions": answer["current_transactions"],
+                    "previous_sales_per_transaction": answer[
+                        "previous_sales_per_transaction"
+                    ],
+                    "current_sales_per_transaction": answer[
+                        "current_sales_per_transaction"
+                    ],
+                },
+            },
+            {
+                "checkpoint": "stage2_symmetric_decomposition",
+                "values": {
+                    "sales_delta": answer["sales_delta"],
+                    "transaction_contribution": answer["transaction_contribution"],
+                    "sales_per_transaction_contribution": answer[
+                        "sales_per_transaction_contribution"
+                    ],
+                    "reconstruction_residual": answer["reconstruction_residual"],
+                },
+            },
+            {
+                "checkpoint": "final_driver",
+                "values": {"dominant_driver": answer["dominant_driver"]},
+            },
+        ]
     if family == "m5_revenue_window_extrema":
         return [
             {

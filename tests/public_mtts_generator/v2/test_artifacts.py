@@ -6,6 +6,7 @@ from pathlib import Path
 
 from hybrid_benchmark.task_views import assert_agent_safe_task
 from public_mtts_generator.v2.artifacts import (
+    _checkpoint_contract,
     _oracle_agreement,
     build_task_artifacts,
     output_schema,
@@ -153,6 +154,84 @@ def test_all_v2_output_schemas_are_small_and_closed() -> None:
         schema = output_schema(family)
         assert schema["additionalProperties"] is False
         assert len(schema["required"]) <= maximum_fields
+
+
+def test_v21_cascade_contracts_are_compact_and_stage_ordered() -> None:
+    m5_schema = output_schema("m5_dept_price_cascade")
+    assert m5_schema["required"] == [
+        "selected_dept_id",
+        "treated_item_id",
+        "event_date",
+        "adjusted_change_pp",
+    ]
+    assert m5_schema["additionalProperties"] is False
+    m5_checkpoints = _checkpoint_contract(
+        "m5_dept_price_cascade",
+        {
+            "store_id": "S1",
+            "selected_dept_id": "D1",
+            "stage1_block_changes": [-0.4, -0.2, 0.1],
+            "stage1_median_change": -0.2,
+            "treated_item_id": "I1",
+            "event_date": "2020-03-01",
+            "pre_window": {"start": "2020-02-23", "end": "2020-02-29"},
+            "post_window": {"start": "2020-03-01", "end": "2020-03-07"},
+            "price_before": 1.0,
+            "price_after": 1.2,
+            "pre_sales": 10.0,
+            "post_sales": 20.0,
+            "treated_sales_change_fraction": 1.0,
+            "control_median_sales_change_fraction": 0.1,
+            "eligible_control_count": 5,
+            "adjusted_change_pp": 90.0,
+        },
+    )
+    assert [row["checkpoint"] for row in m5_checkpoints] == [
+        "stage1_department_selection",
+        "stage2_treated_event",
+        "stage2_same_grain_controls",
+        "final_adjusted_effect",
+    ]
+
+    favorita_schema = output_schema("favorita_promotion_transaction_cascade")
+    assert favorita_schema["required"] == [
+        "store_nbr",
+        "promotion_window",
+        "current_window",
+        "sales_delta",
+        "dominant_driver",
+    ]
+    assert favorita_schema["additionalProperties"] is False
+    favorita_checkpoints = _checkpoint_contract(
+        "favorita_promotion_transaction_cascade",
+        {
+            "store_nbr": 1,
+            "item_nbr": 101,
+            "family": "F1",
+            "promotion_window": {"start": "2020-01-29", "end": "2020-01-31"},
+            "lag_uplift_ratios": [0.5, 0.4, 0.3, 0.2],
+            "robust_uplift_ratio": 0.2,
+            "previous_window": {"start": "2020-02-01", "end": "2020-02-14"},
+            "current_window": {"start": "2020-02-15", "end": "2020-02-28"},
+            "previous_sales": 100.0,
+            "current_sales": 150.0,
+            "previous_transactions": 1000,
+            "current_transactions": 1100,
+            "previous_sales_per_transaction": 0.1,
+            "current_sales_per_transaction": 150.0 / 1100.0,
+            "sales_delta": 50.0,
+            "transaction_contribution": 10.0,
+            "sales_per_transaction_contribution": 40.0,
+            "reconstruction_residual": 0.0,
+            "dominant_driver": "sales_per_transaction",
+        },
+    )
+    assert [row["checkpoint"] for row in favorita_checkpoints] == [
+        "stage1_robust_campaign",
+        "stage2_selected_store_family_windows",
+        "stage2_symmetric_decomposition",
+        "final_driver",
+    ]
 
 
 def test_context_ranking_and_metamorphic_writes_are_deterministic(
