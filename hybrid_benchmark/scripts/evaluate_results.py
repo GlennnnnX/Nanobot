@@ -200,6 +200,11 @@ def main() -> int:
             manifest=run_manifest,
             require_complete=True,
         )
+        agent_tasks, gold_rows = _select_requested_tasks(
+            agent_tasks,
+            gold_rows,
+            ",".join(selected),
+        )
         evaluation_manifest_path = (
             args.evaluation_manifest or args.out.parent / "evaluation_manifest.json"
         )

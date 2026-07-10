@@ -1,0 +1,99 @@
+# Generator v2 Pilot Calibration Note
+
+## Status
+
+本次 calibration 的结论是：P0 validity foundation 与 P1 automated gold checks 可继续保留，但当前四个 Generator v2 families **未通过 difficulty gate**。因此不能扩大到正式 20×3 headline run，也不能进入 P2 locked test 或 P3 skill ablation。
+
+当前结果只用于 diagnostic calibration。20 条 pilot 尚未完成真实 reviewer 的 `human_audit_checklist.csv`，其 `reporting.headline_eligible=false`。
+
+## Protocol
+
+- model: `deepseek-v4-flash`
+- provider: `volcengine`
+- reasoning mode: `none`
+- intervention: `baseline` / no skill
+- input: `/private/tmp/public_mtts_v2_pilot_final_20260710_e`
+- runner: isolated per-task workspace/session, manifest-bound results
+- scorer: deterministic component evaluator
+- sample: 每个 family 一条高 candidate-count task；其中 transaction task 做 3 repeats
+- sandbox 内的一次 `Connection error` 是 network failure，未计入 difficulty sample；同一 task 在联网执行环境 runner-valid
+
+## Results
+
+| probe | task | duration | tool calls | strict | failure |
+|---|---|---:|---:|---|---|
+| transaction r1 | `f16629...` | 173.82s | 22 | pass | none |
+| transaction r2 | `f16629...` | 119.09s | 15 | fail | `temporal_window_mismatch` |
+| transaction r3 | `f16629...` | 112.47s | 13 | pass | none |
+| M5 revenue | `d6c1fb...` | 210.16s | 35 | pass | none |
+| M5 price-control | `e71153...` | 94.10s | 12 | pass | none |
+| Favorita promotion | `d42376...` | 116.25s | 19 | pass | none |
+
+`transaction r1` 的 result 由旧 evaluator hash 绑定；修复 official subset evaluation 后只能作为 `unmanifested_auxiliary` 重新诊断。它的 final answer 与 gold 完全一致。其余 5 条均为修复后的 manifest-bound official scores。
+
+Observed strict pass：
+
+- post-fix official sample: `4/5 = 80%`
+- including the diagnostic pre-fix repeat: `5/6 = 83.3%`
+- transaction stable-hard check: `2/3 pass`，不满足 `pass_count <= 1/3`
+- runner-valid: `6/6`
+- parse/schema failures: `0/6`
+- observed reasoning failure: `1 temporal / 6`
+
+Artifacts:
+
+- `/private/tmp/public_mtts_v2_family_probe_r1`
+- `/private/tmp/public_mtts_v2_calibration_probe_postfix`
+- `/private/tmp/public_mtts_v2_transaction_probe_r3`
+- diagnostic pre-fix repeat: `/private/tmp/public_mtts_v2_calibration_probe_external`
+
+## What The Probe Shows
+
+1. **大表与长轨迹不等于 hard reasoning。** Tasks 触发了 12–35 次 tool calls，但 Agent 仍能把显式算法翻译成单个 Python workflow。
+2. **Compact final answer 是正确方向。** 所有 runner-valid outputs 都通过 parse/schema；失败来自 temporal reasoning，而不是 JSON ceremony。
+3. **当前 operator depth 是静态计数，不代表 latent dependency depth。** 多个 joins、groupby、window 与 argmax 可以在一个 flat script 中一次完成。
+4. **candidate count 不是可靠难度 proxy。** 26、77 甚至 promotion 的 20 个 eligible candidates 都没有阻止正确求解。
+5. **hidden checkpoints 目前只分解 gold，不约束或观测真实 trajectory。** 它们能定位 verifier failure，但不能单独让题变难。
+6. **transaction family 最接近目标。** 它产生了真实 temporal near-miss，但 2/3 pass 仍不足以作为 stable-hard task。
+
+## Generator v2.1 Design Options
+
+### A. Data-Dependent Selection Cascades (recommended)
+
+把一个 task 编译成 3–4 个有序、data-dependent stages：上一步选出的 entity/window 才能定义下一步的 candidate relation。例如先按 revenue regime 选择 department，再只在该 department 中寻找 price event，最后用 matched controls 计算 adjusted effect。最终仍只返回 3–5 个 compact fields。
+
+优点：难度来自 latent dependency 与 branching search；每个 checkpoint 都可执行；Pandas/DuckDB 可从同一 declarative spec 独立编译。缺点：oracle implementation 和 question-equivalence audit 更复杂。
+
+### B. Cross-Family Composition
+
+将现有两个 validated primitives 串联，例如先选 promotion campaign，再对选中 `store × family` 做 transaction/Shapley attribution；或先选 M5 revenue reversal，再在 selected department 内做 same-store price-control。
+
+优点：复用当前已验证 semantics，天然增加 required tables/joins。缺点：如果只是把两个答案拼起来，Agent 仍可能生成一个 flat SQL；需要确保 stage 2 的 search domain 真正依赖 stage 1 winner。
+
+### C. Robust/Adversarial Winner Search
+
+要求 winner 同时满足多个 shifted windows、matched-control stability 或 leave-one-period-out consistency，再按 worst-case margin / rank reversal 选择 final entity。
+
+优点：增加 branching、verification 与 near-tie sensitivity。缺点：容易把难度变成数值脆弱性；必须用 margin floor、tie policy 和 metamorphic tests 控制 validity。
+
+推荐采用 **A 为主、少量 C 作为 robustness layer**。B 可以作为后续 compositional split，但不应只机械拼接两个现有 family。
+
+## Proposed v2.1 Admission Gate
+
+先生成 8 条 candidate tasks（2 个 cascaded families × 4），不直接重做 20 条：
+
+- dual-oracle full candidate search `8/8`
+- metamorphic relations `16/16`
+- real human audit `8/8`
+- no-skill 3 repeats：每题 runner-valid 至少 `2/3`
+- 至少 `6/8` tasks 的 strict `pass_count <= 1/3`
+- parse/schema pass 至少 `90%`
+- reasoning failures 占 non-pass 至少 `80%`
+- timeout/OOM/provider failures 不计入 hard；某 family 不得依靠单一 contract failure 获得低分
+- tool calls、tokens、trajectory length 记录为 behavior metrics，不作为 admission gate
+
+只有 8-task probe 通过后，才扩为新的 20-task audited pilot，并重新评估 P2/P3 gate。
+
+## Evaluator Integration Finding
+
+真实 one-task run 暴露了 official evaluator 的 slice bug：manifest 已绑定单题 slice，但 evaluator 仍拿完整 `agent_tasks` / `gold_key` 与单条 result exact join。修复后 official path 会先按 manifest `selected_task_ids` 投影 agent/gold rows，再执行 exact join；回归测试覆盖 full artifacts + subset manifest 的调用方式。

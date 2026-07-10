@@ -829,6 +829,89 @@ def test_manifest_bound_run_can_be_officially_evaluated(
     assert evaluation_manifest_path.is_file()
 
 
+def test_manifest_bound_subset_run_uses_selected_agent_and_gold_rows(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    from hybrid_benchmark.scripts.evaluate_results import main as evaluate_main
+
+    first = canonical_task(tmp_path, task_id="ts_skill:subset-001")
+    second = canonical_task(tmp_path, task_id="ts_skill:subset-002")
+    agent_tasks_path = tmp_path / "agent_tasks.jsonl"
+    gold_key_path = tmp_path / "gold_key.jsonl"
+    results_path = tmp_path / "results.jsonl"
+    scores_path = tmp_path / "scores.jsonl"
+    manifest_path = tmp_path / "run_manifest.json"
+    evaluation_manifest_path = tmp_path / "evaluation_manifest.json"
+    write_jsonl(agent_tasks_path, [to_agent_task(first), to_agent_task(second)])
+    write_jsonl(gold_key_path, [to_gold_key(first), to_gold_key(second)])
+
+    def fake_run_task_with_nanobot(**kwargs):
+        return {
+            "task_id": kwargs["task"]["task_id"],
+            "source": kwargs["task"]["source"],
+            "track": kwargs["task"]["track"],
+            "stdout": "Final answer: 2",
+            "final_answer": "2",
+            "run_status": "ok",
+            "run_error": "",
+        }
+
+    monkeypatch.setattr(
+        "hybrid_benchmark.scripts.run_nanobot_pool.run_task_with_nanobot",
+        fake_run_task_with_nanobot,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nanobot_pool.py",
+            "--pool",
+            str(agent_tasks_path),
+            "--config",
+            str(tmp_path / "config.json"),
+            "--workspace",
+            str(tmp_path / "workspace"),
+            "--out",
+            str(results_path),
+            "--run-id",
+            "official-subset-eval",
+            "--manifest",
+            str(manifest_path),
+            "--ids",
+            "ts_skill:subset-002",
+        ],
+    )
+    assert main() == 0
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "evaluate_results.py",
+            "--agent-tasks",
+            str(agent_tasks_path),
+            "--gold-key",
+            str(gold_key_path),
+            "--results",
+            str(results_path),
+            "--manifest",
+            str(manifest_path),
+            "--evaluation-manifest",
+            str(evaluation_manifest_path),
+            "--ids",
+            "ts_skill:subset-002",
+            "--out",
+            str(scores_path),
+        ],
+    )
+
+    assert evaluate_main() == 0
+    assert [row["task_id"] for row in read_jsonl(scores_path)] == [
+        "ts_skill:subset-002"
+    ]
+
+
 def test_cli_incremental_resume_skips_existing_results(
     monkeypatch, tmp_path: Path, capsys
 ) -> None:

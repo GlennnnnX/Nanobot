@@ -228,7 +228,7 @@ python3 -m hybrid_benchmark.scripts.evaluate_results \
   --out outputs/benchmark_pool/public50_baseline_scores.jsonl
 ```
 
-Official evaluator 会先验证 run manifest identity、当前 evaluator hash 与 result lineage，再对 `agent_tasks`、`gold_key` 和 `results` 做 exact one-to-one `task_id` join；duplicate、missing 或 unknown IDs 会直接报错，不会静默跳过。成功后写出 `evaluation_manifest.json`，绑定本次 agent/gold/results/scores slice hashes。
+Official evaluator 会先验证 run manifest identity、当前 evaluator hash 与 result lineage，再按 manifest 的 `selected_task_ids` 从完整 `agent_tasks` / `gold_key` artifacts 投影出本次 slice，并与 `results` 做 exact one-to-one `task_id` join；slice 内 duplicate、missing 或 unknown IDs 会直接报错，不会静默跳过。成功后写出 `evaluation_manifest.json`，绑定本次 agent/gold/results/scores slice hashes。
 
 The evaluator is conservative and deterministic:
 
