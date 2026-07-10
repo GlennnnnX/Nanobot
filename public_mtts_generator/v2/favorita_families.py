@@ -602,7 +602,7 @@ def _duckdb_connection(config: Mapping[str, Any], paths: Mapping[str, Path]):
         raise ValueError(
             "train contains invalid values or keys missing from dimensions"
         )
-    if config["family"] == TRANSACTION_FAMILY:
+    if "transactions" in config["tables"]:
         connection.execute(
             "CREATE TEMP TABLE transactions_source AS SELECT * FROM read_csv_auto(?, header=true)",
             [str(paths["transactions"])],

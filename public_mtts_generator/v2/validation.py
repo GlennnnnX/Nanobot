@@ -14,6 +14,11 @@ import pandas as pd
 from hybrid_benchmark.evaluator import evaluate_one
 from hybrid_benchmark.task_views import assert_agent_safe_task, join_agent_gold
 from public_mtts_generator.v2.artifacts import visible_answer
+from public_mtts_generator.v2.cascade_families import (
+    assert_cascade_answers_match,
+    execute_cascade_duckdb,
+    execute_cascade_pandas,
+)
 from public_mtts_generator.v2.favorita_families import (
     assert_favorita_answers_match,
     execute_favorita_duckdb,
@@ -23,6 +28,10 @@ from public_mtts_generator.v2.m5_families import (
     assert_m5_answers_match,
     execute_m5_duckdb,
     execute_m5_pandas,
+)
+from public_mtts_generator.v2.models import (
+    FAVORITA_CASCADE_FAMILY,
+    M5_CASCADE_FAMILY,
 )
 
 
@@ -35,7 +44,10 @@ def execute_dual_oracle(
     spec: dict[str, Any],
     bundle_dir: Path,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    if family.startswith("m5_"):
+    if family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
+        executors = (execute_cascade_pandas, execute_cascade_duckdb)
+        matcher = assert_cascade_answers_match
+    elif family.startswith("m5_"):
         executors = (execute_m5_pandas, execute_m5_duckdb)
         matcher = assert_m5_answers_match
     else:
