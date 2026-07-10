@@ -1,6 +1,86 @@
-# Generator v2 Pilot Calibration Note
+# Generator v2 / v2.1 Pilot Calibration Note
 
-## Status
+## v2.1 Current Status — 2026-07-11
+
+Generator v2.1 的 code/gold validity path 已跑通，但 8-task global
+stable-hard gate 仍是 **NO-GO**，不能进入 P2 locked split 或 P3 headline skill
+experiment。最终有效 candidate 是：
+
+- root: `/private/tmp/public_mtts_v21_candidate_20260711_i`
+- output tree: `6383aa86bd840e9562e220b35e6efb5460bb85632260580ae1b0810ce9f60914`
+- generation manifest identity:
+  `ff2eafbf413a90be8826b97bc27d0ecf9865586ae5fb2772775b5db02d101a16`
+- automated checks: 8 base、16 variants、8/8 base dual oracle、16/16
+  variant dual oracle/metamorphic、28 missing-table checks、28 semantic role
+  counterfactual checks、64 scorer mutations rejected、0 leakage finding
+- human review: `pending`；`headline_eligible=false`
+
+### Three-repeat admission evidence
+
+| family | tasks | no-skill result | runner validity | decision |
+|---|---:|---|---|---|
+| original M5 department→price cascade | 4 | r1 `3/4 pass`; r2 `4/4 pass` | `8/8 ok` | valid-but-easy，淘汰 |
+| Favorita promotion→transaction cascade | 4 | 每题 `0/3 pass` | `2/3`, `3/3`, `2/3`, `2/3` | formal stable-hard，但 failure 很窄 |
+
+Favorita 的 9 个 runner-valid non-pass 全部是 deterministic
+`temporal_window_mismatch`；selection、numeric、parse、schema 均通过。它证明了
+一个稳定的 temporal checkpoint failure，但 Agent 的 trajectory 已经正确找到
+campaign、selected family、winning block、`sales_delta` 和 driver，只在 final
+`current_window` grounding 上出错。因此这 4 条保留为 diagnostic stable-hard，
+不能单独支撑“全面 multi-step reasoning hard”的论文主张。
+
+旧 candidate `/private/tmp/public_mtts_v21_candidate_20260711_e` 上的 Favorita
+agent/gold rows 与最终 candidate i 逐字节 canonical payload 相同，task ids 也相同；
+其三轮 manifest-bound results 位于：
+
+- `/private/tmp/public_mtts_v21_baseline_r1`
+- `/private/tmp/public_mtts_v21_baseline_r2`
+- `/private/tmp/public_mtts_v21_baseline_r3`
+
+### M5 recovery revision and negative result
+
+为避免继续堆 fixed windows，M5 Stage 2 被改为 data-dependent recovery cascade：
+price event 需要完整 baseline 与 28-day eligibility horizon；`recovery_date` 是
+首个 trailing-7 mean 回到 baseline 的 crossing；最终 effect 使用从 event 到
+recovery 的动态 cumulative horizon 和 stable-price controls。最终 answer 仍只有
+5 个 flat fields。
+
+真实 baseline trajectory 发现过两个 oracle-question boundary gap：
+
+1. oracle 要求完整观察 event..event+27，但题面最初没有明确“提前 recovery 仍需
+   完整 28-day eligibility horizon”；
+2. oracle 要求 baseline week 也完全位于 Stage 2，但题面最初可能被理解为
+   Stage 2 首日 event 可以向前读取 baseline。
+
+这两轮结果全部作废，没有计入 hardness。修复后的 contract 有回归测试、重新
+hash，并再次通过 dual oracle/metamorphic gates。
+
+随后扫描全部 10 个 M5 stores：7 个通过 oracle/difficulty gate，3 个因候选不足
+被拒绝。7 个可行 contexts 的 no-skill mining 得到 5 个 exact pass、1 个
+parse-only failure、1 个 timeout；没有确认到 runner-valid selection/numeric/
+temporal reasoning failure。Artifacts：
+
+- `/private/tmp/public_mtts_v21_m5_mining7_20260711`
+- `/private/tmp/public_mtts_v21_recovery_i_baseline_r1`
+- `/private/tmp/public_mtts_v21_recovery_i_baseline_r2`
+- `/private/tmp/public_mtts_v21_m5_mining_new_r1`
+
+### v2.1 conclusion
+
+当前只有 `4/8` tasks 满足形式 stable-hard，低于预注册的 `6/8`；M5 recovery
+也说明“更多 temporal operators + 更长 question”仍可被 coding Agent 编译成一个
+正确脚本。下一轮不应继续手工叠同类 operator，而应把 generator 明确拆为：
+
+1. validity-first candidate generation（dual oracle + metamorphic + necessity）；
+2. broad context/recipe candidate pool；
+3. one-repeat empirical failure mining；
+4. 只对 runner-valid selection/numeric/temporal near-miss 做 3-repeat admission；
+5. timeout、parse-only 和隐含 contract 条件一律不作为 hard evidence。
+
+也就是说，v2.1 已找到 4 条可复现 diagnostic hard tasks，并验证了可靠 gold
+pipeline；但“足够多、足够多样的 high-quality stable-hard set”尚未完成。
+
+## v2.0 Status
 
 本次 calibration 的结论是：P0 validity foundation 与 P1 automated gold checks 可继续保留，但当前四个 Generator v2 families **未通过 difficulty gate**。因此不能扩大到正式 20×3 headline run，也不能进入 P2 locked test 或 P3 skill ablation。
 

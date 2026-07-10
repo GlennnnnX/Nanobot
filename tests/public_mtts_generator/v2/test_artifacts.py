@@ -162,7 +162,8 @@ def test_v21_cascade_contracts_are_compact_and_stage_ordered() -> None:
         "selected_dept_id",
         "treated_item_id",
         "event_date",
-        "adjusted_change_pp",
+        "recovery_date",
+        "adjusted_cumulative_effect_pp",
     ]
     assert m5_schema["additionalProperties"] is False
     m5_checkpoints = _checkpoint_contract(
@@ -174,23 +175,25 @@ def test_v21_cascade_contracts_are_compact_and_stage_ordered() -> None:
             "stage1_median_change": -0.2,
             "treated_item_id": "I1",
             "event_date": "2020-03-01",
-            "pre_window": {"start": "2020-02-23", "end": "2020-02-29"},
-            "post_window": {"start": "2020-03-01", "end": "2020-03-07"},
+            "baseline_window": {"start": "2020-02-23", "end": "2020-02-29"},
+            "recovery_date": "2020-03-13",
+            "response_window": {"start": "2020-03-01", "end": "2020-03-13"},
             "price_before": 1.0,
             "price_after": 1.2,
-            "pre_sales": 10.0,
-            "post_sales": 20.0,
-            "treated_sales_change_fraction": 1.0,
-            "control_median_sales_change_fraction": 0.1,
+            "baseline_sales": 70.0,
+            "baseline_daily_sales": 10.0,
+            "response_sales": 100.0,
+            "treated_cumulative_deviation_fraction": -3.0 / 13.0,
+            "control_median_cumulative_deviation_fraction": 0.0,
             "eligible_control_count": 5,
-            "adjusted_change_pp": 90.0,
+            "adjusted_cumulative_effect_pp": -300.0 / 13.0,
         },
     )
     assert [row["checkpoint"] for row in m5_checkpoints] == [
         "stage1_department_selection",
-        "stage2_treated_event",
-        "stage2_same_grain_controls",
-        "final_adjusted_effect",
+        "stage2_price_event_and_recovery",
+        "stage2_dynamic_horizon_controls",
+        "final_cumulative_effect",
     ]
 
     favorita_schema = output_schema("favorita_promotion_transaction_cascade")

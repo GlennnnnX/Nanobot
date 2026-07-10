@@ -81,6 +81,9 @@ def test_promotion_context_discovery_rejects_partial_matched_lags(
     source = FavoritaSource.load(tmp_path)
 
     assert source.promotion_contexts() == []
+    assert source.cascade_contexts() == [
+        {"state": "Pichincha", "store_type": "A"}
+    ]
 
 
 def test_m5_cascade_materialization_keeps_all_departments(tmp_path: Path) -> None:

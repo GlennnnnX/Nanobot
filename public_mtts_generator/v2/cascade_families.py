@@ -65,6 +65,12 @@ def _validated_m5_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError("M5 cascade Stage 1 must contain exactly 56 days")
     if stage2_day_start != stage1_day_end + 1 or day_end - stage2_day_start + 1 != 56:
         raise ValueError("M5 cascade Stage 2 must be the following 56 days")
+    recovery_rolling_days = int(spec.get("recovery_rolling_days", 7))
+    maximum_recovery_days = int(spec.get("maximum_recovery_days", 28))
+    if recovery_rolling_days != 7:
+        raise ValueError("M5 cascade recovery rolling window must be 7 days")
+    if maximum_recovery_days != 28:
+        raise ValueError("M5 cascade maximum recovery horizon must be 28 days")
     store_id = spec.get("store_id")
     if not isinstance(store_id, str) or not store_id:
         raise ValueError("store_id must be a non-empty string")
@@ -78,6 +84,7 @@ def _validated_m5_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
         "stage2_day_start": stage2_day_start,
         "stage1_day_count": 56,
         "stage2_offset": 56,
+        "stage2_day_count": 56,
         "store_id": store_id,
         "minimum_stage1_previous_revenue": _finite_float(
             spec.get("minimum_stage1_previous_revenue", 200.0),
@@ -87,10 +94,13 @@ def _validated_m5_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
             spec.get("minimum_price_change_fraction", 0.02),
             field="minimum_price_change_fraction",
         ),
-        "minimum_pre_sales": _finite_float(
-            spec.get("minimum_pre_sales", 7.0), field="minimum_pre_sales"
+        "minimum_baseline_sales": _finite_float(
+            spec.get("minimum_baseline_sales", 7.0),
+            field="minimum_baseline_sales",
         ),
         "minimum_controls": int(spec.get("minimum_controls", 5)),
+        "recovery_rolling_days": recovery_rolling_days,
+        "maximum_recovery_days": maximum_recovery_days,
     }
 
 
@@ -192,18 +202,14 @@ def _m5_stage2(
         & weeks["previous_priced_days"].eq(7)
         & weeks["price_count"].eq(1)
         & weeks["previous_price_count"].eq(1)
-        & weeks["previous_sales"].ge(config["minimum_pre_sales"])
+        & weeks["previous_sales"].ge(config["minimum_baseline_sales"])
+        & weeks["_stage2_week"]
+        .mul(7)
+        .add(config["maximum_recovery_days"])
+        .le(config["stage2_day_count"])
     ].copy()
     if adjacent.empty:
         raise ValueError(f"{M5_CASCADE_FAMILY}: no eligible candidates")
-    adjacent["sales_change_fraction"] = (
-        adjacent["sales"] - adjacent["previous_sales"]
-    ) / adjacent["previous_sales"]
-    controls = adjacent[adjacent["price"].eq(adjacent["previous_price"])]
-    control_stats = controls.groupby("_stage2_week", as_index=False).agg(
-        control_median=("sales_change_fraction", "median"),
-        control_count=("item_id", "size"),
-    )
     events = adjacent[
         adjacent["price"].gt(0)
         & adjacent["previous_price"].gt(0)
@@ -212,17 +218,108 @@ def _m5_stage2(
         .sub(1)
         .abs()
         .ge(config["minimum_price_change_fraction"])
-    ].merge(control_stats, on="_stage2_week", how="inner", validate="many_to_one")
-    events = events[events["control_count"].ge(config["minimum_controls"])].copy()
-    if events.empty:
+    ].copy()
+    candidates: list[dict[str, Any]] = []
+    rolling_days = int(config["recovery_rolling_days"])
+    maximum_recovery_days = int(config["maximum_recovery_days"])
+    for event in events.itertuples(index=False):
+        event_date = pd.Timestamp(event.window_start)
+        maximum_recovery_date = event_date + pd.Timedelta(
+            days=maximum_recovery_days - 1
+        )
+        treated_daily = selected[
+            selected["item_id"].astype(str).eq(str(event.item_id))
+            & selected["date"].between(event_date, maximum_recovery_date)
+        ].sort_values("date", kind="mergesort")
+        if len(treated_daily) != maximum_recovery_days:
+            continue
+        treated_daily = treated_daily.copy()
+        treated_daily["_recovery_mean"] = treated_daily["units"].rolling(
+            rolling_days, min_periods=rolling_days
+        ).mean()
+        baseline_daily_sales = float(event.previous_sales) / 7.0
+        recovered = treated_daily[
+            treated_daily["_recovery_mean"].ge(baseline_daily_sales)
+        ]
+        if recovered.empty:
+            continue
+        recovery_date = pd.Timestamp(recovered.iloc[0]["date"])
+        response = treated_daily[treated_daily["date"].le(recovery_date)]
+        if (
+            response["sell_price"].isna().any()
+            or response["sell_price"].nunique() != 1
+            or not response["sell_price"].eq(float(event.price)).all()
+        ):
+            continue
+        response_day_count = len(response)
+        response_sales = float(response["units"].sum())
+        expected_response_sales = baseline_daily_sales * response_day_count
+        treated_deviation = (
+            response_sales - expected_response_sales
+        ) / expected_response_sales
+
+        interval_start = pd.Timestamp(event.previous_window_start)
+        interval = selected[
+            selected["date"].between(interval_start, recovery_date)
+            & ~selected["item_id"].astype(str).eq(str(event.item_id))
+        ].copy()
+        interval["_baseline_units"] = interval["units"].where(
+            interval["date"].lt(event_date), 0.0
+        )
+        interval["_response_units"] = interval["units"].where(
+            interval["date"].ge(event_date), 0.0
+        )
+        expected_day_count = 7 + response_day_count
+        controls = interval.groupby("item_id", as_index=False).agg(
+            day_count=("date", "nunique"),
+            priced_days=("sell_price", "count"),
+            price_count=("sell_price", "nunique"),
+            baseline_sales=("_baseline_units", "sum"),
+            response_sales=("_response_units", "sum"),
+        )
+        controls = controls[
+            controls["day_count"].eq(expected_day_count)
+            & controls["priced_days"].eq(expected_day_count)
+            & controls["price_count"].eq(1)
+            & controls["baseline_sales"].ge(config["minimum_baseline_sales"])
+        ].copy()
+        if len(controls) < config["minimum_controls"]:
+            continue
+        controls["baseline_daily_sales"] = controls["baseline_sales"] / 7.0
+        controls["expected_response_sales"] = (
+            controls["baseline_daily_sales"] * response_day_count
+        )
+        controls["cumulative_deviation_fraction"] = (
+            controls["response_sales"] - controls["expected_response_sales"]
+        ) / controls["expected_response_sales"]
+        control_median = float(controls["cumulative_deviation_fraction"].median())
+        adjusted_effect = 100.0 * (treated_deviation - control_median)
+        candidates.append(
+            {
+                "store_id": str(event.store_id),
+                "dept_id": str(event.dept_id),
+                "item_id": str(event.item_id),
+                "event_date": event_date,
+                "baseline_start": pd.Timestamp(event.previous_window_start),
+                "baseline_end": pd.Timestamp(event.previous_window_end),
+                "recovery_date": recovery_date,
+                "price_before": float(event.previous_price),
+                "price_after": float(event.price),
+                "baseline_sales": float(event.previous_sales),
+                "baseline_daily_sales": baseline_daily_sales,
+                "response_sales": response_sales,
+                "response_day_count": response_day_count,
+                "treated_cumulative_deviation_fraction": treated_deviation,
+                "control_median_cumulative_deviation_fraction": control_median,
+                "control_count": int(len(controls)),
+                "adjusted_cumulative_effect_pp": adjusted_effect,
+                "_absolute_adjusted": abs(adjusted_effect),
+            }
+        )
+    if not candidates:
         raise ValueError(f"{M5_CASCADE_FAMILY}: no eligible candidates")
-    events["adjusted_change_pp"] = 100.0 * (
-        events["sales_change_fraction"] - events["control_median"]
-    )
-    events["_absolute_adjusted"] = events["adjusted_change_pp"].abs()
-    events["_item_sort"] = events["item_id"].astype(str)
-    ranked = events.sort_values(
-        ["_absolute_adjusted", "_item_sort", "window_start"],
+    ranked = pd.DataFrame(candidates).sort_values(
+        ["_absolute_adjusted", "item_id", "event_date"],
         ascending=[False, True, True],
         kind="mergesort",
     )
@@ -242,23 +339,31 @@ def _execute_m5_pandas(spec: Mapping[str, Any], bundle_dir: Path) -> dict[str, A
         "stage1_block_changes": [float(value) for value in stage1["stage1_block_changes"]],
         "stage1_median_change": float(stage1["stage1_median_change"]),
         "treated_item_id": str(stage2["item_id"]),
-        "event_date": stage2["window_start"].date().isoformat(),
-        "pre_window": {
-            "start": stage2["previous_window_start"].date().isoformat(),
-            "end": stage2["previous_window_end"].date().isoformat(),
+        "event_date": stage2["event_date"].date().isoformat(),
+        "baseline_window": {
+            "start": stage2["baseline_start"].date().isoformat(),
+            "end": stage2["baseline_end"].date().isoformat(),
         },
-        "post_window": {
-            "start": stage2["window_start"].date().isoformat(),
-            "end": stage2["window_end"].date().isoformat(),
+        "recovery_date": stage2["recovery_date"].date().isoformat(),
+        "response_window": {
+            "start": stage2["event_date"].date().isoformat(),
+            "end": stage2["recovery_date"].date().isoformat(),
         },
-        "price_before": float(stage2["previous_price"]),
-        "price_after": float(stage2["price"]),
-        "pre_sales": float(stage2["previous_sales"]),
-        "post_sales": float(stage2["sales"]),
-        "treated_sales_change_fraction": float(stage2["sales_change_fraction"]),
-        "control_median_sales_change_fraction": float(stage2["control_median"]),
+        "price_before": float(stage2["price_before"]),
+        "price_after": float(stage2["price_after"]),
+        "baseline_sales": float(stage2["baseline_sales"]),
+        "baseline_daily_sales": float(stage2["baseline_daily_sales"]),
+        "response_sales": float(stage2["response_sales"]),
+        "treated_cumulative_deviation_fraction": float(
+            stage2["treated_cumulative_deviation_fraction"]
+        ),
+        "control_median_cumulative_deviation_fraction": float(
+            stage2["control_median_cumulative_deviation_fraction"]
+        ),
         "eligible_control_count": int(stage2["control_count"]),
-        "adjusted_change_pp": float(stage2["adjusted_change_pp"]),
+        "adjusted_cumulative_effect_pp": float(
+            stage2["adjusted_cumulative_effect_pp"]
+        ),
     }
 
 
@@ -333,7 +438,9 @@ def _explicit_false(row: pd.Series) -> bool:
 def _favorita_stage1(
     joined: pd.DataFrame, config: Mapping[str, Any]
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    promoted = joined[joined["onpromotion"].fillna(False)].copy()
+    promoted = joined[joined["onpromotion"].fillna(False)].sort_values(
+        ["store_nbr", "item_nbr", "date"], kind="mergesort"
+    )
     groups = promoted.groupby(["store_nbr", "item_nbr"], sort=False)
     promoted["_new_run"] = groups["date"].diff().dt.days.ne(1).astype(int)
     promoted["_run"] = promoted.groupby(
@@ -735,10 +842,8 @@ def _execute_m5_duckdb(
               WINDOW item_window AS (
                 PARTITION BY store_id, dept_id, item_id ORDER BY week_index
               )
-            ), adjacent AS (
-              SELECT
-                *,
-                (sales - previous_sales) / previous_sales AS sales_change_fraction
+            ), price_events AS (
+              SELECT *
               FROM stage2_paired
               WHERE week_index - previous_week = 1
                 AND day_count = 7
@@ -748,36 +853,129 @@ def _execute_m5_duckdb(
                 AND price_count = 1
                 AND previous_price_count = 1
                 AND previous_sales >= ?
+                AND week_index * 7 + ? <= ?
+                AND price > 0
+                AND previous_price > 0
+                AND abs(price / previous_price - 1) >= ?
+            ), treated_path AS (
+              SELECT
+                e.*,
+                d.date AS response_date,
+                d.units AS response_units,
+                d.sell_price AS response_price,
+                count(*) OVER event_window AS rolling_day_count,
+                sum(d.units) OVER event_window AS rolling_sales
+              FROM price_events e
+              INNER JOIN daily d
+                ON d.store_id = e.store_id
+               AND d.dept_id = e.dept_id
+               AND d.item_id = e.item_id
+               AND date_diff('day', e.window_start, d.date) BETWEEN 0 AND ? - 1
+              WINDOW event_window AS (
+                PARTITION BY e.store_id,e.dept_id,e.item_id,e.window_start
+                ORDER BY d.date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+              )
+            ), event_recoveries AS (
+              SELECT
+                store_id,dept_id,item_id,week_index,window_start,window_end,
+                previous_window_start,previous_window_end,previous_sales,
+                previous_price,price,
+                min(response_date) FILTER (
+                  WHERE rolling_day_count = 7
+                    AND rolling_sales / 7.0 >= previous_sales / 7.0
+                ) AS recovery_date
+              FROM treated_path
+              GROUP BY ALL
+            ), treatment_stats AS (
+              SELECT
+                r.*,
+                count(DISTINCT d.date) AS response_day_count,
+                count(d.sell_price) AS response_priced_days,
+                count(DISTINCT d.sell_price) AS response_price_count,
+                min(d.sell_price) AS observed_response_price,
+                sum(d.units) AS response_sales
+              FROM event_recoveries r
+              INNER JOIN daily d
+                ON d.store_id = r.store_id
+               AND d.dept_id = r.dept_id
+               AND d.item_id = r.item_id
+               AND d.date BETWEEN r.window_start AND r.recovery_date
+              WHERE r.recovery_date IS NOT NULL
+              GROUP BY ALL
+              HAVING response_day_count = date_diff(
+                       'day', window_start, recovery_date
+                     ) + 1
+                 AND response_priced_days = response_day_count
+                 AND response_price_count = 1
+                 AND observed_response_price = price
+            ), eligible_treatments AS (
+              SELECT
+                *,
+                previous_sales / 7.0 AS baseline_daily_sales,
+                (response_sales - (previous_sales / 7.0) * response_day_count)
+                  / ((previous_sales / 7.0) * response_day_count)
+                  AS treated_deviation
+              FROM treatment_stats
+            ), control_paths AS (
+              SELECT
+                t.store_id,t.dept_id,t.item_id,t.week_index,t.window_start,
+                t.window_end,t.previous_window_start,t.previous_window_end,
+                t.previous_sales,t.previous_price,t.price,t.recovery_date,
+                t.response_day_count,t.response_sales,t.baseline_daily_sales,
+                t.treated_deviation,
+                c.item_id AS control_item_id,
+                count(DISTINCT c.date) AS control_day_count,
+                count(c.sell_price) AS control_priced_days,
+                count(DISTINCT c.sell_price) AS control_price_count,
+                sum(c.units) FILTER (WHERE c.date < t.window_start)
+                  AS control_baseline_sales,
+                sum(c.units) FILTER (WHERE c.date >= t.window_start)
+                  AS control_response_sales
+              FROM eligible_treatments t
+              INNER JOIN daily c
+                ON c.store_id = t.store_id
+               AND c.dept_id = t.dept_id
+               AND c.item_id <> t.item_id
+               AND c.date BETWEEN t.previous_window_start AND t.recovery_date
+              GROUP BY ALL
+              HAVING control_day_count = 7 + t.response_day_count
+                 AND control_priced_days = control_day_count
+                 AND control_price_count = 1
+                 AND control_baseline_sales >= ?
+            ), control_deviations AS (
+              SELECT
+                *,
+                (control_response_sales
+                  - (control_baseline_sales / 7.0) * response_day_count)
+                  / ((control_baseline_sales / 7.0) * response_day_count)
+                  AS control_deviation
+              FROM control_paths
             ), control_stats AS (
               SELECT
-                week_index,
-                median(sales_change_fraction) FILTER (
-                  WHERE price = previous_price
-                ) AS control_median,
-                count(*) FILTER (WHERE price = previous_price) AS control_count
-              FROM adjacent
-              GROUP BY week_index
-            ), events AS (
+                store_id,dept_id,item_id,week_index,window_start,window_end,
+                previous_window_start,previous_window_end,previous_sales,
+                previous_price,price,recovery_date,response_day_count,
+                response_sales,baseline_daily_sales,treated_deviation,
+                median(control_deviation) AS control_median,
+                count(*) AS control_count
+              FROM control_deviations
+              GROUP BY ALL
+              HAVING count(*) >= ?
+            ), scored_events AS (
               SELECT
-                a.*,
-                c.control_median,
-                c.control_count,
-                100 * (a.sales_change_fraction - c.control_median)
-                  AS adjusted_change_pp
-              FROM adjacent a
-              INNER JOIN control_stats c USING (week_index)
-              WHERE a.price > 0
-                AND a.previous_price > 0
-                AND abs(a.price / a.previous_price - 1) >= ?
-                AND c.control_count >= ?
+                *,
+                100 * (treated_deviation - control_median)
+                  AS adjusted_cumulative_effect_pp
+              FROM control_stats
             )
             SELECT
               e.*,
               sd.median_change,
               sd.block_changes
-            FROM events e
+            FROM scored_events e
             CROSS JOIN selected_dept sd
-            ORDER BY abs(e.adjusted_change_pp) DESC, e.item_id, e.window_start
+            ORDER BY abs(e.adjusted_cumulative_effect_pp) DESC,
+              e.item_id,e.window_start
             LIMIT 1
             """,
             [
@@ -785,8 +983,12 @@ def _execute_m5_duckdb(
                 config["minimum_stage1_previous_revenue"],
                 config["stage2_offset"],
                 config["stage2_offset"],
-                config["minimum_pre_sales"],
+                config["minimum_baseline_sales"],
+                config["maximum_recovery_days"],
+                config["stage2_day_count"],
                 config["minimum_price_change_fraction"],
+                config["maximum_recovery_days"],
+                config["minimum_baseline_sales"],
                 config["minimum_controls"],
             ],
         )
@@ -801,22 +1003,30 @@ def _execute_m5_duckdb(
         "stage1_median_change": float(winner["median_change"]),
         "treated_item_id": str(winner["item_id"]),
         "event_date": pd.Timestamp(winner["window_start"]).date().isoformat(),
-        "pre_window": {
+        "baseline_window": {
             "start": pd.Timestamp(winner["previous_window_start"]).date().isoformat(),
             "end": pd.Timestamp(winner["previous_window_end"]).date().isoformat(),
         },
-        "post_window": {
+        "recovery_date": pd.Timestamp(winner["recovery_date"]).date().isoformat(),
+        "response_window": {
             "start": pd.Timestamp(winner["window_start"]).date().isoformat(),
-            "end": pd.Timestamp(winner["window_end"]).date().isoformat(),
+            "end": pd.Timestamp(winner["recovery_date"]).date().isoformat(),
         },
         "price_before": float(winner["previous_price"]),
         "price_after": float(winner["price"]),
-        "pre_sales": float(winner["previous_sales"]),
-        "post_sales": float(winner["sales"]),
-        "treated_sales_change_fraction": float(winner["sales_change_fraction"]),
-        "control_median_sales_change_fraction": float(winner["control_median"]),
+        "baseline_sales": float(winner["previous_sales"]),
+        "baseline_daily_sales": float(winner["baseline_daily_sales"]),
+        "response_sales": float(winner["response_sales"]),
+        "treated_cumulative_deviation_fraction": float(
+            winner["treated_deviation"]
+        ),
+        "control_median_cumulative_deviation_fraction": float(
+            winner["control_median"]
+        ),
         "eligible_control_count": int(winner["control_count"]),
-        "adjusted_change_pp": float(winner["adjusted_change_pp"]),
+        "adjusted_cumulative_effect_pp": float(
+            winner["adjusted_cumulative_effect_pp"]
+        ),
     }
 
 

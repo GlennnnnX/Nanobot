@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pandas as pd
@@ -17,9 +18,30 @@ from public_mtts_generator.v2.models import (
 )
 from public_mtts_generator.v2.validation import (
     assert_leave_one_table_rejected,
+    assert_metamorphic_relation,
     assert_semantic_table_necessity,
     execute_dual_oracle,
 )
+
+
+def test_m5_recovery_date_shifts_with_metamorphic_calendar() -> None:
+    base = {
+        "event_date": "2020-03-04",
+        "recovery_date": "2020-03-16",
+        "adjusted_cumulative_effect_pp": -20.0,
+    }
+    shifted = {
+        "event_date": "2021-03-03",
+        "recovery_date": "2021-03-15",
+        "adjusted_cumulative_effect_pp": -20.0,
+    }
+    assert_metamorphic_relation(
+        M5_CASCADE_FAMILY,
+        base,
+        shifted,
+        variant_kind="date_shift",
+        date_shift_days=364,
+    )
 
 
 def _write_m5_bundle(root: Path) -> None:
@@ -51,11 +73,11 @@ def _write_m5_bundle(root: Path) -> None:
             units.extend([total / (14 * 6)] * 14)
         for week in range(8):
             value = 10.0
-            if item_id == "D1_T" and week > 0:
-                value = 30.0
             if item_id == "D2_T" and week > 0:
                 value = 100.0
             units.extend([value] * 7)
+        if item_id == "D1_T":
+            units[63:69] = [5.0] * 6
         sales_rows.append(
             {
                 "item_id": item_id,
@@ -104,8 +126,10 @@ def _m5_spec() -> dict[str, object]:
         "store_id": "S1",
         "minimum_stage1_previous_revenue": 200.0,
         "minimum_price_change_fraction": 0.02,
-        "minimum_pre_sales": 7.0,
+        "minimum_baseline_sales": 7.0,
         "minimum_controls": 5,
+        "recovery_rolling_days": 7,
+        "maximum_recovery_days": 28,
     }
 
 
@@ -122,11 +146,14 @@ def test_m5_cascade_restricts_price_search_to_stage1_department(
     assert pandas_answer["selected_dept_id"] == "D1"
     assert pandas_answer["treated_item_id"] == "D1_T"
     assert pandas_answer["event_date"] == "2020-03-04"
+    assert pandas_answer["recovery_date"] == "2020-03-16"
     assert pandas_answer["stage1_block_changes"] == pytest.approx(
         [-0.2, -0.25, -1.0 / 6.0]
     )
     assert pandas_answer["stage1_median_change"] == pytest.approx(-0.2)
-    assert pandas_answer["adjusted_change_pp"] == pytest.approx(200.0)
+    assert pandas_answer["adjusted_cumulative_effect_pp"] == pytest.approx(
+        -300.0 / 13.0
+    )
     primary, oracle = execute_dual_oracle(M5_CASCADE_FAMILY, _m5_spec(), bundle)
     assert_cascade_answers_match(primary, oracle)
     assert cascade_candidate_search_metrics(_m5_spec(), bundle) == {
@@ -309,3 +336,20 @@ def test_favorita_cascade_uses_robust_campaign_and_dependent_family_scope(
         )
         == 4
     )
+
+
+def test_favorita_cascade_pandas_is_invariant_to_train_row_order(
+    tmp_path: Path,
+) -> None:
+    base = tmp_path / "base"
+    shuffled = tmp_path / "shuffled"
+    _write_favorita_bundle(base)
+    shutil.copytree(base, shuffled)
+    train = pd.read_csv(shuffled / "train.csv")
+    train.sample(frac=1.0, random_state=7).to_csv(
+        shuffled / "train.csv", index=False
+    )
+
+    expected = execute_cascade_pandas(_favorita_spec(), base)
+    observed = execute_cascade_pandas(_favorita_spec(), shuffled)
+    assert_cascade_answers_match(expected, observed)

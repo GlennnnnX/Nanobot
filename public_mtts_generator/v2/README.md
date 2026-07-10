@@ -1,4 +1,4 @@
-# Public MTTS Generator v2
+# Public MTTS Generator v2 / v2.1
 
 这个 path 用于生成 validity-first 的 20-task pilot。它不扩展 legacy
 `generate_tasks.py`，而是固定四个修复后 family：
@@ -66,6 +66,31 @@ README.md
 `human_audit_checklist.csv` 默认全部是 `pending`。Automated gate 通过不等于
 human sign-off；完成真实人工审计和至少 3 次 baseline calibration 前，不打开
 P2 locked test，也不运行 P3 headline skill ablation。
+
+## Generator v2.1 cascade probe
+
+v2.1 额外提供两个 data-dependent cascade families：
+
+- `m5_dept_price_cascade`：先按 4 个 14-day revenue blocks 选择 department，
+  再在该 scope 内寻找 price event、first rolling recovery crossing 和 dynamic
+  cumulative control effect；
+- `favorita_promotion_transaction_cascade`：先按 lag-7/14/21/28 的 worst-case
+  uplift 选择 promotion campaign，再只对 selected store × family 做 14-day
+  transaction decomposition。
+
+```bash
+python -m public_mtts_generator.v2.generate_v21_pilot \
+  --output-root outputs/public_mtts_v21_probe \
+  --m5-root data/raw/m5 \
+  --favorita-root data/raw/favorita \
+  --favorita-train-cache /path/to/favorita_2017-04-24_2017-08-13.parquet
+```
+
+该 CLI 固定生成 2 families × 4 base tasks 和 16 variants。Automated validity
+pass 不等于 stable-hard pass；必须另跑 manifest-bound no-skill repeats。当前
+2026-07-11 calibration 只有 Favorita 的 4 条达到形式 stable-hard，M5 contexts
+大多被正确求解，因此 global `6/8` gate 仍是 `NO-GO`。详见
+`docs/superpowers/specs/2026-07-10-verifier-guided-mtts-pilot-calibration.md`。
 
 Determinism 不由单次 `validation_report.json` 宣称；release gate 必须对相同
 source/config/seed 的两次独立生成做 byte-level comparison。

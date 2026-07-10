@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import math
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -75,7 +76,8 @@ def output_schema(family: str) -> dict[str, Any]:
             "selected_dept_id": {"type": "string"},
             "treated_item_id": {"type": "string"},
             "event_date": {"type": "string"},
-            "adjusted_change_pp": {"type": "number"},
+            "recovery_date": {"type": "string"},
+            "adjusted_cumulative_effect_pp": {"type": "number"},
         }
     elif family == FAVORITA_CASCADE_FAMILY:
         fields = {
@@ -216,19 +218,33 @@ of the first three block revenues at least 200, compute the three adjacent
 fractional changes, and select the department with the smallest median change;
 tie-break by department. Stage 2 uses only d_1856..d_1911 and only that
 selected department. A treated event is an adjacent price-week change of at
-least 2%; compare the preceding and current 7-day weeks, requiring treated
-pre-sales at least 7. Controls are other items in the selected store and
-department with one stable price across both weeks and pre-sales at least 7;
-at least five are required. Compute
-`100*(treated_fraction-control_median)` and select maximum absolute value,
+least 2%. Its baseline is the preceding complete 7-day week with sales at
+least 7. The baseline week and all 28 post-event days must lie inside Stage 2.
+A treated-event candidate is eligible only when all 28 post-event days through
+event day + 27 are observed. Starting on event day + 6, recovery is the first
+date through event day + 27 whose trailing 7-day mean sales is at least the
+treated baseline daily mean. Require the treated post-event price to
+stay constant through recovery. Controls are other items in the selected store and department with
+one stable non-missing price from baseline start through recovery, complete
+daily observations, and baseline sales at least 7; at least five are required.
+For treated and controls, compute cumulative deviation over event through
+recovery as `(actual-baseline_daily*days)/(baseline_daily*days)`. Compute
+`100*(treated_deviation-control_median)` and select maximum absolute value,
 tie-breaking by item and event date. Return only selected_dept_id,
-treated_item_id, event_date, and adjusted_change_pp.
+treated_item_id, event_date, recovery_date, and
+adjusted_cumulative_effect_pp.
 """
     elif family == FAVORITA_CASCADE_FAMILY:
+        cascade_start = date.fromisoformat(context.get("start_date", "2017-04-24"))
+        cascade_end = date.fromisoformat(context.get("end_date", "2017-08-13"))
+        campaign_start = cascade_start + timedelta(days=28)
+        campaign_end = cascade_start + timedelta(days=55)
+        stage2_start = cascade_start + timedelta(days=56)
         body = f"""
 Within Favorita state `{context["state"]}` and store type
-`{context["store_type"]}`, use 2017-04-24..2017-08-13. Join train to items and
-stores. Stage 1 considers campaigns beginning 2017-05-22..2017-06-18: a
+`{context["store_type"]}`, use {cascade_start.isoformat()}..{cascade_end.isoformat()}.
+Join train to items and stores. Stage 1 considers campaigns beginning
+{campaign_start.isoformat()}..{campaign_end.isoformat()}: a
 campaign is a maximal contiguous explicit-true run of 3..7 days bracketed by
 observed explicit-false non-negative rows. For each active date require
 explicit-false non-negative baselines at lags 7,14,21,28. Compute one baseline
@@ -236,8 +252,8 @@ mean and uplift per lag, require every baseline mean at least 10, and score the
 campaign by its minimum lag-specific uplift. Select the maximum robust uplift,
 tie-breaking by store, item, and start. Stage 2 uses only the selected store
 and that item's family. Aggregate family sales by date, join transactions once
-per store-date, and form four fixed 14-day blocks from 2017-06-19 through
-2017-08-13. Across adjacent pairs with previous sales at least 100, split
+per store-date, and form four fixed 14-day blocks from {stage2_start.isoformat()} through
+{cascade_end.isoformat()}. Across adjacent pairs with previous sales at least 100, split
 `S=T*R` change symmetrically into transaction and sales-per-transaction
 contributions, then select maximum absolute sales delta. Driver is mixed when
 absolute contributions differ by at most 1% of max(abs(sales_delta),1), else
@@ -307,6 +323,8 @@ def _operator_dag(family: str) -> list[str]:
             "ROBUST_MEDIAN_SELECTION",
             "STAGE2_SCOPE_DEPENDENCY",
             "PRICE_EVENT_DETECTION",
+            "FIRST_ROLLING_RECOVERY_CROSSING",
+            "DYNAMIC_CUMULATIVE_HORIZON",
             "SAME_GRAIN_CONTROL_MEDIAN",
             "ARGMAX_ABS",
         ],
@@ -339,33 +357,39 @@ def _checkpoint_contract(
                 },
             },
             {
-                "checkpoint": "stage2_treated_event",
+                "checkpoint": "stage2_price_event_and_recovery",
                 "values": {
                     "treated_item_id": answer["treated_item_id"],
                     "event_date": answer["event_date"],
-                    "pre_window": answer["pre_window"],
-                    "post_window": answer["post_window"],
+                    "baseline_window": answer["baseline_window"],
+                    "recovery_date": answer["recovery_date"],
+                    "response_window": answer["response_window"],
                     "price_before": answer["price_before"],
                     "price_after": answer["price_after"],
-                    "pre_sales": answer["pre_sales"],
-                    "post_sales": answer["post_sales"],
-                    "treated_sales_change_fraction": answer[
-                        "treated_sales_change_fraction"
+                    "baseline_sales": answer["baseline_sales"],
+                    "baseline_daily_sales": answer["baseline_daily_sales"],
+                    "response_sales": answer["response_sales"],
+                    "treated_cumulative_deviation_fraction": answer[
+                        "treated_cumulative_deviation_fraction"
                     ],
                 },
             },
             {
-                "checkpoint": "stage2_same_grain_controls",
+                "checkpoint": "stage2_dynamic_horizon_controls",
                 "values": {
                     "eligible_control_count": answer["eligible_control_count"],
-                    "control_median_sales_change_fraction": answer[
-                        "control_median_sales_change_fraction"
+                    "control_median_cumulative_deviation_fraction": answer[
+                        "control_median_cumulative_deviation_fraction"
                     ],
                 },
             },
             {
-                "checkpoint": "final_adjusted_effect",
-                "values": {"adjusted_change_pp": answer["adjusted_change_pp"]},
+                "checkpoint": "final_cumulative_effect",
+                "values": {
+                    "adjusted_cumulative_effect_pp": answer[
+                        "adjusted_cumulative_effect_pp"
+                    ]
+                },
             },
         ]
     if family == FAVORITA_CASCADE_FAMILY:

@@ -364,8 +364,10 @@ class FavoritaSource:
 
     def cascade_contexts(self) -> list[dict[str, Any]]:
         contexts = {
-            (str(row["state"]), str(row["store_type"]))
-            for row in self.promotion_contexts()
+            (str(state), str(store_type))
+            for state, store_type in self.stores[["state", "type"]]
+            .drop_duplicates()
+            .itertuples(index=False, name=None)
         }
         return rank_contexts(
             FAVORITA_CASCADE_FAMILY,

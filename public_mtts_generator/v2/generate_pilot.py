@@ -154,6 +154,11 @@ def _bundle_candidate_metrics(
         raise ContextRejectedError(
             f"insufficient eligible candidates: {metrics['eligible_candidate_count']}"
         )
+    if metrics.get("stage1_candidate_count", 2) < 2:
+        raise ContextRejectedError(
+            "insufficient Stage 1 candidates: "
+            f"{metrics['stage1_candidate_count']}"
+        )
     return metrics
 
 
@@ -194,8 +199,10 @@ def _executor_spec(
             "store_id": context["store_id"],
             "minimum_stage1_previous_revenue": 200.0,
             "minimum_price_change_fraction": 0.02,
-            "minimum_pre_sales": 7.0,
+            "minimum_baseline_sales": 7.0,
             "minimum_controls": 5,
+            "recovery_rolling_days": 7,
+            "maximum_recovery_days": 28,
         }
     common = {
         "family": family,
@@ -216,11 +223,18 @@ def _executor_spec(
             }
         )
     elif family == FAVORITA_CASCADE_FAMILY:
+        cascade_start = pd.Timestamp(context["start_date"])
         common.update(
             {
-                "stage1_campaign_start": "2017-05-22",
-                "stage1_campaign_end": "2017-06-18",
-                "stage2_start": "2017-06-19",
+                "stage1_campaign_start": (
+                    cascade_start + pd.Timedelta(days=28)
+                ).date().isoformat(),
+                "stage1_campaign_end": (
+                    cascade_start + pd.Timedelta(days=55)
+                ).date().isoformat(),
+                "stage2_start": (
+                    cascade_start + pd.Timedelta(days=56)
+                ).date().isoformat(),
                 "matched_baseline_lags_days": [7, 14, 21, 28],
                 "minimum_campaign_days": 3,
                 "maximum_campaign_days": 7,

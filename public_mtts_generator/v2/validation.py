@@ -254,7 +254,9 @@ def _shift_dates(value: Any, *, days: int) -> Any:
     if isinstance(value, dict):
         shifted = {}
         for key, child in value.items():
-            if key in {"start", "end", "event_date"} and isinstance(child, str):
+            if key in {"start", "end", "event_date", "recovery_date"} and isinstance(
+                child, str
+            ):
                 import pandas as pd
 
                 shifted[key] = (

@@ -242,6 +242,24 @@ Favorita promotion pilot 只从 `GROCERY I` / `BEVERAGES` scope 选择 SHA-ranke
 
 `human_audit_checklist.csv` 默认全部为 `pending`。Automated gate 通过不等于 human sign-off；真实 reviewer audit 和至少 3 次 baseline calibration 完成前，P2 locked split 与 P3 headline skill ablation 保持关闭。详细说明见 `public_mtts_generator/v2/README.md`。
 
+Generator v2.1 的 8-task cascade probe 使用独立入口：
+
+```bash
+python -m public_mtts_generator.v2.generate_v21_pilot \
+  --output-root outputs/public_mtts_v21_probe \
+  --m5-root data/raw/m5 \
+  --favorita-root data/raw/favorita \
+  --favorita-train-cache /path/to/favorita_2017-04-24_2017-08-13.parquet
+```
+
+它生成 `m5_dept_price_cascade` 与
+`favorita_promotion_transaction_cascade` 各 4 条。当前 2026-07-11 calibration
+已通过 automated gold/variant gates，但 global stable-hard admission 仍为
+`NO-GO`：Favorita 4 条是可复现 temporal diagnostic failures，M5 recovery
+contexts 大多被 baseline 正确求解。不要把 tool-call length、timeout 或
+parse-only failure 当成 difficulty proof；完整结果见
+`docs/superpowers/specs/2026-07-10-verifier-guided-mtts-pilot-calibration.md`。
+
 直接运行这个 pilot 时，`input_files` 相对于 pilot directory，因此 runner 必须显式传 `--input-root`：
 
 ```bash
