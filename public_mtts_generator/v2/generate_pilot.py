@@ -18,6 +18,9 @@ from public_mtts_generator.v2.artifacts import (
     tree_sha256,
     write_human_audit_checklist,
 )
+from public_mtts_generator.v2.cascade_families import (
+    cascade_candidate_search_metrics,
+)
 from public_mtts_generator.v2.metamorphic import (
     date_shift_bundle,
     row_order_shuffle_bundle,
@@ -29,8 +32,11 @@ from public_mtts_generator.v2.m5_families import m5_candidate_search_metrics
 from public_mtts_generator.v2.models import (
     DATE_SHIFT_DAYS,
     FAMILY_SPECS,
+    FAVORITA_CASCADE_FAMILY,
     GENERATOR_SEED,
     GENERATOR_VERSION,
+    M5_CASCADE_FAMILY,
+    V2_PILOT_FAMILIES,
 )
 from public_mtts_generator.v2.sources import FavoritaSource, M5Source
 from public_mtts_generator.v2.validation import (
@@ -130,11 +136,12 @@ def _bundle_candidate_metrics(
     spec: dict[str, Any],
     bundle_dir: Path,
 ) -> dict[str, int]:
-    metrics = (
-        m5_candidate_search_metrics(spec, bundle_dir)
-        if family.startswith("m5_")
-        else favorita_candidate_search_metrics(spec, bundle_dir)
-    )
+    if family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
+        metrics = cascade_candidate_search_metrics(spec, bundle_dir)
+    elif family.startswith("m5_"):
+        metrics = m5_candidate_search_metrics(spec, bundle_dir)
+    else:
+        metrics = favorita_candidate_search_metrics(spec, bundle_dir)
     if metrics["scanned_entity_count"] < 5:
         raise ContextRejectedError(
             f"insufficient scanned entities: {metrics['scanned_entity_count']}"
@@ -176,6 +183,20 @@ def _executor_spec(
             "minimum_pre_sales": 7.0,
             "minimum_controls": 5,
         }
+    if family == M5_CASCADE_FAMILY:
+        return {
+            "family": family,
+            "tables": table_roles,
+            "day_start": "d_1800",
+            "day_end": "d_1911",
+            "stage1_day_end": "d_1855",
+            "stage2_day_start": "d_1856",
+            "store_id": context["store_id"],
+            "minimum_stage1_previous_revenue": 200.0,
+            "minimum_price_change_fraction": 0.02,
+            "minimum_pre_sales": 7.0,
+            "minimum_controls": 5,
+        }
     common = {
         "family": family,
         "tables": table_roles,
@@ -192,6 +213,20 @@ def _executor_spec(
                 "minimum_campaign_days": 3,
                 "maximum_campaign_days": 7,
                 "minimum_baseline_mean": 10.0,
+            }
+        )
+    elif family == FAVORITA_CASCADE_FAMILY:
+        common.update(
+            {
+                "stage1_campaign_start": "2017-05-22",
+                "stage1_campaign_end": "2017-06-18",
+                "stage2_start": "2017-06-19",
+                "matched_baseline_lags_days": [7, 14, 21, 28],
+                "minimum_campaign_days": 3,
+                "maximum_campaign_days": 7,
+                "minimum_lag_baseline_mean": 10.0,
+                "minimum_previous_sales": 100.0,
+                "mixed_driver_fraction": 0.01,
             }
         )
     else:
@@ -285,12 +320,13 @@ def _generate_base_family(
     staging_root: Path,
     task_data_root: Path,
     source_hashes: dict[str, str],
+    target_count: int = 5,
 ) -> tuple[list[GeneratedTask], list[str]]:
     family_spec = FAMILY_SPECS[family]
     generated: list[GeneratedTask] = []
     failures: list[str] = []
     for attempt, raw_context in enumerate(contexts):
-        if len(generated) == 5:
+        if len(generated) == target_count:
             break
         context, diagnostics = _base_context(raw_context, family)
         staging = staging_root / f"{family}-{attempt:04d}"
@@ -349,9 +385,11 @@ def _generate_base_family(
             failures.append(f"{raw_context}: {type(exc).__name__}: {exc}")
             if staging.exists():
                 shutil.rmtree(staging)
-    if len(generated) != 5:
+    if len(generated) != target_count:
         preview = "\n".join(failures[:10])
-        raise RuntimeError(f"{family}: generated {len(generated)}/5 tasks\n{preview}")
+        raise RuntimeError(
+            f"{family}: generated {len(generated)}/{target_count} tasks\n{preview}"
+        )
     return generated, failures
 
 
@@ -488,6 +526,9 @@ def generate_pilot(
     m5_root: Path,
     favorita_root: Path,
     favorita_train_cache: Path | None = None,
+    family_names: tuple[str, ...] = V2_PILOT_FAMILIES,
+    tasks_per_family: int = 5,
+    pilot_label: str = "v2.0",
 ) -> dict[str, Any]:
     if output_root.exists():
         raise FileExistsError(f"pilot output already exists: {output_root}")
@@ -511,13 +552,15 @@ def generate_pilot(
     context_sets = {
         "m5_revenue_window_extrema": m5.revenue_contexts(),
         "m5_same_store_price_adjusted": m5.price_contexts(),
+        M5_CASCADE_FAMILY: m5.cascade_contexts(),
         "favorita_contiguous_promotion_lift": promotion_contexts,
         "favorita_transaction_shapley_decomposition": (favorita.transaction_contexts()),
+        FAVORITA_CASCADE_FAMILY: favorita.cascade_contexts(),
     }
 
     bases: list[GeneratedTask] = []
     context_rejections: dict[str, list[str]] = {}
-    for family in FAMILY_SPECS:
+    for family in family_names:
         generated, rejections = _generate_base_family(
             family=family,
             contexts=context_sets[family],
@@ -526,6 +569,7 @@ def generate_pilot(
             staging_root=staging_root,
             task_data_root=task_data_root,
             source_hashes=source_hashes,
+            target_count=tasks_per_family,
         )
         bases.extend(generated)
         context_rejections[family] = rejections
@@ -591,9 +635,9 @@ def generate_pilot(
         ],
     )
     (output_root / "README.md").write_text(
-        """# Public MTTS Generator v2 Pilot
+        f"""# Public MTTS Generator {pilot_label} Pilot
 
-本目录包含 20 条 base tasks 与 40 条 metamorphic variants。Agent-visible
+本目录包含 {len(bases)} 条 base tasks 与 {len(variant_agent_tasks)} 条 metamorphic variants。Agent-visible
 final answer 被刻意压缩为 winner/window/核心 metric；完整 arithmetic 与
 intermediate checkpoints 仅保存在 evaluator-only `gold_key*.jsonl`。
 
@@ -635,6 +679,7 @@ full-candidate implementation；两者共享 physical bundle 与 `oracle_spec`�
     artifact_hashes = _artifact_hashes(output_root)
     generation_manifest = {
         "manifest_schema_version": "public_mtts_v2_generation_manifest_v1",
+        "pilot_label": pilot_label,
         "generator_version": GENERATOR_VERSION,
         "generator_code_tree_sha256": _generator_code_tree_hash(),
         "source_version": "m5-and-favorita-frozen-sha256",

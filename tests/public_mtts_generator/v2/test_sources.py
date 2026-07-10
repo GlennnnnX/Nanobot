@@ -4,7 +4,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from public_mtts_generator.v2.sources import FavoritaSource
+from public_mtts_generator.v2.models import (
+    FAVORITA_CASCADE_FAMILY,
+)
+from public_mtts_generator.v2.sources import FavoritaSource, M5Source
 
 
 def _partial_baseline_rows(item_nbr: int, start: str) -> list[dict[str, object]]:
@@ -78,3 +81,115 @@ def test_promotion_context_discovery_rejects_partial_matched_lags(
     source = FavoritaSource.load(tmp_path)
 
     assert source.promotion_contexts() == []
+
+
+def test_m5_cascade_materialization_keeps_all_departments(tmp_path: Path) -> None:
+    root = tmp_path / "m5"
+    root.mkdir()
+    sales = pd.DataFrame(
+        [
+            {
+                "item_id": "I1",
+                "dept_id": "D1",
+                "cat_id": "C",
+                "store_id": "S1",
+                "state_id": "ST",
+                "d_1800": 1,
+            },
+            {
+                "item_id": "I2",
+                "dept_id": "D2",
+                "cat_id": "C",
+                "store_id": "S1",
+                "state_id": "ST",
+                "d_1800": 2,
+            },
+        ]
+    )
+    calendar = pd.DataFrame(
+        [{"d": "d_1800", "date": "2020-01-01", "wm_yr_wk": 1000}]
+    )
+    sales_path = root / "sales_train_validation.csv"
+    sales.to_csv(sales_path, index=False)
+    calendar.to_csv(root / "calendar.csv", index=False)
+    pd.DataFrame(
+        [
+            {"store_id": "S1", "item_id": item, "wm_yr_wk": 1000, "sell_price": 1}
+            for item in ("I1", "I2")
+        ]
+    ).to_csv(root / "sell_prices.csv", index=False)
+    source = M5Source(root=root, sales_path=sales_path, sales=sales, calendar=calendar)
+
+    assert source.cascade_contexts() == [{"store_id": "S1"}]
+    output = tmp_path / "m5-bundle"
+    source.materialize(
+        context={"store_id": "S1"},
+        day_start=1800,
+        day_end=1800,
+        output_dir=output,
+    )
+    materialized = pd.read_csv(output / "sales_train_validation.csv")
+    assert set(materialized["dept_id"]) == {"D1", "D2"}
+
+
+def test_favorita_cascade_materialization_keeps_full_four_table_horizon(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "favorita"
+    root.mkdir()
+    stores = pd.DataFrame(
+        [
+            {
+                "store_nbr": store,
+                "state": "Pichincha" if store <= 4 else "Guayas",
+                "type": "A" if store <= 4 else "B",
+            }
+            for store in range(1, 7)
+        ]
+    )
+    items = pd.DataFrame([{"item_nbr": 101, "family": "F1"}])
+    train = pd.DataFrame(
+        [
+            {
+                "id": index,
+                "date": date,
+                "store_nbr": store,
+                "item_nbr": 101,
+                "unit_sales": 1.0,
+                "onpromotion": False,
+            }
+            for index, (store, date) in enumerate(
+                (store, date)
+                for store in range(1, 7)
+                for date in ("2017-04-24", "2017-08-13")
+            )
+        ]
+    )
+    transactions = pd.DataFrame(
+        [
+            {"date": date, "store_nbr": store, "transactions": 100}
+            for store in range(1, 7)
+            for date in ("2017-04-24", "2017-08-13")
+        ]
+    )
+    train.to_csv(root / "train.csv", index=False)
+    items.to_csv(root / "items.csv", index=False)
+    stores.to_csv(root / "stores.csv", index=False)
+    transactions.to_csv(root / "transactions.csv", index=False)
+    source = FavoritaSource.load(root)
+
+    output = tmp_path / "favorita-bundle"
+    roles, selected_stores = source.materialize(
+        family=FAVORITA_CASCADE_FAMILY,
+        context={"state": "Pichincha", "store_type": "A"},
+        output_dir=output,
+    )
+    assert roles == {
+        "train": "train.csv",
+        "items": "items.csv",
+        "stores": "stores.csv",
+        "transactions": "transactions.csv",
+    }
+    assert len(selected_stores) == 6
+    assert pd.read_csv(output / "train.csv")["date"].min() == "2017-04-24"
+    assert pd.read_csv(output / "transactions.csv")["date"].min() == "2017-04-24"

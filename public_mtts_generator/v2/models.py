@@ -3,8 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
-GENERATOR_VERSION = "public_mtts_generator_v2.0"
-V21_GENERATOR_VERSION = "public_mtts_generator_v2.1"
+GENERATOR_VERSION = "public_mtts_generator_v2.1"
 GENERATOR_SEED = 20260710
 DATE_SHIFT_DAYS = 364
 

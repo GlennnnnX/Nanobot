@@ -15,7 +15,11 @@ from public_mtts_generator.v2.models import (
     FAVORITA_CASCADE_FAMILY,
     M5_CASCADE_FAMILY,
 )
-from public_mtts_generator.v2.validation import execute_dual_oracle
+from public_mtts_generator.v2.validation import (
+    assert_leave_one_table_rejected,
+    assert_semantic_table_necessity,
+    execute_dual_oracle,
+)
 
 
 def _write_m5_bundle(root: Path) -> None:
@@ -132,6 +136,8 @@ def test_m5_cascade_restricts_price_search_to_stage1_department(
         "stage1_candidate_count": 2,
         "stage2_candidate_count": 1,
     }
+    assert assert_leave_one_table_rejected(M5_CASCADE_FAMILY, _m5_spec(), bundle) == 3
+    assert assert_semantic_table_necessity(M5_CASCADE_FAMILY, _m5_spec(), bundle) == 3
 
 
 def _campaign_rows(
@@ -291,3 +297,15 @@ def test_favorita_cascade_uses_robust_campaign_and_dependent_family_scope(
         "stage1_candidate_count": 2,
         "stage2_candidate_count": 3,
     }
+    assert (
+        assert_leave_one_table_rejected(
+            FAVORITA_CASCADE_FAMILY, _favorita_spec(), bundle
+        )
+        == 4
+    )
+    assert (
+        assert_semantic_table_necessity(
+            FAVORITA_CASCADE_FAMILY, _favorita_spec(), bundle
+        )
+        == 4
+    )

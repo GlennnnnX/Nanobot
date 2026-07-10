@@ -92,11 +92,13 @@ def assert_leave_one_table_rejected(
             target = Path(raw_tmp) / "bundle"
             shutil.copytree(bundle_dir, target)
             (target / filename).unlink()
-            for executor in (
-                (execute_m5_pandas, execute_m5_duckdb)
-                if family.startswith("m5_")
-                else (execute_favorita_pandas, execute_favorita_duckdb)
-            ):
+            if family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
+                executors = (execute_cascade_pandas, execute_cascade_duckdb)
+            elif family.startswith("m5_"):
+                executors = (execute_m5_pandas, execute_m5_duckdb)
+            else:
+                executors = (execute_favorita_pandas, execute_favorita_duckdb)
+            for executor in executors:
                 try:
                     executor(spec, target)
                 except (FileNotFoundError, ValueError):
@@ -125,6 +127,11 @@ def assert_semantic_table_necessity(
             "calendar": {"date"},
             "prices": {"sell_price"},
         },
+        M5_CASCADE_FAMILY: {
+            "sales": {"dept_id", "d_1800"},
+            "calendar": {"date"},
+            "prices": {"sell_price"},
+        },
         "favorita_contiguous_promotion_lift": {
             "train": {"unit_sales", "onpromotion"},
             "items": {"family"},
@@ -132,6 +139,12 @@ def assert_semantic_table_necessity(
         },
         "favorita_transaction_shapley_decomposition": {
             "train": {"unit_sales"},
+            "items": {"family"},
+            "stores": {"state", "type"},
+            "transactions": {"transactions"},
+        },
+        FAVORITA_CASCADE_FAMILY: {
+            "train": {"unit_sales", "onpromotion"},
             "items": {"family"},
             "stores": {"state", "type"},
             "transactions": {"transactions"},
@@ -174,7 +187,7 @@ def assert_semantic_table_necessity(
         if "store_nbr" not in headers["train"] & headers["stores"]:
             raise AssertionError("Favorita train-to-stores key missing")
         if (
-            family.endswith("shapley_decomposition")
+            "transactions" in spec["tables"]
             and not {
                 "date",
                 "store_nbr",
@@ -182,16 +195,15 @@ def assert_semantic_table_necessity(
             <= headers["train"] & headers["transactions"]
         ):
             raise AssertionError("Favorita train-to-transactions keys missing")
-    executors = (
-        (execute_m5_pandas, execute_m5_duckdb)
-        if family.startswith("m5_")
-        else (execute_favorita_pandas, execute_favorita_duckdb)
-    )
-    matcher = (
-        assert_m5_answers_match
-        if family.startswith("m5_")
-        else assert_favorita_answers_match
-    )
+    if family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
+        executors = (execute_cascade_pandas, execute_cascade_duckdb)
+        matcher = assert_cascade_answers_match
+    elif family.startswith("m5_"):
+        executors = (execute_m5_pandas, execute_m5_duckdb)
+        matcher = assert_m5_answers_match
+    else:
+        executors = (execute_favorita_pandas, execute_favorita_duckdb)
+        matcher = assert_favorita_answers_match
     baseline_answers = [executor(spec, bundle_dir) for executor in executors]
     for role, filename in spec["tables"].items():
         with tempfile.TemporaryDirectory(prefix="mtts-v2-counterfactual-") as raw_tmp:
@@ -269,7 +281,9 @@ def assert_metamorphic_relation(
         if variant_kind == "row_order_shuffle"
         else _shift_dates(base_answer, days=date_shift_days)
     )
-    if family.startswith("m5_"):
+    if family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
+        assert_cascade_answers_match(expected, variant_answer)
+    elif family.startswith("m5_"):
         assert_m5_answers_match(expected, variant_answer)
     else:
         assert_favorita_answers_match(expected, variant_answer)

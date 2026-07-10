@@ -7,7 +7,11 @@ from typing import Any, Iterable
 
 import pandas as pd
 
-from public_mtts_generator.v2.models import GENERATOR_SEED
+from public_mtts_generator.v2.models import (
+    FAVORITA_CASCADE_FAMILY,
+    GENERATOR_SEED,
+    M5_CASCADE_FAMILY,
+)
 
 
 def _rank_key(family: str, context_key: str, *, seed: int) -> str:
@@ -94,6 +98,17 @@ class M5Source:
             "m5_same_store_price_adjusted",
             contexts,
             key_fields=("store_id", "dept_id"),
+        )
+
+    def cascade_contexts(self) -> list[dict[str, Any]]:
+        contexts = [
+            {"store_id": str(value)}
+            for value in sorted(self.sales["store_id"].astype(str).unique())
+        ]
+        return rank_contexts(
+            M5_CASCADE_FAMILY,
+            contexts,
+            key_fields=("store_id",),
         )
 
     def materialize(
@@ -347,6 +362,20 @@ class FavoritaSource:
             key_fields=("state", "store_type"),
         )
 
+    def cascade_contexts(self) -> list[dict[str, Any]]:
+        contexts = {
+            (str(row["state"]), str(row["store_type"]))
+            for row in self.promotion_contexts()
+        }
+        return rank_contexts(
+            FAVORITA_CASCADE_FAMILY,
+            [
+                {"state": state, "store_type": store_type}
+                for state, store_type in contexts
+            ],
+            key_fields=("state", "store_type"),
+        )
+
     def _store_pool(
         self,
         *,
@@ -434,6 +463,24 @@ class FavoritaSource:
                     "items": "items.csv",
                     "stores": "stores.csv",
                 }
+            elif family == FAVORITA_CASCADE_FAMILY:
+                query = """
+                    SELECT t.id,CAST(t.date AS DATE) AS date,
+                      CAST(t.store_nbr AS INTEGER) AS store_nbr,
+                      CAST(t.item_nbr AS INTEGER) AS item_nbr,
+                      CAST(t.unit_sales AS DOUBLE) AS unit_sales,t.onpromotion
+                    FROM train_all t
+                    WHERE CAST(t.date AS DATE) BETWEEN DATE '2017-04-24' AND DATE '2017-08-13'
+                      AND CAST(t.store_nbr AS INTEGER) IN (SELECT * FROM unnest(?))
+                    ORDER BY date,store_nbr,item_nbr
+                """
+                train = connection.execute(query, [stores]).fetch_df()
+                table_roles = {
+                    "train": "train.csv",
+                    "items": "items.csv",
+                    "stores": "stores.csv",
+                    "transactions": "transactions.csv",
+                }
             else:
                 query = """
                     SELECT t.id,CAST(t.date AS DATE) AS date,
@@ -478,9 +525,16 @@ class FavoritaSource:
             sort_columns=["store_nbr"],
         )
         if "transactions" in table_roles:
+            transaction_start = (
+                "2017-04-24"
+                if family == FAVORITA_CASCADE_FAMILY
+                else "2017-05-22"
+            )
             tx = self.transactions[
                 self.transactions["store_nbr"].astype(int).isin(stores)
-                & self.transactions["date"].between("2017-05-22", "2017-08-13")
+                & self.transactions["date"].between(
+                    transaction_start, "2017-08-13"
+                )
             ].copy()
             _write_frame(
                 tx,
