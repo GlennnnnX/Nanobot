@@ -1,6 +1,8 @@
 import json
 import os
+import re
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -42,6 +44,47 @@ def prepared_task():
     )
 
 
+def write_minimal_config(tmp_path: Path) -> Path:
+    config_path = tmp_path / "source_config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "agents": {
+                    "defaults": {
+                        "provider": "custom",
+                        "model": "test-model",
+                        "maxTokens": 1234,
+                    }
+                },
+                "providers": {
+                    "custom": {
+                        "apiKey": "${OPENAI_API_KEY}",
+                        "apiBase": "https://provider.invalid/v1",
+                    }
+                },
+                "tools": {
+                    "restrictToWorkspace": True,
+                    "exec": {
+                        "timeout": 45,
+                        "pathAppend": "/existing/bin",
+                        "allowedEnvKeys": ["EXISTING_ENV", "PIP_NO_INDEX"],
+                        "allowPatterns": [".*"],
+                        "allow_patterns": [r"^pip\b"],
+                        "denyPatterns": [r"\becho\s+blocked\b"],
+                    },
+                    "web": {
+                        "enable": True,
+                        "search": {"provider": "duckduckgo"},
+                    },
+                },
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return config_path
+
+
 def test_prompt_contains_contract_but_no_f1_solution_hints() -> None:
     prompt = build_agent_prompt(get_task_definition("driver-position"))
 
@@ -62,6 +105,7 @@ def test_prompt_contains_contract_but_no_f1_solution_hints() -> None:
 
 def test_successful_authoring_returns_complete_result(tmp_path: Path) -> None:
     workspace = tmp_path / "workspace"
+    config_path = write_minimal_config(tmp_path)
     observed: dict[str, object] = {}
 
     def command_runner(cmd, cwd, env, text, capture_output, timeout):
@@ -80,7 +124,7 @@ def test_successful_authoring_returns_complete_result(tmp_path: Path) -> None:
 
     authored = run_nanobot_authoring(
         prepared=prepared_task(),
-        config_path=tmp_path / "config.json",
+        config_path=config_path,
         workspace=workspace,
         attempt=2,
         timeout_s=11,
@@ -112,7 +156,7 @@ def test_success_without_submission_is_classified_missing(tmp_path: Path) -> Non
 
     missing = run_nanobot_authoring(
         prepared=prepared_task(),
-        config_path=tmp_path / "config.json",
+        config_path=write_minimal_config(tmp_path),
         workspace=tmp_path / "workspace",
         attempt=1,
         timeout_s=10,
@@ -128,7 +172,7 @@ def test_timeout_is_classified_agent_timeout(tmp_path: Path) -> None:
 
     timed_out = run_nanobot_authoring(
         prepared=prepared_task(),
-        config_path=tmp_path / "config.json",
+        config_path=write_minimal_config(tmp_path),
         workspace=tmp_path / "workspace",
         attempt=1,
         timeout_s=10,
@@ -145,7 +189,7 @@ def test_nonzero_process_is_classified_agent_error(tmp_path: Path) -> None:
 
     nonzero = run_nanobot_authoring(
         prepared=prepared_task(),
-        config_path=tmp_path / "config.json",
+        config_path=write_minimal_config(tmp_path),
         workspace=tmp_path / "workspace",
         attempt=1,
         timeout_s=10,
@@ -164,11 +208,43 @@ def test_non_empty_workspace_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="agent workspace is not empty"):
         run_nanobot_authoring(
             prepared=prepared_task(),
-            config_path=tmp_path / "config.json",
+            config_path=write_minimal_config(tmp_path),
             workspace=workspace,
             attempt=1,
             timeout_s=10,
         )
+
+
+@pytest.mark.parametrize(
+    ("config_text", "error_type"),
+    [(None, FileNotFoundError), ("{broken json", ValueError)],
+)
+def test_missing_or_invalid_config_fails_before_nanobot_call(
+    tmp_path: Path,
+    config_text: str | None,
+    error_type: type[Exception],
+) -> None:
+    config_path = tmp_path / "config.json"
+    if config_text is not None:
+        config_path.write_text(config_text, encoding="utf-8")
+    called = False
+
+    def command_runner(cmd, cwd, env, text, capture_output, timeout):
+        nonlocal called
+        called = True
+        return subprocess.CompletedProcess(cmd, 0, "ok", "")
+
+    with pytest.raises(error_type):
+        run_nanobot_authoring(
+            prepared=prepared_task(),
+            config_path=config_path,
+            workspace=tmp_path / "workspace",
+            attempt=1,
+            timeout_s=10,
+            command_runner=command_runner,
+        )
+
+    assert called is False
 
 
 def test_workspace_is_label_safe_and_child_cache_is_empty(
@@ -176,9 +252,12 @@ def test_workspace_is_label_safe_and_child_cache_is_empty(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace = tmp_path / "workspace"
+    config_path = write_minimal_config(tmp_path)
+    original_config_text = config_path.read_text(encoding="utf-8")
     host_paths = {
         "HOME": tmp_path / "host-home",
         "PIP_CONFIG_FILE": tmp_path / "host-pip.conf",
+        "PIP_CACHE_DIR": tmp_path / "host-pip-cache",
         "PYTHONUSERBASE": tmp_path / "host-python-userbase",
         "UV_CACHE_DIR": tmp_path / "host-uv-cache",
         "XDG_CACHE_HOME": tmp_path / "host-xdg-cache",
@@ -200,46 +279,138 @@ def test_workspace_is_label_safe_and_child_cache_is_empty(
     def command_runner(cmd, cwd, env, text, capture_output, timeout):
         agent_home = (workspace / "agent_home").resolve()
         child_cache = Path(env["RELBENCH_CACHE_DIR"])
-        assert {
+        derived_config_path = Path(cmd[cmd.index("--config") + 1])
+        assert derived_config_path == workspace / "nanobot_config.json"
+        expected_child_env = {
             "HOME": str(agent_home),
             "PIP_NO_INDEX": "1",
             "PIP_REQUIRE_VIRTUALENV": "1",
             "PIP_DISABLE_PIP_VERSION_CHECK": "1",
             "PIP_CONFIG_FILE": os.devnull,
             "PIP_USER": "1",
+            "PIP_CACHE_DIR": str(agent_home / ".cache" / "pip"),
             "PYTHONUSERBASE": str(agent_home / ".local"),
             "PYTHONNOUSERSITE": "1",
             "UV_OFFLINE": "1",
             "UV_CACHE_DIR": str(agent_home / ".cache" / "uv"),
             "XDG_CACHE_HOME": str(agent_home / ".cache"),
-        } == {
-            name: env[name]
-            for name in [
-                "HOME",
-                "PIP_NO_INDEX",
-                "PIP_REQUIRE_VIRTUALENV",
-                "PIP_DISABLE_PIP_VERSION_CHECK",
-                "PIP_CONFIG_FILE",
-                "PIP_USER",
-                "PYTHONUSERBASE",
-                "PYTHONNOUSERSITE",
-                "UV_OFFLINE",
-                "UV_CACHE_DIR",
-                "XDG_CACHE_HOME",
-            ]
         }
+        assert {name: env[name] for name in expected_child_env} == expected_child_env
         assert env["OPENAI_API_KEY"] == "provider-secret"
         assert agent_home.is_dir()
         assert (agent_home / ".local").is_dir()
+        assert (agent_home / ".cache" / "pip").is_dir()
         assert (agent_home / ".cache" / "uv").is_dir()
         assert child_cache == (workspace / "agent_cache").resolve()
         assert list(child_cache.iterdir()) == []
+
+        derived_config = json.loads(derived_config_path.read_text(encoding="utf-8"))
+        source_config = json.loads(original_config_text)
+        assert derived_config["agents"] == source_config["agents"]
+        assert derived_config["providers"] == source_config["providers"]
+        assert derived_config["tools"]["restrictToWorkspace"] is True
+        assert derived_config["tools"]["exec"]["timeout"] == 45
+        assert derived_config["tools"]["exec"]["pathAppend"] == "/existing/bin"
+        agent_bin = (workspace / "agent_bin").resolve()
+        assert derived_config["tools"]["exec"]["pathPrepend"] == str(agent_bin)
+        assert derived_config["tools"]["exec"]["allowPatterns"] == []
+        assert "allow_patterns" not in derived_config["tools"]["exec"]
+        assert derived_config["tools"]["exec"]["allowedEnvKeys"] == [
+            "EXISTING_ENV",
+            "PIP_NO_INDEX",
+            "HOME",
+            "RELBENCH_CACHE_DIR",
+            "PIP_REQUIRE_VIRTUALENV",
+            "PIP_DISABLE_PIP_VERSION_CHECK",
+            "PIP_CONFIG_FILE",
+            "PIP_USER",
+            "PIP_CACHE_DIR",
+            "PYTHONUSERBASE",
+            "PYTHONNOUSERSITE",
+            "UV_OFFLINE",
+            "UV_CACHE_DIR",
+            "XDG_CACHE_HOME",
+        ]
+        deny_patterns = derived_config["tools"]["exec"]["denyPatterns"]
+        assert deny_patterns == [
+            r"\becho\s+blocked\b",
+            r"(?i)\b(?:python(?:3(?:\.\d+)*)?\s+-m\s+)?pip(?:3(?:\.\d+)*)?\b[^\n;&|]*\binstall\b",
+            r"(?i)\b(?:python(?:3(?:\.\d+)*)?\s+-m\s+)?uv\s+pip\b[^\n;&|]*\binstall\b",
+            r"(?i)\b(?:conda|mamba|micromamba)\b[^\n;&|]*\binstall\b",
+            r"(?i)\b(?:curl|wget)\b",
+        ]
+        for blocked_command in [
+            "pip install scikit-learn",
+            "python3 -m pip install lightgbm",
+            "uv pip install scikit-learn",
+            "conda install lightgbm",
+            "mamba install lightgbm",
+            "curl -L https://example.invalid/archive -o archive",
+            "wget https://example.invalid/archive",
+        ]:
+            assert any(re.search(pattern, blocked_command) for pattern in deny_patterns)
+        assert derived_config["tools"]["web"] == {
+            "enable": False,
+            "search": {"provider": "duckduckgo"},
+        }
+
+        shim_env = env.copy()
+        shim_env["PATH"] = f"{agent_bin}{os.pathsep}{shim_env['PATH']}"
+        for name in ["python", "python3"]:
+            shim = agent_bin / name
+            assert shim.is_file()
+            assert os.access(shim, os.X_OK)
+            pinned = subprocess.run(
+                [str(shim), "-c", "import sys; print(sys.executable)"],
+                cwd=workspace,
+                env=shim_env,
+                text=True,
+                capture_output=True,
+                timeout=10,
+            )
+            assert pinned.returncode == 0
+            assert (
+                Path(pinned.stdout.strip()).resolve() == Path(sys.executable).resolve()
+            )
+
+        blocked_names = [
+            "pip",
+            "pip3",
+            "uv",
+            "curl",
+            "wget",
+            "conda",
+            "mamba",
+            "micromamba",
+        ]
+        for name in blocked_names:
+            shim = agent_bin / name
+            assert shim.is_file()
+            assert os.access(shim, os.X_OK)
+        blocked_commands = [
+            'p""ip ' + chr(92) + "\n install scikit-learn",
+            'u""v pip install lightgbm',
+            'c""url -L https://example.invalid/archive -o archive',
+            "w" + chr(92) + "\nget https://example.invalid/archive",
+            'co""nda install lightgbm',
+        ]
+        for blocked_command in blocked_commands:
+            blocked = subprocess.run(
+                ["/bin/sh", "-c", blocked_command],
+                cwd=workspace,
+                env=shim_env,
+                text=True,
+                capture_output=True,
+                timeout=10,
+            )
+            assert blocked.returncode == 126
+            assert "RelBench authoring protocol blocked command" in blocked.stderr
         (Path(cwd) / "submission.py").write_text("# authored\n", encoding="utf-8")
         return subprocess.CompletedProcess(cmd, 0, "ok", "")
 
     result = run_nanobot_authoring(
         prepared=prepared_task(),
-        config_path=tmp_path / "config.json",
+        config_path=config_path,
         workspace=workspace,
         attempt=1,
         timeout_s=10,
@@ -247,6 +418,7 @@ def test_workspace_is_label_safe_and_child_cache_is_empty(
     )
 
     assert result.status == "authored"
+    assert config_path.read_text(encoding="utf-8") == original_config_text
     validation = pd.read_parquet(workspace / "validation_queries.parquet")
     assert "position" not in validation
     files = [path for path in workspace.rglob("*") if path.is_file()]
@@ -258,4 +430,5 @@ def test_workspace_is_label_safe_and_child_cache_is_empty(
     for host_path in host_paths.values():
         host_path_bytes = str(host_path).encode()
         assert all(host_path_bytes not in path.read_bytes() for path in files)
+    assert all(b"provider-secret" not in path.read_bytes() for path in files)
     assert json.loads(task_spec_text)["task_name"] == "driver-position"

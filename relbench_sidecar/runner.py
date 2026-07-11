@@ -2,13 +2,38 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
+import sys
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from relbench_sidecar.catalog import TaskDefinition
 from relbench_sidecar.prepare import PreparedTask, write_agent_bundle
+
+
+_AUTHORING_ENV_KEYS = [
+    "HOME",
+    "RELBENCH_CACHE_DIR",
+    "PIP_NO_INDEX",
+    "PIP_REQUIRE_VIRTUALENV",
+    "PIP_DISABLE_PIP_VERSION_CHECK",
+    "PIP_CONFIG_FILE",
+    "PIP_USER",
+    "PIP_CACHE_DIR",
+    "PYTHONUSERBASE",
+    "PYTHONNOUSERSITE",
+    "UV_OFFLINE",
+    "UV_CACHE_DIR",
+    "XDG_CACHE_HOME",
+]
+_AUTHORING_DENY_PATTERNS = [
+    r"(?i)\b(?:python(?:3(?:\.\d+)*)?\s+-m\s+)?pip(?:3(?:\.\d+)*)?\b[^\n;&|]*\binstall\b",
+    r"(?i)\b(?:python(?:3(?:\.\d+)*)?\s+-m\s+)?uv\s+pip\b[^\n;&|]*\binstall\b",
+    r"(?i)\b(?:conda|mamba|micromamba)\b[^\n;&|]*\binstall\b",
+    r"(?i)\b(?:curl|wget)\b",
+]
 
 
 @dataclass(frozen=True)
@@ -56,6 +81,96 @@ def build_agent_prompt(definition: TaskDefinition) -> str:
     )
 
 
+def _write_agent_bin(workspace: Path) -> Path:
+    agent_bin = workspace / "agent_bin"
+    agent_bin.mkdir(parents=True, exist_ok=True)
+    python_wrapper = f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n'
+    for name in ("python", "python3"):
+        wrapper = agent_bin / name
+        wrapper.write_text(python_wrapper, encoding="utf-8")
+        wrapper.chmod(0o755)
+    blocked_wrapper = (
+        "#!/bin/sh\n"
+        "printf '%s\\n' 'RelBench authoring protocol blocked command' >&2\n"
+        "exit 126\n"
+    )
+    for name in (
+        "pip",
+        "pip3",
+        "uv",
+        "curl",
+        "wget",
+        "conda",
+        "mamba",
+        "micromamba",
+    ):
+        wrapper = agent_bin / name
+        wrapper.write_text(blocked_wrapper, encoding="utf-8")
+        wrapper.chmod(0o755)
+    return agent_bin.resolve()
+
+
+def _write_authoring_config(config_path: Path, workspace: Path) -> Path:
+    if not config_path.is_file():
+        raise FileNotFoundError(f"Nanobot config does not exist: {config_path}")
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"invalid Nanobot config: {config_path}") from exc
+    if not isinstance(config, dict):
+        raise ValueError(f"invalid Nanobot config root: {config_path}")
+    for section_name in ("agents", "providers"):
+        section = config.get(section_name)
+        if section is not None and not isinstance(section, dict):
+            raise ValueError(f"invalid Nanobot config section: {section_name}")
+
+    tools = config.setdefault("tools", {})
+    if not isinstance(tools, dict):
+        raise ValueError("invalid Nanobot config section: tools")
+    exec_config = tools.setdefault("exec", {})
+    if not isinstance(exec_config, dict):
+        raise ValueError("invalid Nanobot config section: tools.exec")
+    web_config = tools.setdefault("web", {})
+    if not isinstance(web_config, dict):
+        raise ValueError("invalid Nanobot config section: tools.web")
+
+    existing_allowed: list[str] = []
+    for key in ("allowedEnvKeys", "allowed_env_keys"):
+        values = exec_config.pop(key, [])
+        if not isinstance(values, list) or not all(
+            isinstance(value, str) for value in values
+        ):
+            raise ValueError(f"invalid Nanobot config field: tools.exec.{key}")
+        existing_allowed.extend(values)
+    existing_denied: list[str] = []
+    for key in ("denyPatterns", "deny_patterns"):
+        values = exec_config.pop(key, [])
+        if not isinstance(values, list) or not all(
+            isinstance(value, str) for value in values
+        ):
+            raise ValueError(f"invalid Nanobot config field: tools.exec.{key}")
+        existing_denied.extend(values)
+
+    exec_config["allowedEnvKeys"] = list(
+        dict.fromkeys([*existing_allowed, *_AUTHORING_ENV_KEYS])
+    )
+    exec_config["denyPatterns"] = list(
+        dict.fromkeys([*existing_denied, *_AUTHORING_DENY_PATTERNS])
+    )
+    exec_config.pop("allow_patterns", None)
+    exec_config["allowPatterns"] = []
+    exec_config.pop("path_prepend", None)
+    exec_config["pathPrepend"] = str(_write_agent_bin(workspace))
+    web_config["enable"] = False
+
+    derived_path = workspace / "nanobot_config.json"
+    derived_path.write_text(
+        json.dumps(config, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return derived_path
+
+
 def run_nanobot_authoring(
     *,
     prepared: PreparedTask,
@@ -67,6 +182,7 @@ def run_nanobot_authoring(
 ) -> AgentResult:
     if workspace.exists() and any(workspace.iterdir()):
         raise ValueError(f"agent workspace is not empty: {workspace}")
+    authoring_config_path = _write_authoring_config(config_path, workspace)
     write_agent_bundle(
         definition=prepared.definition,
         provider=prepared.provider,
@@ -87,8 +203,9 @@ def run_nanobot_authoring(
     agent_home = workspace / "agent_home"
     python_userbase = agent_home / ".local"
     xdg_cache = agent_home / ".cache"
+    pip_cache = xdg_cache / "pip"
     uv_cache = xdg_cache / "uv"
-    for local_directory in (python_userbase, uv_cache):
+    for local_directory in (python_userbase, pip_cache, uv_cache):
         local_directory.mkdir(parents=True, exist_ok=True)
     prompt = build_agent_prompt(prepared.definition)
     session_id = f"relbench:{prepared.definition.task_name}:attempt-{attempt}"
@@ -96,7 +213,7 @@ def run_nanobot_authoring(
         "nanobot",
         "agent",
         "--config",
-        str(config_path),
+        str(authoring_config_path),
         "--workspace",
         str(workspace),
         "--session",
@@ -116,6 +233,7 @@ def run_nanobot_authoring(
             "PIP_DISABLE_PIP_VERSION_CHECK": "1",
             "PIP_CONFIG_FILE": os.devnull,
             "PIP_USER": "1",
+            "PIP_CACHE_DIR": str(pip_cache.resolve()),
             "PYTHONUSERBASE": str(python_userbase.resolve()),
             "PYTHONNOUSERSITE": "1",
             "UV_OFFLINE": "1",
