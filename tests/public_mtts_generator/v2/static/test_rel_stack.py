@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -435,6 +436,430 @@ def _assert_projected_schema(bundle, role: str) -> None:
     assert actual.equals(PROJECTED_SCHEMAS[role], check_metadata=False)
 
 
+def _write_lifecycle_oracle_bundle(root: Path):
+    from public_mtts_generator.v2.static.contracts import MaterializedBundle
+
+    root.mkdir(parents=True)
+    base = pd.Timestamp("2020-01-01")
+    valid_reopen_hours = (719, 707, 680, 650, 620, 590, 560, 530, 500, 470)
+    creation_by_question = {question_id: base for question_id in range(100, 110)}
+    creation_by_question.update({question_id: base for question_id in range(200, 204)})
+
+    posts: list[dict[str, object]] = []
+    history: list[dict[str, object]] = []
+    comments: list[dict[str, object]] = []
+    for question_id, creation in creation_by_question.items():
+        posts.append(
+            {
+                "Id": question_id,
+                "PostTypeId": 1,
+                "ParentId": None,
+                "CreationDate": creation,
+            }
+        )
+
+    def add_answer(answer_id: int, question_id: int, hours: float) -> None:
+        posts.append(
+            {
+                "Id": answer_id,
+                "PostTypeId": 2,
+                "ParentId": question_id,
+                "CreationDate": creation_by_question[question_id]
+                + pd.Timedelta(hours=hours),
+            }
+        )
+
+    def add_history(
+        event_id: int, question_id: int, event_type: int, hours: float
+    ) -> None:
+        history.append(
+            {
+                "Id": event_id,
+                "PostId": question_id,
+                "PostHistoryTypeId": event_type,
+                "CreationDate": creation_by_question[question_id]
+                + pd.Timedelta(hours=hours),
+            }
+        )
+
+    def add_comment(comment_id: int, post_id: int, hours: float) -> None:
+        question_id = 100 if post_id == 8100 else post_id
+        comments.append(
+            {
+                "Id": comment_id,
+                "PostId": post_id,
+                "CreationDate": creation_by_question[question_id]
+                + pd.Timedelta(hours=hours),
+            }
+        )
+
+    # q100 freezes pre/equal anomalies plus all same-time Id tie-breaks.
+    add_answer(8100, 100, -1)
+    add_answer(8101, 100, 0)
+    add_answer(10100, 100, 72)
+    add_answer(19100, 100, 72)
+    add_history(18100, 100, 4, 0)
+    add_history(18101, 100, 10, -1)
+    add_history(18102, 100, 11, 0)
+    add_history(20100, 100, 4, 24)
+    add_history(29100, 100, 5, 24)
+    add_history(30100, 100, 10, 96)
+    add_history(39100, 100, 10, 96)
+    add_history(40100, 100, 11, 719)
+    add_history(49100, 100, 11, 719)
+    add_comment(48100, 100, 24)  # Equal to edit: not strictly after it.
+    add_comment(48101, 8100, 36)  # Answer comment: never a question checkpoint.
+    add_comment(50100, 100, 48)
+    add_comment(59100, 100, 48)
+
+    for offset, question_id in enumerate(range(101, 110), start=1):
+        add_answer(10000 + question_id, question_id, 72)
+        add_history(20000 + question_id, question_id, 4, 24)
+        add_history(30000 + question_id, question_id, 10, 96)
+        add_history(
+            40000 + question_id,
+            question_id,
+            11,
+            valid_reopen_hours[offset],
+        )
+        add_comment(50000 + question_id, question_id, 48)
+
+    # These four rows must remain rejected after selecting global-first events.
+    # A later event may not repair an already selected out-of-order checkpoint.
+    add_answer(10200, 200, 36)
+    add_answer(19200, 200, 72)
+    add_history(20200, 200, 4, 24)
+    add_history(30200, 200, 10, 96)
+    add_history(40200, 200, 11, 120)
+    add_comment(50200, 200, 48)
+
+    add_answer(10201, 201, 72)
+    add_history(20201, 201, 4, 24)
+    add_history(30201, 201, 10, 60)
+    add_history(39201, 201, 10, 96)
+    add_history(40201, 201, 11, 120)
+    add_comment(50201, 201, 48)
+
+    add_answer(10202, 202, 72)
+    add_history(20202, 202, 4, 24)
+    add_history(30202, 202, 10, 96)
+    add_history(40202, 202, 11, 80)
+    add_history(49202, 202, 11, 120)
+    add_comment(50202, 202, 48)
+
+    add_answer(10203, 203, 72)
+    add_history(20203, 203, 4, 24)
+    add_history(30203, 203, 10, 96)
+    add_history(40203, 203, 11, 720)
+    add_comment(50203, 203, 48)
+
+    assert len(posts) == 32
+    assert len(history) == 50
+    assert len(comments) == 17
+    tables = {
+        "posts": posts,
+        "postHistory": history,
+        "comments": comments,
+    }
+    filenames: dict[str, str] = {}
+    for role, rows in tables.items():
+        filename = f"{role}.parquet"
+        pq.write_table(_table(rows, PROJECTED_SCHEMAS[role]), root / filename)
+        filenames[role] = filename
+    return MaterializedBundle(
+        context={"start": "2020-01-01", "end": "2022-01-01"},
+        table_roles=filenames,
+        diagnostics={},
+        bundle_dir=root,
+    )
+
+
+def test_rel_stack_ordered_lifecycle_pandas_selects_global_first_chain(
+    tmp_path: Path,
+) -> None:
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_ORDERED_LIFECYCLE,
+    )
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        execute_rel_stack_pandas,
+    )
+
+    bundle = _write_lifecycle_oracle_bundle(tmp_path / "lifecycle-oracle")
+    primary = execute_rel_stack_pandas(REL_STACK_ORDERED_LIFECYCLE, bundle)
+
+    assert primary.candidate_count == 10
+    assert primary.winner_key == (100,)
+    assert primary.runner_up_key == (101,)
+    assert primary.winner_margin == 12.0
+    assert primary.full_answer["question_id"] == 100
+    assert primary.full_answer["first_answer_at"] == "2020-01-04T00:00:00.000"
+    assert primary.full_answer["reopened_at"] == "2020-01-30T23:00:00.000"
+    assert primary.full_answer["elapsed_hours"] == 719.0
+    assert primary.full_answer["strictly_after_exclusion_counts"] == {
+        "answer": 2,
+        "edit": 1,
+        "close": 1,
+        "reopen": 1,
+    }
+    assert primary.full_answer["chain_exclusion_counts"] == {
+        "missing_checkpoint": 0,
+        "edit_comment_answer_order": 1,
+        "answer_close_order": 1,
+        "close_reopen_order": 1,
+        "reopen_cutoff": 1,
+    }
+    assert primary.full_answer["winner_checkpoints"] == {
+        "question": {
+            "id": 100,
+            "type": 1,
+            "timestamp": "2020-01-01T00:00:00.000",
+        },
+        "edit": {
+            "id": 20100,
+            "type": 4,
+            "timestamp": "2020-01-02T00:00:00.000",
+        },
+        "question_comment": {
+            "id": 50100,
+            "type": "comment",
+            "timestamp": "2020-01-03T00:00:00.000",
+        },
+        "answer": {
+            "id": 10100,
+            "type": 2,
+            "timestamp": "2020-01-04T00:00:00.000",
+        },
+        "close": {
+            "id": 30100,
+            "type": 10,
+            "timestamp": "2020-01-05T00:00:00.000",
+        },
+        "reopen": {
+            "id": 40100,
+            "type": 11,
+            "timestamp": "2020-01-30T23:00:00.000",
+        },
+    }
+    assert primary.candidate_relation_sha256 == (
+        "ee018a0a83fac7d632cf3b4a0ca8a4a249846ad9d9b6b1d4bd46ee51d2579feb"
+    )
+
+
+def test_rel_stack_ordered_lifecycle_dual_oracles_agree(
+    tmp_path: Path,
+) -> None:
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_ORDERED_LIFECYCLE,
+        REL_STACK_ORDERED_LIFECYCLE_METADATA,
+    )
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        execute_rel_stack_duckdb,
+        execute_rel_stack_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _write_lifecycle_oracle_bundle(tmp_path / "lifecycle-dual")
+    primary = execute_rel_stack_pandas(REL_STACK_ORDERED_LIFECYCLE, bundle)
+    oracle = execute_rel_stack_duckdb(REL_STACK_ORDERED_LIFECYCLE, bundle)
+
+    assert_oracle_runs_match(primary, oracle)
+    assert all(
+        checkpoint in primary.full_answer
+        for checkpoint in REL_STACK_ORDERED_LIFECYCLE_METADATA.checkpoint_names
+    )
+
+
+def test_rel_stack_ordered_lifecycle_duckdb_does_not_read_pandas_frames(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_ORDERED_LIFECYCLE,
+    )
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        execute_rel_stack_duckdb,
+    )
+
+    bundle = _write_lifecycle_oracle_bundle(tmp_path / "lifecycle-duckdb")
+
+    def fail_read(*_args, **_kwargs):
+        raise AssertionError("DuckDB oracle must not read a Pandas source frame")
+
+    monkeypatch.setattr(pd, "read_parquet", fail_read)
+    oracle = execute_rel_stack_duckdb(REL_STACK_ORDERED_LIFECYCLE, bundle)
+    assert oracle.winner_key == (100,)
+
+
+def test_rel_stack_ordered_lifecycle_relation_hash_is_shuffle_invariant_and_loser_sensitive(
+    tmp_path: Path,
+) -> None:
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_ORDERED_LIFECYCLE,
+    )
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        execute_rel_stack_duckdb,
+        execute_rel_stack_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _write_lifecycle_oracle_bundle(tmp_path / "lifecycle-hash")
+    original = execute_rel_stack_pandas(REL_STACK_ORDERED_LIFECYCLE, bundle)
+
+    for seed, role in enumerate(bundle.table_roles, start=41):
+        path = bundle.bundle_dir / bundle.table_roles[role]
+        frame = pd.read_parquet(path).sample(frac=1, random_state=seed)
+        pq.write_table(
+            pa.Table.from_pandas(
+                frame.loc[:, PROJECTED_SCHEMAS[role].names],
+                schema=PROJECTED_SCHEMAS[role],
+                preserve_index=False,
+            ),
+            path,
+        )
+    shuffled_primary = execute_rel_stack_pandas(REL_STACK_ORDERED_LIFECYCLE, bundle)
+    shuffled_oracle = execute_rel_stack_duckdb(REL_STACK_ORDERED_LIFECYCLE, bundle)
+    assert_oracle_runs_match(shuffled_primary, shuffled_oracle)
+    assert shuffled_primary == original
+
+    comments_path = bundle.bundle_dir / bundle.table_roles["comments"]
+    comments = pd.read_parquet(comments_path)
+    comments.loc[comments["Id"].eq(50109), "Id"] = 60109
+    pq.write_table(
+        pa.Table.from_pandas(
+            comments.loc[:, PROJECTED_SCHEMAS["comments"].names],
+            schema=PROJECTED_SCHEMAS["comments"],
+            preserve_index=False,
+        ),
+        comments_path,
+    )
+    changed_primary = execute_rel_stack_pandas(REL_STACK_ORDERED_LIFECYCLE, bundle)
+    changed_oracle = execute_rel_stack_duckdb(REL_STACK_ORDERED_LIFECYCLE, bundle)
+    assert_oracle_runs_match(changed_primary, changed_oracle)
+    assert changed_primary.winner_key == original.winner_key
+    assert changed_primary.candidate_relation_sha256 != (
+        original.candidate_relation_sha256
+    )
+
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        ("support", "requires at least 10 candidates"),
+        ("margin", "winner margin below 10 hours"),
+    ],
+)
+def test_rel_stack_ordered_lifecycle_enforces_admission_gates(
+    tmp_path: Path,
+    mutation: str,
+    message: str,
+) -> None:
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_ORDERED_LIFECYCLE,
+    )
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        execute_rel_stack_duckdb,
+        execute_rel_stack_pandas,
+    )
+
+    bundle = _write_lifecycle_oracle_bundle(tmp_path / f"lifecycle-{mutation}")
+    if mutation == "support":
+        posts_path = bundle.bundle_dir / bundle.table_roles["posts"]
+        posts = pd.read_parquet(posts_path)
+        posts = posts.loc[~posts["Id"].eq(109) & ~posts["ParentId"].eq(109)]
+        pq.write_table(
+            pa.Table.from_pandas(
+                posts.loc[:, PROJECTED_SCHEMAS["posts"].names],
+                schema=PROJECTED_SCHEMAS["posts"],
+                preserve_index=False,
+            ),
+            posts_path,
+        )
+    else:
+        history_path = bundle.bundle_dir / bundle.table_roles["postHistory"]
+        history = pd.read_parquet(history_path)
+        creation = pd.Timestamp("2020-01-01")
+        history.loc[history["Id"].eq(40101), "CreationDate"] = creation + pd.Timedelta(
+            hours=711
+        )
+        pq.write_table(
+            pa.Table.from_pandas(
+                history.loc[:, PROJECTED_SCHEMAS["postHistory"].names],
+                schema=PROJECTED_SCHEMAS["postHistory"],
+                preserve_index=False,
+            ),
+            history_path,
+        )
+
+    for execute in (execute_rel_stack_pandas, execute_rel_stack_duckdb):
+        with pytest.raises(ValueError, match=message):
+            execute(REL_STACK_ORDERED_LIFECYCLE, bundle)
+
+
+def test_rel_stack_ordered_lifecycle_metadata_question_and_safe_registration(
+    rel_stack_source: Path,
+) -> None:
+    from public_mtts_generator.v2.static.datasets.rel_stack import RelStackAdapter
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_ORDERED_LIFECYCLE,
+        REL_STACK_ORDERED_LIFECYCLE_METADATA,
+        register_rel_stack,
+        rel_stack_question,
+    )
+    from public_mtts_generator.v2.static.registry import (
+        DATASET_REGISTRY,
+        OPERATOR_REGISTRY,
+    )
+
+    metadata = REL_STACK_ORDERED_LIFECYCLE_METADATA
+    assert metadata.family == REL_STACK_ORDERED_LIFECYCLE
+    assert metadata.required_table_roles == ("posts", "postHistory", "comments")
+    assert metadata.difficulty_policy.minimum_candidate_count == 10
+    assert metadata.difficulty_policy.minimum_winner_margin == 10.0
+    assert metadata.output_schema == {
+        "type": "object",
+        "required": [
+            "question_id",
+            "first_answer_at",
+            "reopened_at",
+            "elapsed_hours",
+        ],
+        "properties": {
+            "question_id": {"type": "integer"},
+            "first_answer_at": {"type": "string"},
+            "reopened_at": {"type": "string"},
+            "elapsed_hours": {"type": "number"},
+        },
+        "additionalProperties": False,
+    }
+    context = RelStackAdapter(rel_stack_source).contexts(REL_STACK_ORDERED_LIFECYCLE)[0]
+    question = rel_stack_question(REL_STACK_ORDERED_LIFECYCLE, context)
+    assert "global first" in question
+    assert "strictly after question creation" in question
+    assert "first question comment strictly after" in question
+    assert "cannot skip" in question
+    assert "creation + 30 days" in question
+    assert "YYYY-MM-DDTHH:MM:SS.sss" in question
+    assert "elapsed_hours to 12 decimals" in question
+    assert "Return only one JSON object" in question
+
+    saved_datasets = DATASET_REGISTRY.copy()
+    saved_operators = OPERATOR_REGISTRY.copy()
+    try:
+        DATASET_REGISTRY.clear()
+        OPERATOR_REGISTRY.clear()
+        adapter = RelStackAdapter(rel_stack_source)
+        register_rel_stack(adapter)
+        assert DATASET_REGISTRY == {"rel_stack": adapter}
+        assert OPERATOR_REGISTRY == {
+            REL_STACK_ORDERED_LIFECYCLE: REL_STACK_ORDERED_LIFECYCLE_METADATA
+        }
+    finally:
+        DATASET_REGISTRY.clear()
+        DATASET_REGISTRY.update(saved_datasets)
+        OPERATOR_REGISTRY.clear()
+        OPERATOR_REGISTRY.update(saved_operators)
+
+
 def test_rel_stack_contexts_are_frozen_half_open_ranges(
     rel_stack_source: Path,
 ) -> None:
@@ -705,3 +1130,108 @@ def test_rel_stack_adapter_rejects_unknown_or_modified_context(
             context,
             tmp_path / "invalid-context",
         )
+
+
+@pytest.mark.skipif(
+    not os.environ.get("REL_STACK_REAL_DATA_ROOT"),
+    reason="set REL_STACK_REAL_DATA_ROOT for frozen lifecycle golden regressions",
+)
+def test_rel_stack_real_ordered_lifecycle_golden_anchors(tmp_path: Path) -> None:
+    from public_mtts_generator.v2.static.datasets.rel_stack import RelStackAdapter
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_ORDERED_LIFECYCLE,
+    )
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        execute_rel_stack_duckdb,
+        execute_rel_stack_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    expected = [
+        {
+            "context": {"start": "2014-01-01", "end": "2016-01-01"},
+            "candidate_count": 18,
+            "winner_key": (86634,),
+            "runner_up_key": (78382,),
+            "winner_margin": 18.834590833333,
+            "first_answer_at": "2014-09-26T12:33:02.150",
+            "reopened_at": "2014-10-01T15:10:59.067",
+            "elapsed_hours": 188.385976111111,
+            "candidate_relation_sha256": (
+                "a2291c6ab300bdffcfd443d1bdf64f088f328fc0105c7742776c847c969a28b2"
+            ),
+        },
+        {
+            "context": {"start": "2016-01-01", "end": "2018-01-01"},
+            "candidate_count": 19,
+            "winner_key": (144091,),
+            "runner_up_key": (155835,),
+            "winner_margin": 37.194346388889,
+            "first_answer_at": "2016-04-17T15:50:57.723",
+            "reopened_at": "2016-04-27T23:04:56.640",
+            "elapsed_hours": 248.358188055556,
+            "candidate_relation_sha256": (
+                "78d6c383879c2ea875f92bc42a5cc66ec960c64ae0675bc2d1862e8c7f56f36b"
+            ),
+        },
+        {
+            "context": {"start": "2018-01-01", "end": "2020-01-01"},
+            "candidate_count": 23,
+            "winner_key": (233727,),
+            "runner_up_key": (220114,),
+            "winner_margin": 11.105548888889,
+            "first_answer_at": "2018-06-06T20:17:50.607",
+            "reopened_at": "2018-07-03T13:49:54.133",
+            "elapsed_hours": 642.554688888889,
+            "candidate_relation_sha256": (
+                "b785c63a819ec6c9525d27fb38da0087652c3ad4954f711f4d84bc4994f522bb"
+            ),
+        },
+        {
+            "context": {"start": "2020-01-01", "end": "2022-01-01"},
+            "candidate_count": 16,
+            "winner_key": (306746,),
+            "runner_up_key": (343638,),
+            "winner_margin": 340.4669025,
+            "first_answer_at": "2020-04-26T21:06:53.363",
+            "reopened_at": "2020-05-24T16:35:59.540",
+            "elapsed_hours": 686.566039722222,
+            "candidate_relation_sha256": (
+                "f19de37b5a33ff64d4fd3e0787c8c0e690993243471b013817b1795f4a9f577b"
+            ),
+        },
+        {
+            "context": {"start": "2022-01-01", "end": "2023-08-04"},
+            "candidate_count": 12,
+            "winner_key": (410381,),
+            "runner_up_key": (398699,),
+            "winner_margin": 298.105412222222,
+            "first_answer_at": "2023-06-15T12:52:27.030",
+            "reopened_at": "2023-06-29T12:02:35.517",
+            "elapsed_hours": 338.1693575,
+            "candidate_relation_sha256": (
+                "bb275ab82125d101ba0a6b4c3a1fd42bae514e78c85753da9f632cc61f2aa948"
+            ),
+        },
+    ]
+    adapter = RelStackAdapter(Path(os.environ["REL_STACK_REAL_DATA_ROOT"]))
+    assert adapter.contexts(REL_STACK_ORDERED_LIFECYCLE) == [
+        row["context"] for row in expected
+    ]
+    for index, row in enumerate(expected):
+        bundle = adapter.materialize(
+            REL_STACK_ORDERED_LIFECYCLE,
+            row["context"],
+            tmp_path / f"real-lifecycle-{index}",
+        )
+        primary = execute_rel_stack_pandas(REL_STACK_ORDERED_LIFECYCLE, bundle)
+        oracle = execute_rel_stack_duckdb(REL_STACK_ORDERED_LIFECYCLE, bundle)
+        assert_oracle_runs_match(primary, oracle)
+        assert primary.candidate_count == row["candidate_count"]
+        assert primary.winner_key == row["winner_key"]
+        assert primary.runner_up_key == row["runner_up_key"]
+        assert primary.winner_margin == row["winner_margin"]
+        assert primary.full_answer["first_answer_at"] == row["first_answer_at"]
+        assert primary.full_answer["reopened_at"] == row["reopened_at"]
+        assert primary.full_answer["elapsed_hours"] == row["elapsed_hours"]
+        assert primary.candidate_relation_sha256 == row["candidate_relation_sha256"]

@@ -302,11 +302,11 @@ Use fixture Parquet for all seven source tables. Assert manifest/hash/schema val
 
 Use the official `2023-09-12` snapshot, record package/source timestamps, and build deterministic lifecycle half-open contexts: `[2014-01-01,2016-01-01)`, `[2016-01-01,2018-01-01)`, `[2018-01-01,2020-01-01)`, `[2020-01-01,2022-01-01)`, and `[2022-01-01,2023-08-04)`. Competing-outcome contexts are the complete calendar years 2014, 2016, 2017, 2018, and 2021. Adapter may reject unparseable/null required keys or timestamps but cannot apply strict-after-creation, event-type, ordering, or 30-day outcome filters; those belong independently to each oracle. Use `(CreationDate,Id)` for same-time order. Vote timestamps have date precision: oracles retain types 2/3 whose vote date equals question creation date or the next date, without requiring timestamp strictly after creation.
 
-- [ ] **Step 3: Write ordered lifecycle RED test**
+- [x] **Step 3: Write ordered lifecycle RED test**
 
 Use the five exact half-open contexts above. After discarding non-after-creation anomalies, choose global first edit(type 4/5/6), global first valid answer, global first close(type 10), and global first reopen(type 11) relative to question creation; only then test the chain. Choose the first question comment strictly after the already selected first edit. Require `creation < edit < comment < answer < close < reopen < creation+30d`. Never skip an earlier out-of-order event in favor of a later event. Comments on answers do not count. Select maximum `reopen-question_creation` elapsed time, tie-breaking by question ID. Return question ID, first-answer timestamp, reopen timestamp, and elapsed hours. Each context must have at least ten candidates and a margin of at least ten hours.
 
-- [ ] **Step 4: Implement independent Pandas and DuckDB searches**
+- [x] **Step 4: Implement independent Pandas and DuckDB searches**
 
 Both oracles derive event types and ordering from raw event rows. They cannot use final `AnswerCount`, `Score`, `ClosedDate`, user reputation, accepted-answer snapshot fields, text, title, or tags. The normalized relation must include each checkpoint's source `Id`, event type, and canonical ISO-millisecond timestamp, not just the final winner.
 
