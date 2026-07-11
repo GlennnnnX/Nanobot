@@ -46,8 +46,9 @@
 - Create: relbench_sidecar/__init__.py
 - Create: relbench_sidecar/catalog.py
 - Create: relbench_sidecar/requirements.txt
-- Create: tests/relbench_sidecar/__init__.py
 - Create: tests/relbench_sidecar/test_catalog.py
+
+Approved execution decision: keep tests/relbench_sidecar as a non-package directory. Creating tests/relbench_sidecar/__init__.py shadows the production relbench_sidecar package under this repository's pytest import mode.
 
 **Interfaces:**
 - Produces: PredictionContract and TaskDefinition dataclasses.
