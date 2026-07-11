@@ -197,4 +197,3 @@ Run `relbench_contract_stop_v1` only when a single intervention fails specifical
 - [ ] **Step 6: Final verification and evidence inspection**
 
 Freshly run Sidecar/full tests, Ruff, format check, `git diff --check`, and inspect each referenced artifact before reporting.
-

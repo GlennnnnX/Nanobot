@@ -107,4 +107,3 @@ Salvage 只保留 agent 自己已经写出的文件，不补写、不改写、�
 5. Report rate 的 numerator、denominator、`n/a` 和 median 计算正确。
 6. `python -m pytest tests/relbench_sidecar -q`、full tracked test suite、Ruff 和 `git diff --check` 全部通过。
 7. README 用中文说明 profile CLI、baseline boundary、metrics 和新 run-id 要求。
-
