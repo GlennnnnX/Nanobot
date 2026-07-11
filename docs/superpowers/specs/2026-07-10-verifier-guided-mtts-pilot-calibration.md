@@ -2,9 +2,9 @@
 
 ## v2.1 Current Status — 2026-07-11
 
-Generator v2.1 的 code/gold validity path 已跑通，但 8-task global
+Generator v2.1 的 code/gold validity path 已跑通，但预注册的 8-task global
 stable-hard gate 仍是 **NO-GO**，不能进入 P2 locked split 或 P3 headline skill
-experiment。完成 single-store recovery 诊断时的 candidate 是：
+experiment。完成 single-store recovery 诊断时的历史 candidate 是：
 
 - root: `/private/tmp/public_mtts_v21_candidate_20260711_i`
 - output tree: `6383aa86bd840e9562e220b35e6efb5460bb85632260580ae1b0810ce9f60914`
@@ -14,6 +14,38 @@ experiment。完成 single-store recovery 诊断时的 candidate 是：
   variant dual oracle/metamorphic、28 missing-table checks、28 semantic role
   counterfactual checks、64 scorer mutations rejected、0 leakage finding
 - human review: `pending`；`headline_eligible=false`
+
+### Latest Olist delay candidate
+
+为了排除 binary late-share 与 exact-tie 对旧 Olist family 的影响，又实现了
+`olist_delivery_delay_review_cascade`。它在 2017 六个固定 2-month blocks 上以
+item-value-weighted mean delivery delay 的 median adjacent change 选择 scope，
+再在 selected scope 的 2018 真正相邻月份中选择最大 signed weighted-delay
+increase，同时输出 weighted review-score change。Agent-visible answer 仍只有 5 个
+flat fields。
+
+- final candidate: `/private/tmp/public_mtts_v21_candidate_20260711_p`
+- output tree:
+  `e6664835bfc640424c0d40c8307a69271e5c558826061e80b8034e2d0b38bf8f`
+- manifest identity:
+  `2da7c079df520a93796b522878a35bfc1326746b5dfdd1ddd4881d8eb284fb92`
+- shape: 3 Olist delay + 4 unchanged Favorita；7 base + 14 variants
+- automated checks: 7/7 base dual oracle、14/14 variant dual oracle/metamorphic、
+  40 missing-table checks、40 semantic role counterfactual checks、56 scorer
+  mutations rejected、0 leakage finding
+- selected Olist contexts: `SP`、`RS`、`RJ`；`MG` 因无 eligible result 被拒绝
+- Olist metadata: `required_join_count=7`，其中 `substantive_join_count=6`、
+  `label_join_count=1`；`scanned_window_count=14` 拆为 6 blocks + 8 months
+- baseline candidate: `/private/tmp/public_mtts_v21_candidate_20260711_n`
+- Olist baseline: `/private/tmp/public_mtts_v21_n_delay_baseline_r1`
+- Olist result: `3/3 runner-valid`、`3/3 strict pass`
+
+三条 Olist task 分别有 23/2/10 个 Stage 1 candidates、7 个 Stage 2 adjacent
+pairs，Stage 1 winner margin 为 0.349/4.542/3.706 days。即使 SP task 扫描 319
+个 entity scopes，Agent 仍得到 exact answer。该 family 因此是
+gold-reliable、valid-but-easy 的 negative control，不进入 stable-hard set，也不做
+更多 repeats。Final `p` 与 baseline `n` 的三条 visible gold 完全一致；task ids 的
+变化只来自题面消歧、checkpoint support 与 join/window metadata hardening。
 
 ### Three-repeat admission evidence
 
@@ -67,9 +99,10 @@ temporal reasoning failure。Artifacts：
 
 ### v2.1 conclusion
 
-当前只有 `4/8` tasks 满足形式 stable-hard，低于预注册的 `6/8`；M5 recovery
-也说明“更多 temporal operators + 更长 question”仍可被 coding Agent 编译成一个
-正确脚本。下一轮不应继续手工叠同类 operator，而应把 generator 明确拆为：
+正式 8-task admission evidence 中仍只有 `4/8` tasks 满足形式 stable-hard，低于
+预注册的 `6/8`；M5 recovery 与 Olist delay 又共同说明“更多 temporal operators +
+更长 question”仍可被 coding Agent 编译成一个正确脚本。下一轮不应继续手工叠
+同类 operator，而应把 generator 明确拆为：
 
 1. validity-first candidate generation（dual oracle + metamorphic + necessity）；
 2. broad context/recipe candidate pool；
@@ -224,3 +257,27 @@ manifest-bound runs 后，runner-valid strict failures 分别为 `3/4, 4/4, 2/4,
 3/4`，均满足预注册的 `>=2/3 runner-valid`、`pass_count<=1/3` formal gate，但
 共同弱点仍是 failure 过度集中在 temporal window grounding。当前 global 仍为
 `4/8`，所以 P2/P3 继续关闭。
+
+## Olist delay and cohort-DID stop decision
+
+Final candidate `p` 的 delay family 修复了两个 validity 细节：题面显式声明只有六个
+Stage 1 blocks 全部满足 order/value thresholds 的 scope 才 eligible；Pandas 与
+DuckDB 都拒绝 non-numeric/non-finite non-null `review_score`。这些是 contract/oracle
+hardening，不改变 `3/3 strict pass` 的 difficulty 结论。
+
+随后对三个 selected scope/month pairs 做了 payment-installment cohort DID
+feasibility audit。定义 `non_multi = payment_installments <= 1`、`multi >= 2`，按
+`order × bucket` 聚合并用 allocated payment 加权。Gold 可以 deterministic
+计算，但 cell support 不足：
+
+- 只有使用 `orders >= 3`、`reviewed >= 3`、`allocated_payment >= 400`，三条任务的
+  previous/current × multi/non_multi 四个 cells 才全部通过；
+- 使用仍偏宽松但更可信的 `orders >= 5`、`reviewed >= 5`、
+  `allocated_payment >= 500`，只剩 RS 通过；
+- SP 两个 multi cells 都只有 4 orders，RJ current-multi 只有 3 orders，最大单笔
+  payment weight 分别接近 48.3% 与 50.9%；RS 的 delay DID 在 leave-one-order-out
+  下还会翻转符号。
+
+因此不把 DID 直接接到当前 winner pairs 作为 Stage 3。若未来重启该 recipe，必须
+从 pair selection 起施加四-cell support、最大单笔权重与 mutually-exclusive cohort
+约束，再独立生成候选；不能先固定现有 winners 后用低 threshold 勉强补复杂度。

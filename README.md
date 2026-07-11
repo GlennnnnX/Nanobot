@@ -15,7 +15,7 @@
 已经具备的能力：
 
 - Public benchmark bootstrap：支持 TS-Skill、TimeSeriesExam、TableBench、BIRD-INTERACT Lite、Exathlon、PetShop 的本地下载、规范化、pool build 和 stratified baseline plan。
-- Public MTTS generator：支持从本地 M5 / Favorita Kaggle CSV 生成 program-first multi-table temporal hard tasks，并作为 `public_mtts` 接入 hybrid pool。
+- Public MTTS generator：支持从本地 M5 / Favorita / Olist CSV 生成 program-first multi-table temporal tasks，并作为 `public_mtts` 接入 hybrid pool；是否够难由独立 no-skill calibration 决定，不由 generator 自称。
 - Public MTTS Generator v2 pilot：固定 4 个修复后 family × 5 条 base task，以 Pandas + DuckDB dual oracle、metamorphic variants 和 table-necessity checks 保证 gold validity；final answer 压缩为 3–5 个字段，ordered checkpoints 只进入 evaluator-only gold。
 - Hybrid benchmark pool：把 public source 和后续生成的 `private_telecom` benchmark 合并到统一 schema。
 - Baseline runner：可用 `nanobot agent` 跑固定 task slice，使用 manifest-bound lineage 和每题独立 workspace/session，也支持按 `source`、`track`、`ids`、`limit` 过滤。
@@ -98,7 +98,7 @@ Baseline harness 不应该做：
 | --- | --- | --- |
 | `hybrid_benchmark/` | public/private pool、canonical schema、runner、evaluator、summary | 不包含 raw private data |
 | `evaluation/` | Nanobot eval harness、mock/real client、deterministic scoring | 输出到 ignored `outputs/` |
-| `public_mtts_generator/` | 从本地 M5 / Favorita CSV 生成 public multi-table temporal hard tasks | 不提交 raw Kaggle data |
+| `public_mtts_generator/` | 从本地 M5 / Favorita / Olist CSV 生成 public multi-table temporal tasks | 不提交 raw public data |
 | `telecom_profiler/` | 扫描 telecom 风格表格并生成 masked metadata | 不修改输入文件 |
 | `telecom_benchmark_generator/` | 用 profiler metadata 生成 program-first benchmark | 只写 bounded evidence，不提交 raw data |
 | `skills/` | skill cards 和 profile renderer | 不包含数据 |
@@ -177,11 +177,11 @@ PYTHON=/path/to/python ./scripts/bootstrap_public_benchmarks.sh --help
 | `bird_interact` | Hugging Face dataset `birdsql/bird-interact-lite` | `bird_interact_data.jsonl`，并下载 schema / KB / column meaning support files | `data/raw/bird_interact_mini/tasks.jsonl` -> `outputs/benchmark_pool/canonical/bird_interact.jsonl` | headline 排除；可做 auxiliary analysis |
 | `exathlon` | GitHub `exathlonbenchmark/exathlon` | `data/raw/ground_truth.zip` 中的 root-cause / effect interval ground truth | `data/raw/exathlon/tasks.jsonl` -> `outputs/benchmark_pool/canonical/exathlon.jsonl` | headline 排除；可做 auxiliary analysis |
 | `petshop` | GitHub `amazon-science/petshop-root-cause-analysis` | `dataset/*/test/issue_*/` 下的 metrics、graph、target，用于 root-cause ranking | `data/raw/petshop/tasks.jsonl` -> `outputs/benchmark_pool/canonical/petshop.jsonl` | headline 排除；可用 `--skip-petshop` 跳过下载 |
-| `public_mtts` | 本地 Kaggle M5 / Favorita competition CSV | generator 输出的 M5 rolling / hierarchy / price-lag、Favorita promotion / transaction-normalization / oil-holiday event-window hard tasks | `outputs/public_mtts/public_mtts_tasks.jsonl` -> `outputs/benchmark_pool/canonical/public_mtts.jsonl` | 默认 graceful skip，生成后纳入 |
+| `public_mtts` | 本地 M5 / Favorita / Olist public CSV | legacy generator 的 M5/Favorita families，以及 Generator v2/v2.1 的 validity-first Olist/Favorita cascade probes | `outputs/public_mtts/public_mtts_tasks.jsonl` -> `outputs/benchmark_pool/canonical/public_mtts.jsonl` | 默认 graceful skip，生成后纳入 |
 
 `private_telecom` 不是 public 数据源。它只从本地 ignored `outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl` ingest 已生成好的 canonical JSONL，不会从 raw private telecom tables 直接进入 `hybrid_benchmark/`。
 
-`public_mtts` 也不是 bootstrap 自动下载项。M5 / Favorita 是 Kaggle competition 数据，需要用户自行具备 Kaggle access 并把 CSV 放到：
+`public_mtts` 也不是 bootstrap 自动下载项。M5 / Favorita 是 Kaggle competition 数据，Olist 使用公开 relational CSV；需要用户自行准备并放到：
 
 ```text
 data/raw/m5/
@@ -196,6 +196,16 @@ data/raw/favorita/
   transactions.csv
   oil.csv
   holidays_events.csv
+
+data/raw/olist/
+  olist_customers_dataset.csv
+  olist_orders_dataset.csv
+  olist_order_items_dataset.csv
+  olist_order_payments_dataset.csv
+  olist_order_reviews_dataset.csv
+  olist_products_dataset.csv
+  olist_sellers_dataset.csv
+  product_category_name_translation.csv
 ```
 
 ### Public MTTS Generator v2：20-task validity pilot
@@ -242,7 +252,7 @@ Favorita promotion pilot 只从 `GROCERY I` / `BEVERAGES` scope 选择 SHA-ranke
 
 `human_audit_checklist.csv` 默认全部为 `pending`。Automated gate 通过不等于 human sign-off；真实 reviewer audit 和至少 3 次 baseline calibration 完成前，P2 locked split 与 P3 headline skill ablation 保持关闭。详细说明见 `public_mtts_generator/v2/README.md`。
 
-Generator v2.1 的 8-task cascade probe 使用独立入口：
+Generator v2.1 当前的 7-task diagnostic probe 使用独立入口：
 
 ```bash
 python -m public_mtts_generator.v2.generate_v21_pilot \
@@ -252,13 +262,22 @@ python -m public_mtts_generator.v2.generate_v21_pilot \
   --favorita-train-cache /path/to/favorita_2017-04-24_2017-08-13.parquet
 ```
 
-它生成 `olist_delivery_payment_review_cascade` 与
-`favorita_promotion_transaction_cascade` 各 4 条。当前 2026-07-11 calibration
-已通过 automated gold/variant gates，但 global stable-hard admission 仍为
-`NO-GO`：Favorita 4 条是可复现 temporal diagnostic failures；Olist 在明确
-`percentage points = 100 × ratio` 后回升到 `3/4 pass`，唯一 failure 又来自
-exact tie-break，不能当作高质量难度。不要把 unit ambiguity、tool-call length、
-timeout 或 parse-only failure 当成 difficulty proof；完整结果见
+它生成 3 条 `olist_delivery_delay_review_cascade` 与 4 条
+`favorita_promotion_transaction_cascade`，以及各自 2 个 metamorphic variants，
+共 7 base + 14 variants。Olist family 使用 8 张表，其中 category translation
+只负责 label mapping；其余 joins 承担 scope、payment、review 和 delivery
+semantics。Final candidate `p` 的 7/7 base、14/14 variants
+dual-oracle/metamorphic 与全部 necessity/scorer checks 均通过。它与 baseline
+candidate `n` 的三条 visible gold 完全相同；`n` 的 Olist no-skill baseline 是
+`3/3 strict pass`，所以该 family 是 gold-reliable negative control，不是
+stable-hard family。
+
+当前仍只有 Favorita 的 4 条达到 formal stable-hard，且 failure 集中在
+`current_window` temporal grounding，尚不足以构成多样的 headline hard set。
+旧 `olist_delivery_payment_review_cascade` 在消除 percentage-point ambiguity 后为
+`3/4 pass`，唯一 failure 又来自 exact tie-break；它也不计入 hard set。不要把
+unit ambiguity、tool-call length、timeout 或 parse-only failure 当成 difficulty
+proof；完整结果见
 `docs/superpowers/specs/2026-07-10-verifier-guided-mtts-pilot-calibration.md`。
 
 直接运行这个 pilot 时，`input_files` 相对于 pilot directory，因此 runner 必须显式传 `--input-root`：
@@ -356,7 +375,7 @@ outputs/public_mtts/task_data/<task_id>/task_metadata.json
 
 注意：Favorita `train.csv` 解压后约数 GB，不要全量 eager load。generator 会按 `--favorita-start-date` 分块扫描，并只保留 `--max-favorita-rows` 行进入 candidate mining。每个 generated task 的 `input_files` 指向 task-specific bounded source-shaped extracts，runner 不会复制完整 raw CSV。真实运行时 `run_nanobot_pool` 会把这些 bounded extracts copy 到 task workspace，并在 Nanobot prompt 里暴露 workspace-relative paths，例如 `benchmark_input/<task_id>/train.csv`、`items.csv`、`stores.csv`、`transactions.csv`。
 
-`public_mtts` 的 agent-facing input 必须保持多表：M5 task 暴露 bounded `sales_train_*.csv`、`calendar.csv`、`sell_prices.csv`；Favorita task 暴露 bounded `train.csv`、`items.csv`、`stores.csv`、`transactions.csv`、`oil.csv`、`holidays_events.csv`。不要重新物化成单个 pre-joined `observations.csv`，否则无法证明 agent 会自己识别 join keys、执行 join、再做 time-series aggregation。
+`public_mtts` 的 agent-facing input 必须保持多表：M5 task 暴露 bounded `sales_train_*.csv`、`calendar.csv`、`sell_prices.csv`；Favorita task 暴露 bounded `train.csv`、`items.csv`、`stores.csv`、`transactions.csv`、`oil.csv`、`holidays_events.csv`；Olist task 暴露 customers、orders、items、payments、reviews、products、sellers 与 category translation CSV。不要重新物化成单个 pre-joined `observations.csv`，否则无法证明 agent 会自己识别 join keys、执行 grain-safe join、再做 temporal aggregation。
 
 Favorita `favorita_promotion_uplift_control` 的 `largest_abs_promotion_uplift` selection 会在 bounded mining frame 内做 vectorized global top-k：先按 `store_nbr` / `item_nbr` / `family` 计算 promotion window、adjacent non-promotion baseline 和 `uplift_ratio`，再按 `abs(uplift_ratio)` 全局排序取前 N，避免 recipe smoke 因 early-stop 漏掉真正最大 uplift。
 

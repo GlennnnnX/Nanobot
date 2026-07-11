@@ -15,6 +15,7 @@ from public_mtts_generator.v2.models import (
     GENERATOR_VERSION,
     M5_CASCADE_FAMILY,
     OLIST_CASCADE_FAMILY,
+    OLIST_DELAY_CASCADE_FAMILY,
 )
 
 
@@ -98,6 +99,14 @@ def output_schema(family: str) -> dict[str, Any]:
             "selected_month": {"type": "string", "pattern": r"^\d{4}-\d{2}$"},
             "late_payment_share_pp": {"type": "number"},
             "review_score_gap": {"type": "number"},
+        }
+    elif family == OLIST_DELAY_CASCADE_FAMILY:
+        fields = {
+            "selected_seller_state": {"type": "string"},
+            "selected_category": {"type": "string"},
+            "current_month": {"type": "string", "pattern": r"^\d{4}-\d{2}$"},
+            "delay_change_days": {"type": "number"},
+            "review_score_change": {"type": "number"},
         }
     else:  # pragma: no cover - caller validates family
         raise ValueError(f"unknown v2 family: {family}")
@@ -308,6 +317,42 @@ review score for late orders minus the corresponding on-time mean. Return only
 selected_seller_state, selected_category, selected_month,
 late_payment_share_pp, and review_score_gap. Format selected_month as YYYY-MM.
 """
+    elif family == OLIST_DELAY_CASCADE_FAMILY:
+        cascade_start = date.fromisoformat(context.get("start_date", "2017-01-01"))
+        cascade_end = date.fromisoformat(context.get("end_date", "2018-08-31"))
+        stage2_start = cascade_start.replace(year=cascade_start.year + 1)
+        stage1_end = stage2_start - timedelta(days=1)
+        body = f"""
+Within Olist customer state `{context["customer_state"]}`, use delivered orders
+purchased from {cascade_start.isoformat()} through {cascade_end.isoformat()} with
+non-missing actual and estimated delivery timestamps. Join orders to customers
+and item rows to products, category translation, and sellers. Use the English
+category when available, otherwise the Portuguese category, otherwise
+`<missing>`. At `order_id × seller_state × category` grain, sum
+`price + freight_value` as scope item value. Define `delivery_delay_days` as
+actual-delivery calendar date minus estimated-delivery calendar date, so
+positive values mean late delivery. Stage 1 uses {cascade_start.isoformat()}
+through {stage1_end.isoformat()} split into six fixed consecutive 2-month
+blocks. Require every scope-block to have at least 8 distinct orders and item
+value at least 500. A scope is eligible only if all six blocks meet both
+requirements. Compute each block's item-value-weighted mean delay and its five
+adjacent changes. Select the seller-state/category scope with the largest
+median adjacent delay change, tie-breaking by seller state then category.
+Stage 2 uses {stage2_start.strftime("%Y-%m")} through
+{cascade_end.strftime("%Y-%m")} only in that selected scope. Pre-aggregate
+total item value, total payment value, and mean review score separately at
+order grain; allocate each order's payment by
+`scope_item_value / total_order_item_value`, retaining only positive total item
+and payment values. A month is eligible with at least 8 distinct scope orders,
+allocated payment at least 500, and at least one reviewed order. Its weighted
+delay uses every valid allocated-payment order; its weighted review mean uses
+only reviewed orders and renormalizes their allocated-payment weights. Form
+pairs only from truly adjacent eligible calendar months. For each pair compute
+current minus previous weighted delay and review score. Select the largest
+signed increase in weighted delay, tie-breaking by the earlier current month.
+Return only selected_seller_state, selected_category, current_month,
+delay_change_days, and review_score_change. Format current_month as YYYY-MM.
+"""
     else:  # pragma: no cover
         raise ValueError(f"unknown v2 family: {family}")
     return " ".join(body.split()) + "\n\n" + OUTPUT_NOTE
@@ -396,6 +441,17 @@ def _operator_dag(family: str) -> list[str]:
             "PROPORTIONAL_PAYMENT_ALLOCATION",
             "MONTHLY_LATE_SHARE_ARGMAX",
             "WEIGHTED_REVIEW_GAP",
+        ],
+        OLIST_DELAY_CASCADE_FAMILY: [
+            "CUSTOMER_ORDER_JOIN",
+            "ITEM_PRODUCT_CATEGORY_SELLER_JOIN",
+            "ORDER_SCOPE_GRAIN_NORMALIZATION",
+            "SIX_BLOCK_WEIGHTED_DELAY_SELECTION",
+            "STAGE2_SCOPE_DEPENDENCY",
+            "PAYMENT_REVIEW_PREAGGREGATION",
+            "PROPORTIONAL_PAYMENT_ALLOCATION",
+            "ADJACENT_MONTH_PAIR_SELECTION",
+            "WEIGHTED_DELAY_REVIEW_CHANGE",
         ],
     }[family]
 
@@ -549,6 +605,77 @@ def _checkpoint_contract(
                 "values": {
                     "late_payment_share_pp": answer["late_payment_share_pp"],
                     "review_score_gap": answer["review_score_gap"],
+                },
+            },
+        ]
+    if family == OLIST_DELAY_CASCADE_FAMILY:
+        return [
+            {
+                "checkpoint": "stage1_delay_scope_selection",
+                "values": {
+                    "customer_state": answer["customer_state"],
+                    "selected_seller_state": answer["selected_seller_state"],
+                    "selected_category": answer["selected_category"],
+                    "stage1_block_order_counts": answer[
+                        "stage1_block_order_counts"
+                    ],
+                    "stage1_block_total_values": answer[
+                        "stage1_block_total_values"
+                    ],
+                    "stage1_block_mean_delay_days": answer[
+                        "stage1_block_mean_delay_days"
+                    ],
+                    "stage1_adjacent_changes_days": answer[
+                        "stage1_adjacent_changes_days"
+                    ],
+                    "stage1_median_change_days": answer[
+                        "stage1_median_change_days"
+                    ],
+                },
+            },
+            {
+                "checkpoint": "stage2_adjacent_month_selection",
+                "values": {
+                    "previous_month": answer["previous_month"],
+                    "current_month": answer["current_month"],
+                    "previous_order_count": answer["previous_order_count"],
+                    "current_order_count": answer["current_order_count"],
+                    "previous_reviewed_order_count": answer[
+                        "previous_reviewed_order_count"
+                    ],
+                    "current_reviewed_order_count": answer[
+                        "current_reviewed_order_count"
+                    ],
+                },
+            },
+            {
+                "checkpoint": "stage2_weighted_month_levels",
+                "values": {
+                    "previous_allocated_payment_value": answer[
+                        "previous_allocated_payment_value"
+                    ],
+                    "current_allocated_payment_value": answer[
+                        "current_allocated_payment_value"
+                    ],
+                    "previous_weighted_delay_days": answer[
+                        "previous_weighted_delay_days"
+                    ],
+                    "current_weighted_delay_days": answer[
+                        "current_weighted_delay_days"
+                    ],
+                    "previous_weighted_review_score": answer[
+                        "previous_weighted_review_score"
+                    ],
+                    "current_weighted_review_score": answer[
+                        "current_weighted_review_score"
+                    ],
+                },
+            },
+            {
+                "checkpoint": "final_delay_review_changes",
+                "values": {
+                    "delay_change_days": answer["delay_change_days"],
+                    "review_score_change": answer["review_score_change"],
                 },
             },
         ]
@@ -850,6 +977,8 @@ def build_task_artifacts(
             "table_roles": ordered_roles,
             "required_tables": table_names,
             "required_join_count": family_spec.required_join_count,
+            "substantive_join_count": family_spec.substantive_join_count,
+            "label_join_count": family_spec.label_join_count,
         },
         "validation": {
             "visible_leaf_coverage": True,

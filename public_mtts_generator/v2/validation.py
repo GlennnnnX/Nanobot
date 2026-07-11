@@ -33,12 +33,21 @@ from public_mtts_generator.v2.models import (
     FAVORITA_CASCADE_FAMILY,
     M5_CASCADE_FAMILY,
     OLIST_CASCADE_FAMILY,
+    OLIST_DELAY_CASCADE_FAMILY,
 )
 from public_mtts_generator.v2.olist_families import (
     assert_olist_answers_match,
     execute_olist_duckdb,
     execute_olist_pandas,
 )
+from public_mtts_generator.v2.olist_delay_families import (
+    assert_olist_delay_answers_match,
+    execute_olist_delay_duckdb,
+    execute_olist_delay_pandas,
+)
+
+
+OLIST_FAMILIES = {OLIST_CASCADE_FAMILY, OLIST_DELAY_CASCADE_FAMILY}
 
 
 class NoEligibleCandidatesError(ValueError):
@@ -50,7 +59,10 @@ def execute_dual_oracle(
     spec: dict[str, Any],
     bundle_dir: Path,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    if family == OLIST_CASCADE_FAMILY:
+    if family == OLIST_DELAY_CASCADE_FAMILY:
+        executors = (execute_olist_delay_pandas, execute_olist_delay_duckdb)
+        matcher = assert_olist_delay_answers_match
+    elif family == OLIST_CASCADE_FAMILY:
         executors = (execute_olist_pandas, execute_olist_duckdb)
         matcher = assert_olist_answers_match
     elif family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
@@ -65,12 +77,20 @@ def execute_dual_oracle(
     answers: list[dict[str, Any] | None] = []
     no_candidate_errors: list[ValueError | None] = []
     expected_message = f"{family}: no eligible candidates"
+    no_candidate_messages = {expected_message}
+    if family == OLIST_DELAY_CASCADE_FAMILY:
+        no_candidate_messages.update(
+            {
+                f"{family}: no eligible stage1 candidates",
+                f"{family}: no adjacent eligible month pairs",
+            }
+        )
     for executor in executors:
         try:
             answers.append(executor(spec, bundle_dir))
             no_candidate_errors.append(None)
         except ValueError as exc:
-            if str(exc) != expected_message:
+            if str(exc) not in no_candidate_messages:
                 raise
             answers.append(None)
             no_candidate_errors.append(exc)
@@ -101,7 +121,9 @@ def assert_leave_one_table_rejected(
             target = Path(raw_tmp) / "bundle"
             shutil.copytree(bundle_dir, target)
             (target / filename).unlink()
-            if family == OLIST_CASCADE_FAMILY:
+            if family == OLIST_DELAY_CASCADE_FAMILY:
+                executors = (execute_olist_delay_pandas, execute_olist_delay_duckdb)
+            elif family == OLIST_CASCADE_FAMILY:
                 executors = (execute_olist_pandas, execute_olist_duckdb)
             elif family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
                 executors = (execute_cascade_pandas, execute_cascade_duckdb)
@@ -131,7 +153,7 @@ def assert_semantic_table_necessity(
     for role, filename in spec["tables"].items():
         with (bundle_dir / filename).open(encoding="utf-8", newline="") as handle:
             headers[role] = set(next(csv.reader(handle), []))
-    if family == OLIST_CASCADE_FAMILY:
+    if family in OLIST_FAMILIES:
         required_by_role = {
             "customers": {"customer_id", "customer_state"},
             "orders": {
@@ -243,7 +265,7 @@ def assert_semantic_table_necessity(
             raise AssertionError("M5 sales-to-price entity keys missing")
         if "wm_yr_wk" not in headers["calendar"] & headers["prices"]:
             raise AssertionError("M5 calendar-to-price week key missing")
-    elif family != OLIST_CASCADE_FAMILY:
+    elif family not in OLIST_FAMILIES:
         if "item_nbr" not in headers["train"] & headers["items"]:
             raise AssertionError("Favorita train-to-items key missing")
         if "store_nbr" not in headers["train"] & headers["stores"]:
@@ -257,7 +279,10 @@ def assert_semantic_table_necessity(
             <= headers["train"] & headers["transactions"]
         ):
             raise AssertionError("Favorita train-to-transactions keys missing")
-    if family == OLIST_CASCADE_FAMILY:
+    if family == OLIST_DELAY_CASCADE_FAMILY:
+        executors = (execute_olist_delay_pandas, execute_olist_delay_duckdb)
+        matcher = assert_olist_delay_answers_match
+    elif family == OLIST_CASCADE_FAMILY:
         executors = (execute_olist_pandas, execute_olist_duckdb)
         matcher = assert_olist_answers_match
     elif family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
@@ -289,7 +314,7 @@ def assert_semantic_table_necessity(
             elif role == "train":
                 frame["unit_sales"] = 0.0
             elif role == "items":
-                if family == OLIST_CASCADE_FAMILY:
+                if family in OLIST_FAMILIES:
                     frame["price"] = 0.0
                     frame["freight_value"] = 0.0
                 else:
@@ -347,7 +372,9 @@ def _shift_dates(value: Any, *, days: int) -> Any:
                 shifted[key] = (
                     (pd.Timestamp(child) + pd.Timedelta(days=days)).date().isoformat()
                 )
-            elif key == "selected_month" and isinstance(child, str):
+            elif key in {"selected_month", "previous_month", "current_month"} and isinstance(
+                child, str
+            ):
                 shifted[key] = (
                     pd.Timestamp(f"{child}-01") + pd.Timedelta(days=days)
                 ).strftime("%Y-%m")
@@ -372,7 +399,9 @@ def assert_metamorphic_relation(
         if variant_kind == "row_order_shuffle"
         else _shift_dates(base_answer, days=date_shift_days)
     )
-    if family == OLIST_CASCADE_FAMILY:
+    if family == OLIST_DELAY_CASCADE_FAMILY:
+        assert_olist_delay_answers_match(expected, variant_answer)
+    elif family == OLIST_CASCADE_FAMILY:
         assert_olist_answers_match(expected, variant_answer)
     elif family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
         assert_cascade_answers_match(expected, variant_answer)

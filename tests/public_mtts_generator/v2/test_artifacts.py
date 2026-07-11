@@ -14,7 +14,11 @@ from public_mtts_generator.v2.artifacts import (
     visible_answer,
     write_human_audit_checklist,
 )
-from public_mtts_generator.v2.models import OLIST_CASCADE_FAMILY
+from public_mtts_generator.v2.models import (
+    FAMILY_SPECS,
+    OLIST_CASCADE_FAMILY,
+    OLIST_DELAY_CASCADE_FAMILY,
+)
 from public_mtts_generator.v2.metamorphic import (
     date_shift_bundle,
     row_order_shuffle_bundle,
@@ -109,6 +113,9 @@ def test_compact_agent_answer_hides_full_checkpoints_and_group_id(
         "final_metric",
     ]
     assert checkpoints[2]["values"]["revenue_delta"] == -25.0
+    assert gold["gold_program"]["required_join_count"] == 2
+    assert gold["gold_program"]["substantive_join_count"] == 2
+    assert gold["gold_program"]["label_join_count"] == 0
 
     noisy_oracle = deepcopy(full)
     noisy_oracle["pct_change"] += 7e-12
@@ -249,6 +256,61 @@ def test_v21_cascade_contracts_are_compact_and_stage_ordered() -> None:
     ]
     assert olist_schema["additionalProperties"] is False
     assert olist_schema["properties"]["selected_month"]["pattern"] == r"^\d{4}-\d{2}$"
+
+    delay_schema = output_schema(OLIST_DELAY_CASCADE_FAMILY)
+    assert delay_schema["required"] == [
+        "selected_seller_state",
+        "selected_category",
+        "current_month",
+        "delay_change_days",
+        "review_score_change",
+    ]
+    assert delay_schema["properties"]["current_month"]["pattern"] == (
+        r"^\d{4}-\d{2}$"
+    )
+    assert delay_schema["additionalProperties"] is False
+    delay_family_spec = FAMILY_SPECS[OLIST_DELAY_CASCADE_FAMILY]
+    assert delay_family_spec.required_join_count == 7
+    assert delay_family_spec.substantive_join_count == 6
+    assert delay_family_spec.label_join_count == 1
+
+    delay_checkpoints = _checkpoint_contract(
+        OLIST_DELAY_CASCADE_FAMILY,
+        {
+            "customer_state": "ST",
+            "selected_seller_state": "SP",
+            "selected_category": "cat_a",
+            "stage1_block_order_counts": [8, 9, 10, 11, 12, 13],
+            "stage1_block_total_values": [500, 600, 700, 800, 900, 1000],
+            "stage1_block_mean_delay_days": [0, 1, 2, 3, 4, 5],
+            "stage1_adjacent_changes_days": [1, 1, 1, 1, 1],
+            "stage1_median_change_days": 1,
+            "previous_month": "2018-01",
+            "current_month": "2018-02",
+            "previous_order_count": 8,
+            "current_order_count": 9,
+            "previous_reviewed_order_count": 7,
+            "current_reviewed_order_count": 8,
+            "previous_allocated_payment_value": 500,
+            "current_allocated_payment_value": 600,
+            "previous_weighted_delay_days": 1,
+            "current_weighted_delay_days": 2,
+            "previous_weighted_review_score": 4,
+            "current_weighted_review_score": 3,
+            "delay_change_days": 1,
+            "review_score_change": -1,
+        },
+    )
+    assert delay_checkpoints[0]["values"]["stage1_block_order_counts"] == [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+    ]
+    assert delay_checkpoints[1]["values"]["previous_reviewed_order_count"] == 7
+    assert delay_checkpoints[1]["values"]["current_reviewed_order_count"] == 8
 
 
 def test_context_ranking_and_metamorphic_writes_are_deterministic(

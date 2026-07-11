@@ -5,7 +5,10 @@ from pathlib import Path
 from typing import Any
 
 from public_mtts_generator.v2.generate_pilot import generate_pilot as _generate_pilot
-from public_mtts_generator.v2.models import V21_PILOT_FAMILIES
+from public_mtts_generator.v2.models import (
+    OLIST_DELAY_CASCADE_FAMILY,
+    V21_PILOT_FAMILIES,
+)
 
 
 def generate_v21_pilot(
@@ -23,6 +26,7 @@ def generate_v21_pilot(
         favorita_train_cache=favorita_train_cache,
         family_names=V21_PILOT_FAMILIES,
         tasks_per_family=4,
+        tasks_per_family_overrides={OLIST_DELAY_CASCADE_FAMILY: 3},
         pilot_label="v2.1",
     )
 
@@ -50,7 +54,7 @@ def main() -> int:
     )
     print(
         "generated Public MTTS v2.1 probe: "
-        f"8 base, 16 variants, tree={result['output_tree_sha256']}"
+        f"7 base, 14 variants, tree={result['output_tree_sha256']}"
     )
     return 0
 

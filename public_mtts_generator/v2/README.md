@@ -29,8 +29,9 @@ candidate search。DuckDB 不读取 Pandas winner 或 answer。Generator 还执�
 - agent artifact leakage scan；
 - non-empty table / join / operator-depth gate；
 - physical bundle 上 `scanned entities >= 5`、`scanned windows >= 3`、
-  `eligible candidates >= 3`；Olist 的 Stage 2 floor 为 2，并额外要求至少 2 个
-  Stage 1 candidates。
+  `eligible candidates >= 3`；旧 Olist late-share family 的 Stage 2 floor 为 2；
+  当前 Olist delay family 还要求至少 2 个 Stage 1 candidates 和
+  `stage1_winner_margin_days >= 0.25`。
 
 Favorita promotion context 只从 `GROCERY I` / `BEVERAGES` 中选择；context 按
 `SHA256(seed|family|context)` 排序并取前 5 个通过 gate 的结果。每题固定
@@ -71,12 +72,14 @@ P2 locked test，也不运行 P3 headline skill ablation。
 
 ## Generator v2.1 cascade probe
 
-v2.1 额外提供两个 data-dependent cascade families：
+v2.1 当前 probe 使用两个 data-dependent cascade families：
 
-- `olist_delivery_payment_review_cascade`：在 8 张 Olist tables 上先按六个
-  2-month blocks 选择 seller-state/category scope，再只在该 scope 内按 month
-  分配 payment、判断 late delivery 并计算 review gap；payment/review 在 join 前
-  回到 order grain，避免 many-to-many amplification；
+- `olist_delivery_delay_review_cascade`：在 8 张 Olist tables 上先要求 scope 的
+  六个 2-month blocks 全部达标，再以 weighted delivery-delay change 选择
+  seller-state/category；Stage 2 只在该 scope 的真正相邻月份中选择最大 signed
+  delay increase，并同时输出 review-score change。payment/review 在 join 前回到
+  order grain，避免 many-to-many amplification；category translation 只用于 label
+  mapping，不把它夸大成 substantive analytical join；
 - `favorita_promotion_transaction_cascade`：先按 lag-7/14/21/28 的 worst-case
   uplift 选择 promotion campaign，再只对 selected store × family 做 14-day
   transaction decomposition。
@@ -89,12 +92,24 @@ python -m public_mtts_generator.v2.generate_v21_pilot \
   --favorita-train-cache /path/to/favorita_2017-04-24_2017-08-13.parquet
 ```
 
-该 CLI 固定生成 2 families × 4 base tasks 和 16 variants。Automated validity
-pass 不等于 stable-hard pass；必须另跑 manifest-bound no-skill repeats。当前
-2026-07-11 calibration 只有 Favorita 的 4 条达到 formal stable-hard。消除 Olist
-percentage-point ambiguity 后，Olist two-stage tasks 为 `3/4 pass`，唯一 failure
-又是 exact-tie selection，因此 global `6/8` gate 仍是 `NO-GO`。详见
+该 CLI 固定请求 3 条 Olist delay + 4 条 Favorita，生成 7 base tasks 和 14
+variants。Automated validity pass 不等于 stable-hard pass；必须另跑
+manifest-bound no-skill calibration。Final candidate `p` 的 automated gate 全过；
+它与 baseline candidate `n` 的三条 visible gold 完全相同，而 `n` 的 Olist delay
+baseline 是 `3/3 strict pass`。这说明更多 continuous temporal metrics、更多
+candidates 和更长 operator list 仍可被 Agent 编译成一个正确脚本。
+
+当前 2026-07-11 calibration 只有 Favorita 的 4 条达到 formal stable-hard，且共同
+failure 仍集中在 `current_window` grounding。旧 Olist late-share family 在消除
+percentage-point ambiguity 后为 `3/4 pass`，唯一 failure 是 exact tie；两条 Olist
+recipe line 都不进入 stable-hard set，因此 P2/P3 仍为 `NO-GO`。详见
 `docs/superpowers/specs/2026-07-10-verifier-guided-mtts-pilot-calibration.md`。
+
+一次 payment-installment cohort DID feasibility audit 也没有直接升级当前 3 条
+Olist tasks：只有把四个 month×cohort cells 放宽到 `orders/reviewed >= 3`、
+`allocated_payment >= 400` 才能全部成立；更可信的 `orders >= 5`、
+`reviewed >= 5`、`allocated_payment >= 500` 只剩 RS 一条。DID 仅保留为后续从
+pair selection 起施加 support constraints 的独立 recipe，不作为当前 Stage 3。
 
 Determinism 不由单次 `validation_report.json` 宣称；release gate 必须对相同
 source/config/seed 的两次独立生成做 byte-level comparison。

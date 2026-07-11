@@ -8,6 +8,12 @@
 
 **Tech Stack:** Python 3.13+, Pandas 3.0.3, DuckDB 1.5.4, existing `public_mtts_generator.v2` artifacts/validation, pytest, existing Nanobot manifest-bound runner and deterministic evaluator.
 
+> **Execution update (2026-07-11):** 本文保留最初的 8-task preregistration，便于
+> 对照实际结果。该 gate 没有通过：formal evidence 只有 4 条 Favorita tasks 达到
+> stable-hard，M5、multi-store M5、Olist late-share 与 Olist continuous-delay 均为
+> valid-but-easy 或 ambiguity/tie-driven。当前 CLI 是用于复现最新 negative probe 的
+> 3 Olist delay + 4 Favorita shape，不应反向改写原始 admission threshold。
+
 ## Global Constraints
 
 - Do not modify the baseline prompt to teach either cascade.

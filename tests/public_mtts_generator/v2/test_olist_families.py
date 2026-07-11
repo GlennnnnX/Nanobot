@@ -7,7 +7,10 @@ import pytest
 
 from public_mtts_generator.v2.artifacts import question_for
 from public_mtts_generator.v2.metamorphic import date_shift_bundle
-from public_mtts_generator.v2.models import OLIST_CASCADE_FAMILY
+from public_mtts_generator.v2.models import (
+    OLIST_CASCADE_FAMILY,
+    OLIST_DELAY_CASCADE_FAMILY,
+)
 from public_mtts_generator.v2.olist_families import (
     _validated_spec,
     assert_olist_answers_match,
@@ -391,6 +394,13 @@ def test_olist_context_pool_is_top_four_states_before_seeded_ranking(
 
     assert {row["customer_state"] for row in contexts} == {"SP", "RJ", "MG", "RS"}
     assert "PR" not in {row["customer_state"] for row in contexts}
+    delay_contexts = source.cascade_contexts(family=OLIST_DELAY_CASCADE_FAMILY)
+    assert {row["customer_state"] for row in delay_contexts} == {
+        "SP",
+        "RJ",
+        "MG",
+        "RS",
+    }
 
 
 def test_olist_family_is_wired_through_all_validity_dispatches(tmp_path: Path) -> None:

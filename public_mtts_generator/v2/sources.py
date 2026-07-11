@@ -12,6 +12,7 @@ from public_mtts_generator.v2.models import (
     GENERATOR_SEED,
     M5_CASCADE_FAMILY,
     OLIST_CASCADE_FAMILY,
+    OLIST_DELAY_CASCADE_FAMILY,
 )
 
 
@@ -220,7 +221,13 @@ class OlistSource:
         )
         return cls(root=root, customers=customers, orders=orders)
 
-    def cascade_contexts(self) -> list[dict[str, Any]]:
+    def cascade_contexts(
+        self,
+        *,
+        family: str = OLIST_CASCADE_FAMILY,
+    ) -> list[dict[str, Any]]:
+        if family not in {OLIST_CASCADE_FAMILY, OLIST_DELAY_CASCADE_FAMILY}:
+            raise ValueError(f"unsupported Olist family: {family}")
         counts = (
             self.customers.groupby("customer_state", as_index=False)
             .agg(candidate_customers=("customer_id", "size"))
@@ -240,7 +247,7 @@ class OlistSource:
             if int(row.candidate_customers) >= 5_000
         ]
         return rank_contexts(
-            OLIST_CASCADE_FAMILY,
+            family,
             contexts,
             key_fields=("customer_state",),
         )

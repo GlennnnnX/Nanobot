@@ -15,6 +15,7 @@ from public_mtts_generator.v2.models import (
     FAVORITA_CASCADE_FAMILY,
     M5_CASCADE_FAMILY,
     OLIST_CASCADE_FAMILY,
+    OLIST_DELAY_CASCADE_FAMILY,
     OLIST_DATE_SHIFT_DAYS,
     V21_PILOT_FAMILIES,
 )
@@ -127,6 +128,22 @@ def test_v21_executor_specs_preserve_both_stage_boundaries() -> None:
     assert "positive total item value and positive total payment value" in (
         shifted_olist_question
     )
+
+    delay = _executor_spec(
+        OLIST_DELAY_CASCADE_FAMILY,
+        olist_context,
+        olist_tables,
+    )
+    assert delay["stage1_end_date"] == "2017-12-31"
+    assert delay["stage2_start_date"] == "2018-01-01"
+    assert delay["minimum_stage1_orders"] == 8
+    assert delay["minimum_stage2_orders"] == 8
+    assert delay["minimum_stage2_reviewed_orders"] == 1
+    delay_question = question_for(OLIST_DELAY_CASCADE_FAMILY, olist_context)
+    assert "actual-delivery calendar date minus estimated-delivery" in delay_question
+    assert "A scope is eligible only if all six blocks" in delay_question
+    assert "truly adjacent eligible calendar months" in delay_question
+    assert "largest signed increase" in delay_question
     assert "2018-01-01 through 2019-08-31" in shifted_olist_question
     assert "2018-01-01 through 2018-12-31" in shifted_olist_question
     assert "2019-01 through 2019-08" in shifted_olist_question
@@ -170,12 +187,15 @@ def test_v21_wrapper_requests_two_families_by_four_tasks(
     assert observed["olist_root"] == tmp_path / "olist"
     assert observed["m5_root"] is None
     assert observed["tasks_per_family"] == 4
+    assert observed["tasks_per_family_overrides"] == {
+        OLIST_DELAY_CASCADE_FAMILY: 3,
+    }
     assert observed["pilot_label"] == "v2.1"
 
 
 def test_v21_families_replace_easy_m5_with_olist() -> None:
     assert V21_PILOT_FAMILIES == (
-        OLIST_CASCADE_FAMILY,
+        OLIST_DELAY_CASCADE_FAMILY,
         FAVORITA_CASCADE_FAMILY,
     )
 
@@ -214,3 +234,28 @@ def test_v21_difficulty_gate_rejects_single_stage1_candidate(
         {"family": FAVORITA_CASCADE_FAMILY},
         tmp_path,
     )["stage1_candidate_count"] == 2
+
+
+def test_delay_family_rejects_narrow_stage1_winner_margin(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        "public_mtts_generator.v2.generate_pilot.olist_delay_candidate_search_metrics",
+        lambda spec, bundle: {
+            "scanned_entity_count": 100,
+            "scanned_window_count": 14,
+            "stage1_block_count": 6,
+            "stage2_month_count": 8,
+            "eligible_candidate_count": 7,
+            "stage1_candidate_count": 4,
+            "stage2_pair_count": 7,
+            "stage1_winner_margin_days": 0.2,
+        },
+    )
+
+    with pytest.raises(ContextRejectedError, match="winner margin"):
+        _bundle_candidate_metrics(
+            OLIST_DELAY_CASCADE_FAMILY,
+            {"family": OLIST_DELAY_CASCADE_FAMILY},
+            tmp_path,
+        )

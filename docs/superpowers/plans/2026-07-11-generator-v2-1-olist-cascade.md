@@ -50,3 +50,26 @@ no-skill stable-hard admission。
 - Favorita 的 4 条保持 formal stable-hard，但共同失败集中在 temporal window
   grounding；下一步优先增加 non-tie-driven 的第三个 data-dependent stage，而不是
   继续扩大表或 entity 数量。
+
+## 2026-07-11 delay revision and stop decision
+
+为避免把 binary late-share、percentage-point unit 或 exact tie 当作难度，新建
+`olist_delivery_delay_review_cascade`：Stage 1 改为 continuous weighted delay
+change，并要求 winner margin 至少 0.25 days；Stage 2 只比较真正相邻 eligible
+months。当前 wrapper 请求 3 Olist + 4 Favorita，因为 `MG` 无合法两阶段结果，不能
+为了凑 4 条降低 validity threshold。
+
+- Final candidate `p`：7 base + 14 variants；7/7 base 与 14/14 variants 的 dual oracle、
+  metamorphic、necessity 和 scorer-mutation gates 全过。
+- Olist contexts：`SP/RS/RJ`；Stage 1 candidates 分别 23/2/10，Stage 2 都有 7 个
+  adjacent pairs。
+- baseline candidate `n` 与 `p` 的三条 visible gold 完全相同；其 no-skill
+  baseline 为 `3/3 strict pass`，因此该 revision 是 valid-but-easy，停止 repeats，
+  不进入 stable-hard set。
+- payment-installment DID audit：共同成立只能采用四-cell
+  `orders/reviewed >= 3` 的脆弱 threshold；使用 `orders >= 5` 只剩 RS。当前 winners
+  不直接追加 Stage 3，避免用小样本偶然性制造表面难度。
+
+下一轮若继续 Olist，必须作为新 recipe 在 candidate search 时预先加入 robust
+four-cell support 与 leave-one-order-out stability，而不是在已知 winners 后追加
+operator。当前主线结论仍是只有 4 条 Favorita diagnostic stable-hard，P2/P3 不打开。

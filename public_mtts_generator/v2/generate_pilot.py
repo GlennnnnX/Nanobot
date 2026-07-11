@@ -38,10 +38,14 @@ from public_mtts_generator.v2.models import (
     GENERATOR_VERSION,
     M5_CASCADE_FAMILY,
     OLIST_CASCADE_FAMILY,
+    OLIST_DELAY_CASCADE_FAMILY,
     OLIST_DATE_SHIFT_DAYS,
     V2_PILOT_FAMILIES,
 )
 from public_mtts_generator.v2.olist_families import olist_candidate_search_metrics
+from public_mtts_generator.v2.olist_delay_families import (
+    olist_delay_candidate_search_metrics,
+)
 from public_mtts_generator.v2.sources import FavoritaSource, M5Source, OlistSource
 from public_mtts_generator.v2.validation import (
     NoEligibleCandidatesError,
@@ -156,9 +160,11 @@ def _bundle_candidate_metrics(
     family: str,
     spec: dict[str, Any],
     bundle_dir: Path,
-) -> dict[str, int]:
+) -> dict[str, Any]:
     if family == OLIST_CASCADE_FAMILY:
         metrics = olist_candidate_search_metrics(spec, bundle_dir)
+    elif family == OLIST_DELAY_CASCADE_FAMILY:
+        metrics = olist_delay_candidate_search_metrics(spec, bundle_dir)
     elif family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
         metrics = cascade_candidate_search_metrics(spec, bundle_dir)
     elif family.startswith("m5_"):
@@ -182,6 +188,14 @@ def _bundle_candidate_metrics(
         raise ContextRejectedError(
             "insufficient Stage 1 candidates: "
             f"{metrics['stage1_candidate_count']}"
+        )
+    if (
+        family == OLIST_DELAY_CASCADE_FAMILY
+        and float(metrics["stage1_winner_margin_days"]) < 0.25
+    ):
+        raise ContextRejectedError(
+            "insufficient Stage 1 winner margin: "
+            f"{metrics['stage1_winner_margin_days']}"
         )
     return metrics
 
@@ -246,6 +260,24 @@ def _executor_spec(
             "minimum_stage2_allocated_payment": 500.0,
             "minimum_late_reviewed_orders": 2,
             "minimum_ontime_reviewed_orders": 5,
+        }
+    if family == OLIST_DELAY_CASCADE_FAMILY:
+        cascade_start = pd.Timestamp(context["start_date"])
+        stage2_start = cascade_start + pd.DateOffset(years=1)
+        stage1_end = stage2_start - pd.Timedelta(days=1)
+        return {
+            "family": family,
+            "tables": table_roles,
+            "customer_state": context["customer_state"],
+            "start_date": cascade_start.date().isoformat(),
+            "stage1_end_date": stage1_end.date().isoformat(),
+            "stage2_start_date": stage2_start.date().isoformat(),
+            "end_date": context["end_date"],
+            "minimum_stage1_orders": 8,
+            "minimum_stage1_value": 500.0,
+            "minimum_stage2_orders": 8,
+            "minimum_stage2_allocated_payment": 500.0,
+            "minimum_stage2_reviewed_orders": 1,
         }
     common = {
         "family": family,
@@ -496,7 +528,7 @@ def _generate_variants(
         else:
             shift_days = (
                 OLIST_DATE_SHIFT_DAYS
-                if base.family == OLIST_CASCADE_FAMILY
+                if base.dataset == "olist"
                 else DATE_SHIFT_DAYS
             )
             date_shift_bundle(
@@ -565,21 +597,30 @@ def _difficulty_metrics(base: GeneratedTask) -> dict[str, Any]:
             reader = csv.reader(handle)
             next(reader, None)
             table_rows[name] = sum(1 for _ in reader)
+    gold_program = base.gold_row["gold_program"]
+    required_join_count = int(gold_program["required_join_count"])
+    label_join_count = int(gold_program.get("label_join_count", 0))
+    substantive_join_count = int(
+        gold_program.get(
+            "substantive_join_count",
+            required_join_count - label_join_count,
+        )
+    )
     metrics = {
         "task_id": base.agent_task["task_id"],
         "family": base.family,
         "materialized_table_count": len(required_tables),
         "required_table_count": len(required_tables),
-        "required_join_count": int(
-            base.gold_row["gold_program"]["required_join_count"]
-        ),
+        "required_join_count": required_join_count,
+        "substantive_join_count": substantive_join_count,
+        "label_join_count": label_join_count,
         "operator_dag_depth": len(base.gold_row["gold_program"]["operator_dag"]),
         "checkpoint_count": len(base.gold_row["gold_program"]["checkpoint_contract"]),
         "table_rows": table_rows,
     }
     if metrics["materialized_table_count"] < 3:
         raise AssertionError(f"insufficient materialized tables: {metrics}")
-    if metrics["required_join_count"] < 2:
+    if metrics["substantive_join_count"] < 2:
         raise AssertionError(f"insufficient required joins: {metrics}")
     empty_tables = [name for name, row_count in table_rows.items() if row_count < 1]
     if empty_tables:
@@ -605,6 +646,7 @@ def generate_pilot(
     favorita_train_cache: Path | None = None,
     family_names: tuple[str, ...] = V2_PILOT_FAMILIES,
     tasks_per_family: int = 5,
+    tasks_per_family_overrides: dict[str, int] | None = None,
     pilot_label: str = "v2.0",
 ) -> dict[str, Any]:
     requested_datasets = {FAMILY_SPECS[family].dataset for family in family_names}
@@ -666,7 +708,14 @@ def generate_pilot(
             }
         )
     if olist is not None:
-        context_sets[OLIST_CASCADE_FAMILY] = olist.cascade_contexts()
+        if OLIST_CASCADE_FAMILY in family_names:
+            context_sets[OLIST_CASCADE_FAMILY] = olist.cascade_contexts(
+                family=OLIST_CASCADE_FAMILY
+            )
+        if OLIST_DELAY_CASCADE_FAMILY in family_names:
+            context_sets[OLIST_DELAY_CASCADE_FAMILY] = olist.cascade_contexts(
+                family=OLIST_DELAY_CASCADE_FAMILY
+            )
 
     bases: list[GeneratedTask] = []
     context_rejections: dict[str, list[str]] = {}
@@ -680,7 +729,9 @@ def generate_pilot(
             staging_root=staging_root,
             task_data_root=task_data_root,
             source_hashes=source_hashes,
-            target_count=tasks_per_family,
+            target_count=(tasks_per_family_overrides or {}).get(
+                family, tasks_per_family
+            ),
         )
         bases.extend(generated)
         context_rejections[family] = rejections
@@ -800,7 +851,7 @@ full-candidate implementation；两者共享 physical bundle 与 `oracle_spec`�
         "date_shift_days_by_family": {
             family: (
                 OLIST_DATE_SHIFT_DAYS
-                if family == OLIST_CASCADE_FAMILY
+                if FAMILY_SPECS[family].dataset == "olist"
                 else DATE_SHIFT_DAYS
             )
             for family in family_names
@@ -811,6 +862,10 @@ full-candidate implementation；两者共享 physical bundle 与 `oracle_spec`�
         },
         "source_hashes": source_hashes,
         "family_counts": family_counts,
+        "requested_tasks_per_family": {
+            family: (tasks_per_family_overrides or {}).get(family, tasks_per_family)
+            for family in family_names
+        },
         "base_task_count": len(bases),
         "variant_task_count": len(variant_agent_tasks),
         "selected_contexts": selected_contexts,
@@ -841,6 +896,9 @@ full-candidate implementation；两者共享 physical bundle 与 `oracle_spec`�
             "minimum_scanned_entities": 5,
             "minimum_scanned_windows": 3,
             "minimum_stage1_candidates": 2,
+            "minimum_stage1_winner_margin_days_by_family": {
+                OLIST_DELAY_CASCADE_FAMILY: 0.25
+            },
             "minimum_eligible_candidates_by_family": {
                 family: 2 if family == OLIST_CASCADE_FAMILY else 3
                 for family in family_names
