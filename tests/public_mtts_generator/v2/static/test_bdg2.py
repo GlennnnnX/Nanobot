@@ -89,6 +89,17 @@ def _write_bdg2_fixture(root: Path) -> Path:
         mask = timestamps.normalize() == pd.Timestamp(date)
         electricity.loc[mask, meter_id] *= factor
 
+    def scale_response_days(meter_id: str, factors: tuple[float, ...]) -> None:
+        assert len(factors) == 8
+        for day_offset, factor in enumerate(factors, start=1):
+            scale_day(
+                meter_id,
+                (pd.Timestamp("2017-10-21") + pd.Timedelta(days=day_offset))
+                .date()
+                .isoformat(),
+                factor,
+            )
+
     # Signed absolute-score winner and same-building runner at another lag.
     scale_day("Fox_meter_00", "2017-10-22", 0.05)
     scale_day("Fox_meter_00", "2017-10-23", 1.90)
@@ -99,6 +110,35 @@ def _write_bdg2_fixture(root: Path) -> Path:
     scale_day("Fox_meter_03", "2017-09-25", 0.4)
     missing_post = timestamps == pd.Timestamp("2017-10-24 00:00:00")
     electricity.loc[missing_post, "Fox_meter_04"] = float("nan")
+
+    # Recovery fixture: Office has five impacted meters including meter 00's
+    # existing post-shock episode, and Education has four. Office wins Stage 1.
+    # The first three custom Office trajectories recover at lags 7, 6, and 5;
+    # meter 08 never sustains two days below its half-acute threshold.
+    scale_response_days(
+        "Fox_meter_05", (1.60, 1.55, 1.50, 1.45, 1.40, 1.35, 1.20, 1.20)
+    )
+    scale_response_days(
+        "Fox_meter_06", (0.45, 0.50, 0.80, 0.65, 0.70, 0.80, 0.80, 0.90)
+    )
+    scale_response_days(
+        "Fox_meter_07", (1.50, 1.45, 1.40, 1.30, 1.20, 1.20, 1.10, 1.10)
+    )
+    scale_response_days(
+        "Fox_meter_08", (0.55, 0.60, 0.65, 0.70, 0.72, 0.73, 0.74, 0.75)
+    )
+    scale_response_days(
+        "Fox_meter_15", (1.40, 1.35, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00)
+    )
+    scale_response_days(
+        "Fox_meter_16", (0.62, 0.66, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00)
+    )
+    scale_response_days(
+        "Fox_meter_17", (1.36, 1.32, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00)
+    )
+    scale_response_days(
+        "Fox_meter_18", (0.66, 0.70, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00)
+    )
     electricity.to_csv(raw / "electricity.csv", index=False)
 
     metadata = pd.DataFrame(
@@ -170,7 +210,7 @@ def _write_bdg2_fixture(root: Path) -> Path:
     weather.loc[
         pd.to_datetime(weather["timestamp"]).dt.normalize().eq("2017-10-22"),
         "airTemperature",
-    ] = 230.0 / 7.0
+    ] = -50.0 / 7.0
     boundary_week = (weather["timestamp"] >= pd.Timestamp("2017-08-28")) & (
         weather["timestamp"] < pd.Timestamp("2017-09-04")
     )
@@ -813,6 +853,73 @@ def _materialize_lag_fixture(
         if row["site_id"] == "Fox" and row["start"] == "2017-09-11"
     )
     return adapter.materialize(BDG2_POST_SHOCK_DEVIATION, context, output_dir)
+
+
+def _materialize_recovery_fixture(source: Path, output_dir: Path):
+    from public_mtts_generator.v2.static.datasets.bdg2 import BDG2Adapter
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+
+    adapter = BDG2Adapter(source)
+    context = next(
+        row
+        for row in adapter.contexts(BDG2_WEATHER_SHOCK_RECOVERY)
+        if row["site_id"] == "Fox" and row["start"] == "2017-09-11"
+    )
+    return adapter.materialize(BDG2_WEATHER_SHOCK_RECOVERY, context, output_dir)
+
+
+def test_bdg2_recovery_pandas_covers_full_relation_and_two_stage_rank(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_RECOVERY_METADATA,
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import execute_bdg2_pandas
+    from public_mtts_generator.v2.static.oracles.bdg2_recovery import (
+        execute_bdg2_recovery_pandas,
+    )
+
+    assert callable(execute_bdg2_recovery_pandas)
+    bundle = _materialize_recovery_fixture(
+        bdg2_source, tmp_path / "recovery-pandas-bundle"
+    )
+    primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+    visible_fields = tuple(BDG2_RECOVERY_METADATA.output_schema["required"])
+    assert {field: primary.full_answer[field] for field in visible_fields} == {
+        "shock_date": "2017-10-21",
+        "primaryspaceusage": "Office",
+        "building_id": "Fox_meter_05",
+        "recovery_lag_days": 7,
+        "recovery_burden": 3.05,
+    }
+    assert primary.full_answer["stage1_winner_key"] == "Office"
+    assert primary.full_answer["stage1_runner_up_key"] == "Education"
+    assert primary.full_answer["selected_group_recovery_count"] == 4
+    assert primary.full_answer["winner_residuals"] == {
+        "residual_1": 0.6,
+        "residual_2": 0.55,
+        "residual_3": 0.5,
+        "residual_4": 0.45,
+        "residual_5": 0.4,
+        "residual_6": 0.35,
+        "residual_7": 0.2,
+        "residual_8": 0.2,
+    }
+    assert primary.candidate_count == 25
+    assert primary.winner_key == ("Office", "Fox_meter_05")
+    assert primary.runner_up_key == ("Office", "Fox_meter_06")
+    assert primary.winner_margin == 1.0
+    assert primary.candidate_relation_sha256 == (
+        "3087855ef7b2174ab2f335dfc7ba5655c0f321f72935f4e63cff94654a6b9cf0"
+    )
+    assert all(
+        checkpoint in primary.full_answer
+        for checkpoint in BDG2_RECOVERY_METADATA.checkpoint_names
+    )
 
 
 def test_bdg2_post_shock_pandas_covers_quality_and_temporal_gates(
