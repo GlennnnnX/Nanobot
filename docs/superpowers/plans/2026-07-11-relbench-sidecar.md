@@ -699,6 +699,7 @@ import importlib.util
 import multiprocessing
 import os
 import time
+from queue import Empty
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -1001,13 +1002,13 @@ def execute_submission(
             error=f"prediction timeout after {timeout_s}s",
             predictions_path="",
         )
-    if queue.empty():
+    try:
+        status, error = queue.get(timeout=1)
+    except Empty:
         status, error = (
             "prediction_contract_error",
             f"submission child exited with code {process.exitcode}",
         )
-    else:
-        status, error = queue.get()
     return SubmissionExecutionResult(
         status=status,
         duration_s=round(time.monotonic() - started, 4),
@@ -1798,7 +1799,6 @@ def run_nanobot_authoring(
     workspace: Path,
     attempt: int,
     timeout_s: int,
-    evaluator_cache_dir: Path,
     command_runner=subprocess.run,
 ) -> AgentResult:
     if workspace.exists() and any(workspace.iterdir()):
@@ -1874,7 +1874,7 @@ def run_nanobot_authoring(
     )
 ~~~
 
-The evaluator_cache_dir parameter is deliberately never written to cmd, env, prompt, or workspace. Keep it in the signature so the leak test can pass a sentinel path and prove it is absent.
+The gold-leak test sets the parent RELBENCH_CACHE_DIR to a sentinel real-cache path before calling run_nanobot_authoring, then verifies the child env points to workspace/agent_cache and the sentinel string is absent from every workspace file. Do not add an evaluator-cache parameter to the production API.
 
 - [ ] **Step 5: Add a gold-leak workspace test**
 
