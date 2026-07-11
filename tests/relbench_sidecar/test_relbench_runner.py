@@ -98,6 +98,8 @@ def test_prompt_contains_contract_but_no_f1_solution_hints() -> None:
     prompt = build_agent_prompt(get_task_definition("driver-position"))
 
     assert "submission.py" in prompt
+    assert "Visible inputs (read SUBMISSION_API.md first):" in prompt
+    assert prompt.index("- SUBMISSION_API.md") < prompt.index("- task_spec.json")
     assert "def fit(train_db, train_table, task_spec)" in prompt
     assert "def predict(model, db_snapshot, query_table, task_spec)" in prompt
     assert "Final answer:" in prompt
@@ -157,6 +159,19 @@ def test_successful_authoring_returns_complete_result(tmp_path: Path) -> None:
     assert observed["text"] is True
     assert observed["capture_output"] is True
     assert observed["timeout"] == 11
+    api_text = (workspace / "SUBMISSION_API.md").read_text(encoding="utf-8")
+    for semantic_contract in [
+        "`train_db` is a `SnapshotProvider`, not a mapping",
+        "`train_db.table_names`",
+        "`train_db.at(seed_time)`",
+        "each relevant training seed time",
+        "returns `dict[str, pandas.DataFrame]`",
+        "`db_snapshot` is already truncated to the current prediction seed time",
+        "`db_snapshot` is a `dict[str, pandas.DataFrame]`",
+        "`development_database/*.parquet` is an inspection snapshot only",
+        "does not represent the runtime type of `train_db` passed to `fit`",
+    ]:
+        assert semantic_contract in api_text
 
 
 def test_success_without_submission_is_classified_missing(tmp_path: Path) -> None:

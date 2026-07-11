@@ -19,6 +19,11 @@ from pathlib import Path
 
 def fit(train_db, train_table, task_spec):
     assert Path(os.environ["RELBENCH_CACHE_DIR"]).name == "agent_cache"
+    assert not isinstance(train_db, dict)
+    assert train_db.table_names == ("events",)
+    training_snapshot = train_db.at(train_table["date"].max())
+    assert isinstance(training_snapshot, dict)
+    assert training_snapshot["events"].empty
     for name in (
         "VOLCENGINE_API_KEY",
         "OPENAI_API_KEY",
@@ -30,6 +35,9 @@ def fit(train_db, train_table, task_spec):
     return None
 
 def predict(model, db_snapshot, query_table, task_spec):
+    assert isinstance(db_snapshot, dict)
+    assert set(db_snapshot) == {"events"}
+    assert (db_snapshot["events"]["date"] <= query_table["date"].iloc[0]).all()
     return query_table["driverId"].astype(float).tolist()
 """
 

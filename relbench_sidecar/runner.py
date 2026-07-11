@@ -63,7 +63,8 @@ def build_agent_prompt(definition: TaskDefinition) -> str:
             f"Task type: {definition.task_type}",
             f"Official metrics: {', '.join(definition.metrics)}",
             f"Prediction contract: {json.dumps(contract, sort_keys=True)}",
-            "Visible inputs:",
+            "Visible inputs (read SUBMISSION_API.md first):",
+            "- SUBMISSION_API.md",
             "- task_spec.json",
             "- schema.json",
             "- train_table.parquet",
@@ -219,8 +220,24 @@ def run_nanobot_authoring(
     )
     api_text = (
         "# Submission API\n\n"
-        "def fit(train_db, train_table, task_spec)\n\n"
+        "Read this contract before implementing `submission.py`.\n\n"
+        "## `fit`\n\n"
+        "```python\n"
+        "def fit(train_db, train_table, task_spec)\n"
+        "```\n\n"
+        "- `train_db` is a `SnapshotProvider`, not a mapping.\n"
+        "- Inspect available relations with `train_db.table_names`.\n"
+        "- For relational training data, call `train_db.at(seed_time)` at each "
+        "relevant training seed time; it returns `dict[str, pandas.DataFrame]`.\n\n"
+        "## `predict`\n\n"
+        "```python\n"
         "def predict(model, db_snapshot, query_table, task_spec)\n"
+        "```\n\n"
+        "- `db_snapshot` is already truncated to the current prediction seed time.\n"
+        "- `db_snapshot` is a `dict[str, pandas.DataFrame]`.\n\n"
+        "## Workspace inspection data\n\n"
+        "- `development_database/*.parquet` is an inspection snapshot only; it "
+        "does not represent the runtime type of `train_db` passed to `fit`.\n"
     )
     (workspace / "SUBMISSION_API.md").write_text(api_text, encoding="utf-8")
     agent_cache = workspace / "agent_cache"
