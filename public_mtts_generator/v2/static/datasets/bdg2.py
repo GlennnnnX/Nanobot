@@ -61,6 +61,14 @@ BDG2_LOAD_SHAPE_CONTEXTS = (
     _context("Robin", "2017-07-10"),
     _context("Panther", "2017-08-07"),
 )
+BDG2_RECOVERY_CONTEXTS = (
+    _context("Panther", "2016-11-14"),
+    _context("Panther", "2017-06-26"),
+    _context("Fox", "2017-09-11"),
+    _context("Peacock", "2017-10-02"),
+    _context("Fox", "2017-04-24"),
+)
+BDG2_RECOVERY_RESERVE_CONTEXT = _context("Panther", "2017-08-07")
 
 _METADATA_COLUMNS = {
     "building_id",
@@ -131,22 +139,28 @@ class BDG2Adapter:
         from public_mtts_generator.v2.static.operators.bdg2 import (
             BDG2_LOAD_SHAPE_DIVERGENCE,
             BDG2_POST_SHOCK_DEVIATION,
+            BDG2_WEATHER_SHOCK_RECOVERY,
         )
 
         if operator_family == BDG2_POST_SHOCK_DEVIATION:
             return deepcopy(list(BDG2_POST_SHOCK_CONTEXTS))
         if operator_family == BDG2_LOAD_SHAPE_DIVERGENCE:
             return deepcopy(list(BDG2_LOAD_SHAPE_CONTEXTS))
+        if operator_family == BDG2_WEATHER_SHOCK_RECOVERY:
+            return deepcopy(list(BDG2_RECOVERY_CONTEXTS))
         raise ValueError(f"unknown BDG2 operator family: {operator_family}")
 
     def scan_contexts(self, operator_family: str) -> list[dict[str, str]]:
         from public_mtts_generator.v2.static.operators.bdg2 import (
             BDG2_POST_SHOCK_DEVIATION,
+            BDG2_WEATHER_SHOCK_RECOVERY,
         )
 
         declared = self.contexts(operator_family)
         if operator_family == BDG2_POST_SHOCK_DEVIATION:
             return [*declared, deepcopy(BDG2_POST_SHOCK_RESERVE_CONTEXT)]
+        if operator_family == BDG2_WEATHER_SHOCK_RECOVERY:
+            return [*declared, deepcopy(BDG2_RECOVERY_RESERVE_CONTEXT)]
         return declared
 
     def _read_metadata_and_header(

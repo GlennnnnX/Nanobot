@@ -354,6 +354,60 @@ def test_bdg2_adapter_enumerates_frozen_contexts_and_reserve(
     )
 
 
+def test_bdg2_recovery_contexts_and_reserve_are_frozen(
+    bdg2_source: Path,
+    tmp_path: Path,
+) -> None:
+    from public_mtts_generator.v2.static.datasets.bdg2 import (
+        BDG2_RECOVERY_CONTEXTS,
+        BDG2_RECOVERY_RESERVE_CONTEXT,
+        BDG2Adapter,
+    )
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+
+    adapter = BDG2Adapter(bdg2_source)
+    contexts = adapter.contexts(BDG2_WEATHER_SHOCK_RECOVERY)
+    assert [(row["site_id"], row["start"]) for row in contexts] == [
+        ("Panther", "2016-11-14"),
+        ("Panther", "2017-06-26"),
+        ("Fox", "2017-09-11"),
+        ("Peacock", "2017-10-02"),
+        ("Fox", "2017-04-24"),
+    ]
+    assert contexts == list(BDG2_RECOVERY_CONTEXTS)
+    assert BDG2_RECOVERY_RESERVE_CONTEXT == {
+        "site_id": "Panther",
+        "start": "2017-08-07",
+        "end": "2017-10-30",
+        "timestamp_interpretation": "nominal_local",
+    }
+    scanned = adapter.scan_contexts(BDG2_WEATHER_SHOCK_RECOVERY)
+    assert scanned == [*contexts, BDG2_RECOVERY_RESERVE_CONTEXT]
+    assert all(
+        pd.Timestamp(row["start"]).day_name() == "Monday" for row in scanned
+    )
+    assert all(
+        pd.Timestamp(row["end"]) - pd.Timestamp(row["start"])
+        == pd.Timedelta(days=84)
+        for row in scanned
+    )
+
+    fox_context = next(
+        row
+        for row in contexts
+        if row["site_id"] == "Fox" and row["start"] == "2017-09-11"
+    )
+    bundle = adapter.materialize(
+        BDG2_WEATHER_SHOCK_RECOVERY,
+        fox_context,
+        tmp_path / "recovery-bundle",
+    )
+    assert bundle.context == fox_context
+    assert tuple(bundle.table_roles) == ("electricity", "metadata", "weather")
+
+
 def test_bdg2_official_source_hash_constants_are_frozen() -> None:
     from public_mtts_generator.v2.static.datasets.bdg2 import (
         BDG2_ARCHIVE_SHA256,
@@ -611,6 +665,129 @@ def test_bdg2_post_shock_metadata_and_question_contract(
     register_bdg2(adapter)
     assert DATASET_REGISTRY == {"bdg2": adapter}
     assert OPERATOR_REGISTRY[BDG2_POST_SHOCK_DEVIATION] is BDG2_POST_SHOCK_METADATA
+
+
+def test_bdg2_recovery_metadata_question_and_registration(
+    bdg2_source: Path,
+) -> None:
+    from public_mtts_generator.v2.static.contracts import DifficultyPolicy
+    from public_mtts_generator.v2.static.datasets.bdg2 import BDG2Adapter
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_LOAD_SHAPE_DIVERGENCE,
+        BDG2_LOAD_SHAPE_METADATA,
+        BDG2_POST_SHOCK_DEVIATION,
+        BDG2_POST_SHOCK_METADATA,
+        BDG2_RECOVERY_METADATA,
+        BDG2_WEATHER_SHOCK_RECOVERY,
+        bdg2_question,
+        register_bdg2,
+    )
+    from public_mtts_generator.v2.static.registry import (
+        DATASET_REGISTRY,
+        OPERATOR_REGISTRY,
+    )
+
+    assert BDG2_WEATHER_SHOCK_RECOVERY == (
+        "bdg2_weather_shock_recovery_cascade"
+    )
+    assert BDG2_RECOVERY_METADATA.family == BDG2_WEATHER_SHOCK_RECOVERY
+    assert BDG2_RECOVERY_METADATA.required_table_roles == (
+        "electricity",
+        "metadata",
+        "weather",
+    )
+    assert BDG2_RECOVERY_METADATA.join_edges == BDG2_POST_SHOCK_METADATA.join_edges
+    assert BDG2_RECOVERY_METADATA.temporal_axes == BDG2_POST_SHOCK_METADATA.temporal_axes
+    assert BDG2_RECOVERY_METADATA.operator_dag == (
+        "read_source_shaped_tables",
+        "derive_fixed_quality_cohort",
+        "construct_complete_daily_weather",
+        "select_robust_weather_shock",
+        "construct_eight_day_building_trajectories",
+        "join_four_pre_shock_same_weekday_baselines",
+        "apply_daily_quality_reference_and_cv_gates",
+        "derive_acute_impact_groups",
+        "rank_stage1_impact_group",
+        "detect_sustained_half_recovery_in_selected_group",
+        "rank_stage2_recovery_burden",
+        "emit_compact_answer",
+    )
+    assert BDG2_RECOVERY_METADATA.checkpoint_names == (
+        "raw_meter_count",
+        "cohort_size",
+        "meter_retention",
+        "sqm_retention",
+        "cohort_exclusion_counts",
+        "weather_candidate_count",
+        "shock_score",
+        "shock_tie_count",
+        "valid_trajectory_count",
+        "trajectory_exclusion_counts",
+        "supported_group_count",
+        "impact_group_count",
+        "stage1_winner_key",
+        "stage1_runner_up_key",
+        "stage1_margin",
+        "selected_group_recovery_count",
+        "recovery_exclusion_counts",
+        "candidate_count",
+        "winner_margin",
+        "candidate_relation_sha256",
+    )
+    assert BDG2_RECOVERY_METADATA.output_schema == {
+        "type": "object",
+        "required": [
+            "shock_date",
+            "primaryspaceusage",
+            "building_id",
+            "recovery_lag_days",
+            "recovery_burden",
+        ],
+        "properties": {
+            "shock_date": {"type": "string"},
+            "primaryspaceusage": {"type": "string"},
+            "building_id": {"type": "string"},
+            "recovery_lag_days": {"type": "integer"},
+            "recovery_burden": {"type": "number"},
+        },
+        "additionalProperties": False,
+    }
+    assert BDG2_RECOVERY_METADATA.difficulty_policy == DifficultyPolicy(
+        20, 0.02, 30, 8
+    )
+    assert BDG2_RECOVERY_METADATA.date_shift_days == 364
+
+    context = BDG2Adapter(bdg2_source).contexts(BDG2_WEATHER_SHOCK_RECOVERY)[0]
+    question = bdg2_question(BDG2_WEATHER_SHOCK_RECOVERY, context)
+    assert "shock_date in [start+35 days, end-9 days]" in question
+    assert "previous-seven-day weather median" in question
+    assert "response days 1..8" in question
+    assert "t-14, t-21, t-28, and t-35" in question
+    assert "pass all eight response days" in question
+    assert "No interpolation or partial trajectory" in question
+    assert (
+        "group_impact_score DESC, impacted_count DESC, primaryspaceusage ASC"
+        in question
+    )
+    assert "recovery_threshold = 0.5 * acute_ratio" in question
+    assert "earliest k in {3,4,5,6,7}" in question
+    assert "both day k and day k+1" in question
+    assert (
+        "recovery_lag_days DESC, recovery_burden DESC, acute_ratio DESC, "
+        "building_id ASC" in question
+    )
+    assert "Return only one JSON object" in question
+
+    DATASET_REGISTRY.clear()
+    OPERATOR_REGISTRY.clear()
+    adapter = BDG2Adapter(bdg2_source)
+    register_bdg2(adapter)
+    assert DATASET_REGISTRY == {"bdg2": adapter}
+    assert OPERATOR_REGISTRY == {
+        BDG2_POST_SHOCK_DEVIATION: BDG2_POST_SHOCK_METADATA,
+        BDG2_LOAD_SHAPE_DIVERGENCE: BDG2_LOAD_SHAPE_METADATA,
+        BDG2_WEATHER_SHOCK_RECOVERY: BDG2_RECOVERY_METADATA,
+    }
 
 
 def _materialize_lag_fixture(
@@ -923,6 +1100,8 @@ def test_bdg2_load_shape_metadata_question_and_registration(
         BDG2_LOAD_SHAPE_METADATA,
         BDG2_POST_SHOCK_DEVIATION,
         BDG2_POST_SHOCK_METADATA,
+        BDG2_RECOVERY_METADATA,
+        BDG2_WEATHER_SHOCK_RECOVERY,
         bdg2_question,
         register_bdg2,
     )
@@ -984,6 +1163,7 @@ def test_bdg2_load_shape_metadata_question_and_registration(
     assert OPERATOR_REGISTRY == {
         BDG2_POST_SHOCK_DEVIATION: BDG2_POST_SHOCK_METADATA,
         BDG2_LOAD_SHAPE_DIVERGENCE: BDG2_LOAD_SHAPE_METADATA,
+        BDG2_WEATHER_SHOCK_RECOVERY: BDG2_RECOVERY_METADATA,
     }
 
 
