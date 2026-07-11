@@ -29,6 +29,26 @@ def test_matching_oracle_runs_are_accepted() -> None:
     assert_oracle_runs_match(run, run)
 
 
+@pytest.mark.parametrize("side", ["primary", "oracle"])
+@pytest.mark.parametrize("invalid_hash", ["A" * 64, "a" * 63, "g" * 64])
+def test_oracle_agreement_rejects_invalid_candidate_relation_sha256(
+    side: str,
+    invalid_hash: str,
+) -> None:
+    primary = _run()
+    oracle = _run()
+    if side == "primary":
+        primary = replace(primary, candidate_relation_sha256=invalid_hash)
+    else:
+        oracle = replace(oracle, candidate_relation_sha256=invalid_hash)
+
+    with pytest.raises(
+        AssertionError,
+        match=rf"{side} candidate_relation_sha256 must be lowercase 64-character hex",
+    ):
+        assert_oracle_runs_match(primary, oracle)
+
+
 @pytest.mark.parametrize(
     ("changed", "message"),
     [

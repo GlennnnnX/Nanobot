@@ -15,7 +15,10 @@ from public_mtts_generator.v2.static.registry import (
     register_dataset,
     register_operator,
 )
-from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+from public_mtts_generator.v2.static.validation import (
+    assert_oracle_runs_match,
+    validate_static_output_schema,
+)
 
 __all__ = [
     "DATASET_REGISTRY",
@@ -30,4 +33,5 @@ __all__ = [
     "build_static_task_artifacts",
     "register_dataset",
     "register_operator",
+    "validate_static_output_schema",
 ]

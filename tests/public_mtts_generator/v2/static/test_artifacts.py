@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from dataclasses import replace
 import json
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 from hybrid_benchmark.experiment_manifest import sha256_file
 from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
@@ -15,6 +20,21 @@ from public_mtts_generator.v2.static.contracts import (
     OracleRun,
     TemporalAxis,
 )
+from public_mtts_generator.v2.static.registry import (
+    DATASET_REGISTRY,
+    OPERATOR_REGISTRY,
+    register_dataset,
+    register_operator,
+)
+
+
+@pytest.fixture(autouse=True)
+def isolated_registries() -> Iterator[None]:
+    DATASET_REGISTRY.clear()
+    OPERATOR_REGISTRY.clear()
+    yield
+    DATASET_REGISTRY.clear()
+    OPERATOR_REGISTRY.clear()
 
 
 def _schema() -> dict[str, object]:
@@ -99,29 +119,66 @@ def _run() -> OracleRun:
     )
 
 
-def test_build_static_task_artifacts_is_agent_safe_and_gold_complete(
-    tmp_path: Path,
-) -> None:
-    metadata = _metadata()
-    bundle = _bundle(tmp_path)
-    run = _run()
-    checkpoints = {
+def _checkpoints() -> dict[str, object]:
+    return {
         "checkpoint_secret_literal": {"selected": "entity-a"},
         "final_arithmetic": {"score": 1.25},
     }
 
-    agent, gold = build_static_task_artifacts(
+
+def _build(
+    metadata: OperatorMetadata,
+    bundle: MaterializedBundle,
+    run: OracleRun,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    return build_static_task_artifacts(
         metadata=metadata,
         bundle=bundle,
         bundle_rel_dir=Path("task_data/opaque"),
         question="Find the requested relational-temporal result.",
         primary_run=run,
         oracle_run=run,
-        checkpoints=checkpoints,
+        checkpoints=_checkpoints(),
         source_hashes={"fixture": "f" * 64},
         semantic_group_id="group_secret_literal",
         variant_kind="base",
     )
+
+
+def test_build_static_task_artifacts_rejects_unregistered_metadata(
+    tmp_path: Path,
+) -> None:
+    metadata = _metadata()
+
+    with pytest.raises(ValueError, match="operator metadata is not registered"):
+        _build(metadata, _bundle(tmp_path), _run())
+
+
+def test_build_static_task_artifacts_rejects_equal_unregistered_metadata_copy(
+    tmp_path: Path,
+) -> None:
+    registered = _metadata()
+    register_dataset(registered.dataset, object())
+    register_operator(registered)
+    supplied = replace(registered)
+    assert supplied == registered
+    assert supplied is not registered
+
+    with pytest.raises(ValueError, match="exact registered operator metadata"):
+        _build(supplied, _bundle(tmp_path), _run())
+
+
+def test_build_static_task_artifacts_is_agent_safe_and_gold_complete(
+    tmp_path: Path,
+) -> None:
+    metadata = _metadata()
+    register_dataset(metadata.dataset, object())
+    register_operator(metadata)
+    bundle = _bundle(tmp_path)
+    run = _run()
+    checkpoints = _checkpoints()
+
+    agent, gold = _build(metadata, bundle, run)
 
     assert_agent_safe_task(agent)
     assert agent["input_context"]["protocol"] == "static_v1"

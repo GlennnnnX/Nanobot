@@ -82,6 +82,96 @@ def test_register_operator_rejects_unknown_dataset() -> None:
 
 
 @pytest.mark.parametrize(
+    "roles",
+    [
+        ("events", "events", "calendar"),
+        ("events", "entities", ""),
+    ],
+)
+def test_register_operator_rejects_non_unique_or_empty_table_roles(
+    roles: tuple[str, ...],
+) -> None:
+    register_dataset("example", object())
+
+    with pytest.raises(ValueError, match="unique non-empty table roles"):
+        register_operator(replace(_metadata(), required_table_roles=roles))
+
+
+@pytest.mark.parametrize(
+    ("edges", "message"),
+    [
+        (
+            (
+                JoinEdge("events", "entities", ("entity_id",)),
+                JoinEdge("events", "entities", ("entity_id",)),
+            ),
+            "duplicate join edge",
+        ),
+        (
+            (
+                JoinEdge("missing", "entities", ("entity_id",)),
+                JoinEdge("events", "calendar", ("event_date",)),
+            ),
+            "unknown table role",
+        ),
+        (
+            (
+                JoinEdge("events", "entities", ()),
+                JoinEdge("events", "calendar", ("event_date",)),
+            ),
+            "non-empty keys",
+        ),
+        (
+            (
+                JoinEdge("events", "entities", ("",)),
+                JoinEdge("events", "calendar", ("event_date",)),
+            ),
+            "non-empty keys",
+        ),
+        (
+            (
+                JoinEdge("events", "events", ("entity_id",)),
+                JoinEdge("events", "calendar", ("event_date",)),
+            ),
+            "self join",
+        ),
+    ],
+)
+def test_register_operator_rejects_invalid_join_edges(
+    edges: tuple[JoinEdge, ...],
+    message: str,
+) -> None:
+    register_dataset("example", object())
+
+    with pytest.raises(ValueError, match=message):
+        register_operator(replace(_metadata(), join_edges=edges))
+
+
+def test_register_operator_rejects_duplicate_required_schema_fields() -> None:
+    register_dataset("example", object())
+    schema = _schema("entity_id", "event_date", "value")
+    schema["required"] = ["entity_id", "entity_id", "event_date", "value"]
+
+    with pytest.raises(ValueError, match="unique string fields"):
+        register_operator(replace(_metadata(), output_schema=schema))
+
+
+def test_register_operator_rejects_schema_property_order_mismatch() -> None:
+    register_dataset("example", object())
+    schema = _schema("entity_id", "event_date", "value")
+    properties = schema["properties"]
+    assert isinstance(properties, dict)
+    schema["properties"] = {
+        "event_date": properties["event_date"],
+        "entity_id": properties["entity_id"],
+        "value": properties["value"],
+    }
+
+    with pytest.raises(ValueError, match="properties must match required fields in order"):
+        register_operator(replace(_metadata(), output_schema=schema))
+
+
+@pytest.mark.parametrize(
     ("metadata", "message"),
     [
         (

@@ -11,30 +11,25 @@ from public_mtts_generator.v2.static.contracts import (
     OperatorMetadata,
     OracleRun,
 )
-from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+from public_mtts_generator.v2.static.registry import OPERATOR_REGISTRY
+from public_mtts_generator.v2.static.validation import (
+    assert_oracle_runs_match,
+    validate_static_output_schema,
+)
 
 
 PROTOCOL = "static_v1"
 
 
-def _schema_fields(schema: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
-    required = schema.get("required")
-    properties = schema.get("properties")
-    if (
-        schema.get("type") != "object"
-        or not isinstance(required, list)
-        or not all(isinstance(field, str) for field in required)
-        or not isinstance(properties, dict)
-        or list(properties) != required
-        or schema.get("additionalProperties") is not False
-    ):
+def _assert_registered_metadata(metadata: OperatorMetadata) -> None:
+    registered = OPERATOR_REGISTRY.get(metadata.family)
+    if registered is None:
+        raise ValueError(f"{metadata.family}: operator metadata is not registered")
+    if registered is not metadata:
         raise ValueError(
-            "static output schema must be a closed object whose properties follow "
-            "required field order"
+            f"{metadata.family}: supplied metadata is not the exact registered "
+            "operator metadata"
         )
-    if not 3 <= len(required) <= 5:
-        raise ValueError("static output schema must contain three to five fields")
-    return required, properties
 
 
 def _visible_answer(
@@ -143,8 +138,12 @@ def build_static_task_artifacts(
     semantic_group_id: str,
     variant_kind: str,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    _assert_registered_metadata(metadata)
     assert_oracle_runs_match(primary_run, oracle_run)
-    required, properties = _schema_fields(metadata.output_schema)
+    required, properties = validate_static_output_schema(
+        metadata.output_schema,
+        owner=metadata.family,
+    )
     visible = _visible_answer(primary_run.full_answer, required)
     scoring_specs = _scoring_specs(visible, properties)
     ordered_roles, tables = _table_metadata(metadata, bundle)
