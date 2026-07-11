@@ -51,15 +51,20 @@ def write_minimal_config(tmp_path: Path) -> Path:
             {
                 "agents": {
                     "defaults": {
-                        "provider": "custom",
-                        "model": "test-model",
+                        "workspace": "${NANOBOT_WORKSPACE}",
+                        "provider": "volcengine",
+                        "model": "${VOLCENGINE_MODEL}",
                         "maxTokens": 1234,
                     }
                 },
                 "providers": {
-                    "custom": {
-                        "apiKey": "${OPENAI_API_KEY}",
-                        "apiBase": "https://provider.invalid/v1",
+                    "volcengine": {
+                        "apiKey": "${VOLCENGINE_API_KEY}",
+                        "apiBase": "${VOLCENGINE_API_URL}",
+                        "extraHeaders": {
+                            "Authorization": "${VOLCENGINE_AUTH_HEADER}",
+                            "APP-Code": "${VOLCENGINE_APP_CODE}",
+                        },
                     }
                 },
                 "tools": {
@@ -67,7 +72,11 @@ def write_minimal_config(tmp_path: Path) -> Path:
                     "exec": {
                         "timeout": 45,
                         "pathAppend": "/existing/bin",
-                        "allowedEnvKeys": ["EXISTING_ENV", "PIP_NO_INDEX"],
+                        "allowedEnvKeys": [
+                            "EXISTING_ENV",
+                            "VOLCENGINE_API_KEY",
+                            "PIP_NO_INDEX",
+                        ],
                         "allowPatterns": [".*"],
                         "allow_patterns": [r"^pip\b"],
                         "denyPatterns": [r"\becho\s+blocked\b"],
@@ -219,7 +228,7 @@ def test_non_empty_workspace_is_rejected(tmp_path: Path) -> None:
     ("config_text", "error_type"),
     [(None, FileNotFoundError), ("{broken json", ValueError)],
 )
-def test_missing_or_invalid_config_fails_before_nanobot_call(
+def test_missing_or_structurally_invalid_config_fails_before_nanobot_call(
     tmp_path: Path,
     config_text: str | None,
     error_type: type[Exception],
@@ -245,6 +254,53 @@ def test_missing_or_invalid_config_fails_before_nanobot_call(
         )
 
     assert called is False
+
+
+@pytest.mark.parametrize(
+    "provider_update",
+    [
+        {"apiKey": "literal-provider-secret"},
+        {"api_key": "literal-provider-secret"},
+        {"extraHeaders": {"Authorization": "literal-provider-secret"}},
+        {"extra_headers": {"Authorization": "literal-provider-secret"}},
+        {"apiKey": "literal-provider-secret-${VOLCENGINE_API_KEY}"},
+    ],
+)
+def test_literal_provider_credentials_fail_before_nanobot_call(
+    tmp_path: Path,
+    provider_update: dict[str, object],
+) -> None:
+    config_path = write_minimal_config(tmp_path)
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["providers"]["volcengine"].update(provider_update)
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    workspace = tmp_path / "workspace"
+    called = False
+
+    def command_runner(cmd, cwd, env, text, capture_output, timeout):
+        nonlocal called
+        called = True
+        return subprocess.CompletedProcess(cmd, 0, "ok", "")
+
+    with pytest.raises(ValueError) as exc_info:
+        run_nanobot_authoring(
+            prepared=prepared_task(),
+            config_path=config_path,
+            workspace=workspace,
+            attempt=1,
+            timeout_s=10,
+            command_runner=command_runner,
+        )
+
+    assert called is False
+    assert "literal-provider-secret" not in str(exc_info.value)
+    assert not (workspace / "nanobot_config.json").exists()
+    if workspace.exists():
+        assert all(
+            b"literal-provider-secret" not in path.read_bytes()
+            for path in workspace.rglob("*")
+            if path.is_file()
+        )
 
 
 def test_workspace_is_label_safe_and_child_cache_is_empty(
@@ -274,7 +330,7 @@ def test_workspace_is_label_safe_and_child_cache_is_empty(
         "UV_OFFLINE",
     ]:
         monkeypatch.setenv(name, "0")
-    monkeypatch.setenv("OPENAI_API_KEY", "provider-secret")
+    monkeypatch.setenv("VOLCENGINE_API_KEY", "provider-secret")
 
     def command_runner(cmd, cwd, env, text, capture_output, timeout):
         agent_home = (workspace / "agent_home").resolve()
@@ -296,7 +352,7 @@ def test_workspace_is_label_safe_and_child_cache_is_empty(
             "XDG_CACHE_HOME": str(agent_home / ".cache"),
         }
         assert {name: env[name] for name in expected_child_env} == expected_child_env
-        assert env["OPENAI_API_KEY"] == "provider-secret"
+        assert env["VOLCENGINE_API_KEY"] == "provider-secret"
         assert agent_home.is_dir()
         assert (agent_home / ".local").is_dir()
         assert (agent_home / ".cache" / "pip").is_dir()
@@ -316,10 +372,9 @@ def test_workspace_is_label_safe_and_child_cache_is_empty(
         assert derived_config["tools"]["exec"]["allowPatterns"] == []
         assert "allow_patterns" not in derived_config["tools"]["exec"]
         assert derived_config["tools"]["exec"]["allowedEnvKeys"] == [
-            "EXISTING_ENV",
-            "PIP_NO_INDEX",
             "HOME",
             "RELBENCH_CACHE_DIR",
+            "PIP_NO_INDEX",
             "PIP_REQUIRE_VIRTUALENV",
             "PIP_DISABLE_PIP_VERSION_CHECK",
             "PIP_CONFIG_FILE",

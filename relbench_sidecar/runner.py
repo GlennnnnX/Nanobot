@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -34,6 +35,7 @@ _AUTHORING_DENY_PATTERNS = [
     r"(?i)\b(?:conda|mamba|micromamba)\b[^\n;&|]*\binstall\b",
     r"(?i)\b(?:curl|wget)\b",
 ]
+_ENV_PLACEHOLDER = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
 
 
 @dataclass(frozen=True)
@@ -110,6 +112,36 @@ def _write_agent_bin(workspace: Path) -> Path:
     return agent_bin.resolve()
 
 
+def _validate_provider_credentials(value: object) -> None:
+    if isinstance(value, list):
+        for item in value:
+            _validate_provider_credentials(item)
+        return
+    if not isinstance(value, dict):
+        return
+    for key, nested in value.items():
+        if key in {"apiKey", "api_key"}:
+            if (
+                nested is not None
+                and nested != ""
+                and not (isinstance(nested, str) and _ENV_PLACEHOLDER.fullmatch(nested))
+            ):
+                raise ValueError(
+                    "literal provider credentials are not allowed; use ${ENV_NAME}"
+                )
+        elif key in {"extraHeaders", "extra_headers"}:
+            if not isinstance(nested, dict) or any(
+                not isinstance(header_value, str)
+                or not _ENV_PLACEHOLDER.fullmatch(header_value)
+                for header_value in nested.values()
+            ):
+                raise ValueError(
+                    "literal provider credentials are not allowed; use ${ENV_NAME}"
+                )
+        else:
+            _validate_provider_credentials(nested)
+
+
 def _write_authoring_config(config_path: Path, workspace: Path) -> Path:
     if not config_path.is_file():
         raise FileNotFoundError(f"Nanobot config does not exist: {config_path}")
@@ -123,6 +155,7 @@ def _write_authoring_config(config_path: Path, workspace: Path) -> Path:
         section = config.get(section_name)
         if section is not None and not isinstance(section, dict):
             raise ValueError(f"invalid Nanobot config section: {section_name}")
+    _validate_provider_credentials(config.get("providers", {}))
 
     tools = config.setdefault("tools", {})
     if not isinstance(tools, dict):
@@ -134,14 +167,8 @@ def _write_authoring_config(config_path: Path, workspace: Path) -> Path:
     if not isinstance(web_config, dict):
         raise ValueError("invalid Nanobot config section: tools.web")
 
-    existing_allowed: list[str] = []
     for key in ("allowedEnvKeys", "allowed_env_keys"):
-        values = exec_config.pop(key, [])
-        if not isinstance(values, list) or not all(
-            isinstance(value, str) for value in values
-        ):
-            raise ValueError(f"invalid Nanobot config field: tools.exec.{key}")
-        existing_allowed.extend(values)
+        exec_config.pop(key, None)
     existing_denied: list[str] = []
     for key in ("denyPatterns", "deny_patterns"):
         values = exec_config.pop(key, [])
@@ -151,9 +178,7 @@ def _write_authoring_config(config_path: Path, workspace: Path) -> Path:
             raise ValueError(f"invalid Nanobot config field: tools.exec.{key}")
         existing_denied.extend(values)
 
-    exec_config["allowedEnvKeys"] = list(
-        dict.fromkeys([*existing_allowed, *_AUTHORING_ENV_KEYS])
-    )
+    exec_config["allowedEnvKeys"] = list(_AUTHORING_ENV_KEYS)
     exec_config["denyPatterns"] = list(
         dict.fromkeys([*existing_denied, *_AUTHORING_DENY_PATTERNS])
     )
