@@ -348,9 +348,17 @@ git commit -m "feat: add rel-stack temporal operators"
   --output-root /private/tmp/public_mtts_static30_<timestamp>
 ```
 
+The pipeline prefers `adapter.scan_contexts(family)` when present and otherwise
+falls back to `adapter.contexts(family)`. Record the following honest
+`context_pool_policy` values in `generation_manifest.json`: Recruit uses
+`enumerated_recipe_pool`; BDG2 and rel-stack use
+`frozen_calibrated_anchor_pool`. These calibrated pools are not an exhaustive
+search claim. M5/Favorita remain separate manifest-bound pools rather than
+being concatenated into this static30 run.
+
 - [ ] **Step 1: Write pipeline RED test**
 
-Register two fixture adapters/operators and assert deterministic context scanning, per-context validation timeout, structured rejection persistence, accepted-reserve persistence, quota selection only after scanning all contexts, no gold-cropped materialization, exactly two metamorphic variants, and compatible artifact names. Every declared context produces one `candidate_inventory.jsonl` row with `canonical_context_key`, `status in {selected,reserve,rejected,timeout}`, duration, reject code, and both-oracle diagnostics. Timeout/rejection must not abort later contexts. Rank the complete admitted pool per family by `winner_margin DESC,candidate_count DESC,canonical_context_key ASC`; select top five and mark the rest reserve. Fewer than five admissions in any family fails the generation run instead of silently producing fewer than 30 tasks. Do not let adapters expose only preselected winners.
+Register two fixture adapters/operators and assert deterministic context scanning, per-context validation timeout, structured rejection persistence, accepted-reserve persistence, quota selection only after scanning all contexts, no gold-cropped materialization, exactly two metamorphic variants, and compatible artifact names. Every scanned context produces one `candidate_inventory.jsonl` row with `canonical_context_key`, `status in {selected,reserve,rejected,timeout}`, duration, reject code, and both-oracle diagnostics. Timeout/rejection must not abort later contexts. Rank the complete admitted pool per family by `winner_margin DESC,candidate_count DESC,canonical_context_key ASC`; select top five and mark the rest reserve. Fewer than five admissions in any family fails the generation run instead of silently producing fewer than 30 tasks. Calibrated anchor pools must be labeled honestly rather than presented as exhaustive mining; inside each context, materialization remains source-shaped and may never crop around the gold winner.
 
 - [ ] **Step 2: Enforce dual-verified checkpoints and implement base generation**
 

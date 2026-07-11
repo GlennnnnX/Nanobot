@@ -139,6 +139,16 @@ class BDG2Adapter:
             return deepcopy(list(BDG2_LOAD_SHAPE_CONTEXTS))
         raise ValueError(f"unknown BDG2 operator family: {operator_family}")
 
+    def scan_contexts(self, operator_family: str) -> list[dict[str, str]]:
+        from public_mtts_generator.v2.static.operators.bdg2 import (
+            BDG2_POST_SHOCK_DEVIATION,
+        )
+
+        declared = self.contexts(operator_family)
+        if operator_family == BDG2_POST_SHOCK_DEVIATION:
+            return [*declared, deepcopy(BDG2_POST_SHOCK_RESERVE_CONTEXT)]
+        return declared
+
     def _read_metadata_and_header(
         self,
     ) -> tuple[pd.DataFrame, list[str], dict[str, str]]:
@@ -182,7 +192,7 @@ class BDG2Adapter:
     ) -> MaterializedBundle:
         if context.get("interpolation") not in (None, "none"):
             raise ValueError("BDG2 interpolation is forbidden")
-        declared = self.contexts(operator_family)
+        declared = self.scan_contexts(operator_family)
         if context not in declared:
             raise ValueError("BDG2 context is not predeclared")
         context = deepcopy(context)

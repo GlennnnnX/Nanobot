@@ -340,6 +340,12 @@ def test_bdg2_adapter_enumerates_frozen_contexts_and_reserve(
         "end": "2017-07-17",
         "timestamp_interpretation": "nominal_local",
     }
+    assert adapter.scan_contexts(BDG2_POST_SHOCK_DEVIATION) == [
+        *lag,
+        BDG2_POST_SHOCK_RESERVE_CONTEXT,
+    ]
+    assert adapter.scan_contexts(BDG2_LOAD_SHAPE_DIVERGENCE) == shape
+    assert adapter.contexts(BDG2_POST_SHOCK_DEVIATION) == lag
     assert all(pd.Timestamp(row["start"]).day_name() == "Monday" for row in lag + shape)
     assert all(
         pd.Timestamp(row["end"]) - pd.Timestamp(row["start"])

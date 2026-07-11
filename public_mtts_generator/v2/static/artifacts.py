@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -133,13 +134,13 @@ def build_static_task_artifacts(
     question: str,
     primary_run: OracleRun,
     oracle_run: OracleRun,
-    checkpoints: dict[str, Any],
+    checkpoints: Mapping[str, Any] | None = None,
     source_hashes: dict[str, str],
     semantic_group_id: str,
     variant_kind: str,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    _assert_registered_metadata(metadata)
     assert_oracle_runs_match(primary_run, oracle_run)
+    _assert_registered_metadata(metadata)
     required, properties = validate_static_output_schema(
         metadata.output_schema,
         owner=metadata.family,
@@ -147,13 +148,34 @@ def build_static_task_artifacts(
     visible = _visible_answer(primary_run.full_answer, required)
     scoring_specs = _scoring_specs(visible, properties)
     ordered_roles, tables = _table_metadata(metadata, bundle)
-    if set(checkpoints) != set(metadata.checkpoint_names):
+    missing_checkpoints = [
+        name
+        for name in metadata.checkpoint_names
+        if name not in primary_run.full_answer
+    ]
+    if missing_checkpoints:
+        raise ValueError(
+            f"{metadata.family}: full answer missing checkpoints: "
+            + ", ".join(missing_checkpoints)
+        )
+    ordered_checkpoints = {
+        name: deepcopy(primary_run.full_answer[name])
+        for name in metadata.checkpoint_names
+    }
+    if checkpoints is not None and set(checkpoints) != set(metadata.checkpoint_names):
         raise ValueError(
             f"{metadata.family}: checkpoint names do not match operator metadata"
         )
-    ordered_checkpoints = {
-        name: deepcopy(checkpoints[name]) for name in metadata.checkpoint_names
-    }
+    if checkpoints is not None:
+        supplied_checkpoints = {
+            name: deepcopy(checkpoints[name]) for name in metadata.checkpoint_names
+        }
+        if canonical_sha256(supplied_checkpoints) != canonical_sha256(
+            ordered_checkpoints
+        ):
+            raise ValueError(
+                f"{metadata.family}: checkpoint values do not match verified full answer"
+            )
     identity_payload = {
         "protocol": PROTOCOL,
         "family": metadata.family,

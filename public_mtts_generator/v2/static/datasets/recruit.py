@@ -94,27 +94,36 @@ class RecruitAdapter:
             self.source_manifest_path = next(
                 (path for path in candidates if path.is_file()), None
             )
+        self._validated_source_hashes: dict[str, str] | None = None
 
     def source_hashes(self) -> dict[str, str]:
+        if self._validated_source_hashes is not None:
+            return dict(self._validated_source_hashes)
         if self.source_manifest_path is None:
-            return {
+            result = {
                 filename: sha256_file(self.source_root / filename)
                 for filename in SOURCE_FILES.values()
             }
-        payload = json.loads(self.source_manifest_path.read_text(encoding="utf-8"))
-        raw_files = payload.get("raw_files")
-        if not isinstance(raw_files, dict):
-            raise ValueError("Recruit source manifest missing raw_files")
-        result: dict[str, str] = {}
-        for filename in SOURCE_FILES.values():
-            expected = raw_files.get(filename)
-            if not isinstance(expected, str):
-                raise ValueError(f"Recruit source manifest missing hash: {filename}")
-            actual = sha256_file(self.source_root / filename)
-            if actual != expected:
-                raise ValueError(f"Recruit source hash mismatch: {filename}")
-            result[filename] = actual
-        return result
+        else:
+            payload = json.loads(
+                self.source_manifest_path.read_text(encoding="utf-8")
+            )
+            raw_files = payload.get("raw_files")
+            if not isinstance(raw_files, dict):
+                raise ValueError("Recruit source manifest missing raw_files")
+            result = {}
+            for filename in SOURCE_FILES.values():
+                expected = raw_files.get(filename)
+                if not isinstance(expected, str):
+                    raise ValueError(
+                        f"Recruit source manifest missing hash: {filename}"
+                    )
+                actual = sha256_file(self.source_root / filename)
+                if actual != expected:
+                    raise ValueError(f"Recruit source hash mismatch: {filename}")
+                result[filename] = actual
+        self._validated_source_hashes = result
+        return dict(result)
 
     def contexts(self, operator_family: str) -> list[dict[str, Any]]:
         from public_mtts_generator.v2.static.operators.recruit import (

@@ -110,6 +110,8 @@ def _run() -> OracleRun:
             "score": 1.25,
             "is_aligned": True,
             "hidden_arithmetic": 99.0,
+            "checkpoint_secret_literal": {"selected": "entity-a"},
+            "final_arithmetic": {"score": 1.25},
         },
         candidate_count=24,
         winner_key=("entity-a", "2020-01-01"),
@@ -130,6 +132,8 @@ def _build(
     metadata: OperatorMetadata,
     bundle: MaterializedBundle,
     run: OracleRun,
+    *,
+    checkpoints: dict[str, object] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     return build_static_task_artifacts(
         metadata=metadata,
@@ -138,7 +142,7 @@ def _build(
         question="Find the requested relational-temporal result.",
         primary_run=run,
         oracle_run=run,
-        checkpoints=_checkpoints(),
+        checkpoints=checkpoints,
         source_hashes={"fixture": "f" * 64},
         semantic_group_id="group_secret_literal",
         variant_kind="base",
@@ -254,3 +258,90 @@ def test_build_static_task_artifacts_is_agent_safe_and_gold_complete(
     write_jsonl(gold_path, [gold])
     assert read_jsonl(agent_path) == [agent]
     assert read_jsonl(gold_path) == [gold]
+
+
+def test_build_static_task_artifacts_accepts_exact_supplied_checkpoints(
+    tmp_path: Path,
+) -> None:
+    metadata = _metadata()
+    register_dataset(metadata.dataset, object())
+    register_operator(metadata)
+
+    _, gold = _build(
+        metadata,
+        _bundle(tmp_path),
+        _run(),
+        checkpoints=_checkpoints(),
+    )
+
+    assert gold["gold_program"]["checkpoints"] == _checkpoints()
+
+
+@pytest.mark.parametrize(
+    "checkpoints",
+    [
+        {"checkpoint_secret_literal": {"selected": "entity-a"}},
+        {
+            **_checkpoints(),
+            "extra_checkpoint": {"score": 1.25},
+        },
+    ],
+)
+def test_build_static_task_artifacts_rejects_supplied_checkpoint_name_mismatch(
+    tmp_path: Path,
+    checkpoints: dict[str, object],
+) -> None:
+    metadata = _metadata()
+    register_dataset(metadata.dataset, object())
+    register_operator(metadata)
+
+    with pytest.raises(ValueError, match="checkpoint names"):
+        _build(
+            metadata,
+            _bundle(tmp_path),
+            _run(),
+            checkpoints=checkpoints,
+        )
+
+
+def test_build_static_task_artifacts_rejects_supplied_checkpoint_value_mismatch(
+    tmp_path: Path,
+) -> None:
+    metadata = _metadata()
+    register_dataset(metadata.dataset, object())
+    register_operator(metadata)
+    checkpoints = _checkpoints()
+    checkpoints["checkpoint_secret_literal"] = {"selected": "entity-b"}
+
+    with pytest.raises(ValueError, match="checkpoint values"):
+        _build(
+            metadata,
+            _bundle(tmp_path),
+            _run(),
+            checkpoints=checkpoints,
+        )
+
+
+def test_build_static_task_artifacts_rejects_missing_verified_checkpoint(
+    tmp_path: Path,
+) -> None:
+    metadata = _metadata()
+    register_dataset(metadata.dataset, object())
+    register_operator(metadata)
+    run = _run()
+    incomplete = replace(
+        run,
+        full_answer={
+            key: value
+            for key, value in run.full_answer.items()
+            if key != "final_arithmetic"
+        },
+    )
+
+    with pytest.raises(ValueError, match="full answer missing checkpoints"):
+        _build(
+            metadata,
+            _bundle(tmp_path),
+            incomplete,
+            checkpoints=_checkpoints(),
+        )

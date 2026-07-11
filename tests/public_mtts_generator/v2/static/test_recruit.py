@@ -479,12 +479,23 @@ def test_cross_adapter_does_not_require_decorative_calendar(
 
 def test_recruit_adapter_discovers_and_verifies_source_manifest(
     recruit_source: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from public_mtts_generator.v2.static.datasets.recruit import RecruitAdapter
+    import public_mtts_generator.v2.static.datasets.recruit as module
 
-    adapter = RecruitAdapter(recruit_source)
+    real_sha256_file = module.sha256_file
+    hashed_paths: list[Path] = []
+
+    def counted_sha256_file(path: Path) -> str:
+        hashed_paths.append(Path(path))
+        return real_sha256_file(path)
+
+    monkeypatch.setattr(module, "sha256_file", counted_sha256_file)
+
+    adapter = module.RecruitAdapter(recruit_source)
     assert adapter.source_manifest_path == recruit_source / "source_manifest.json"
-    assert set(adapter.source_hashes()) == {
+    first = adapter.source_hashes()
+    assert set(first) == {
         "air_visit_data.csv",
         "air_reserve.csv",
         "hpg_reserve.csv",
@@ -492,11 +503,16 @@ def test_recruit_adapter_discovers_and_verifies_source_manifest(
         "store_id_relation.csv",
         "date_info.csv",
     }
+    assert len(hashed_paths) == 6
+    assert adapter.source_hashes() == first
+    assert len(hashed_paths) == 6
 
     path = recruit_source / "air_store_info.csv"
     path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    assert adapter.source_hashes() == first
+    assert len(hashed_paths) == 6
     with pytest.raises(ValueError, match="source hash mismatch: air_store_info.csv"):
-        adapter.source_hashes()
+        module.RecruitAdapter(recruit_source).source_hashes()
 
 
 def test_cross_platform_dual_oracle_hashes_all_candidates(
