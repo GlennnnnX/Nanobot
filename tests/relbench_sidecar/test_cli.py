@@ -4,6 +4,7 @@ import pytest
 
 import relbench_sidecar.cli as cli_module
 from relbench_sidecar.cli import build_parser
+from relbench_sidecar.interventions import PROFILE_NAMES
 
 
 def test_pilot_defaults_are_preregistered() -> None:
@@ -24,12 +25,27 @@ def test_pilot_defaults_are_preregistered() -> None:
     assert args.tasks == "driver-position,driver-dnf,driver-circuit-compete"
     assert args.split == "val"
     assert args.attempts == 1
+    assert args.profile == "baseline"
     assert args.agent_timeout_s == 900
     assert args.prediction_timeout_s == 300
     assert args.nanobot_config == Path("config.json")
     assert args.run_id == "pilot"
     assert args.workspace_root == Path("outputs/relbench_sidecar_workspaces")
     assert args.resume is False
+
+
+def test_pilot_profile_choices_are_exact() -> None:
+    parser = build_parser()
+    pilot_parser = next(
+        action.choices["pilot"]
+        for action in parser._actions
+        if action.dest == "command"
+    )
+    profile_action = next(
+        action for action in pilot_parser._actions if action.dest == "profile"
+    )
+
+    assert tuple(profile_action.choices) == PROFILE_NAMES
 
 
 def test_prepare_and_report_subcommands_parse_paths() -> None:

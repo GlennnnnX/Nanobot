@@ -255,7 +255,7 @@ outputs/relbench_sidecar/<run_id>/
 └── summary.md
 ```
 
-`run_manifest.json` 在第一次 agent call 前写入，并记录 Sidecar git state、Sidecar / Python / RelBench version、`relbench_sidecar/*.py` 与 `requirements.txt` 的 exact source hashes、installed evaluator source hashes、cache hashes、row-order hashes、validation rows、Nanobot config hash、timeouts、attempt count 与 output/workspace roots。Dirty worktree 可以开始新 run，但 resume 必须精确匹配这些 immutable lineage fields，任何 source drift 都会在 agent call 前 fail closed。失败 attempt 只保留该 status 所要求的 artifacts；partial `predictions.npy` 会被删除，`scores.json` 写入空 `scores`，不会生成 synthetic numeric score。Run-level setup failure 使用 `setup_error`，不会创建 synthetic attempt directory。
+`run_manifest.json` 在第一次 agent call 前写入，并记录 Sidecar git state、Sidecar / Python / RelBench version、`relbench_sidecar/*.py` 与 `requirements.txt` 的 exact source hashes、installed evaluator source hashes、cache hashes、row-order hashes、validation rows、Nanobot config hash、`skill_profile`、exact `skill_cards`、timeouts、attempt count 与 output/workspace roots。Dirty worktree 可以开始新 run，但 resume 必须精确匹配这些 immutable lineage fields，任何 source drift 都会在 agent call 前 fail closed。失败 attempt 只保留该 status 所要求的 artifacts；partial `predictions.npy` 会被删除，`scores.json` 写入空 `scores`，不会生成 synthetic numeric score。Run-level setup failure 使用 `setup_error`，不会创建 synthetic attempt directory。
 
 ### Failure taxonomy
 
@@ -281,6 +281,62 @@ outputs/relbench_sidecar/<run_id>/
 - No-skill baseline 固定为 `skill_profile=baseline`、`skill_cards=[]`；agent prompt 只说明 visible files、`fit` / `predict` API 和 prediction contract，不提供 F1 feature、model、baseline、join sequence 或 gold statistics。
 - `baseline_scores.json` 是 deterministic comparator；hardness gate 固定使用 primary metric 的 `baseline + 0.02`。只有三个 attempts 都是 `scored`，且至少两个 attempt 不超过该 gate，才是 `stable_reasoning_hard`；重复 framework failures 单独归为 `stable_framework_failure`。
 - Skill、profile、prompt、model 或 domain guidance 都属于 intervention，必须使用独立 profile / `run_id` 做 paired comparison，不能修改 baseline prompt 或复用 baseline run lineage。
+
+Sidecar 提供四个 immutable profile：
+
+| `--profile` | `skill_cards` | 行为 |
+| --- | --- | --- |
+| `baseline` | `[]` | 原始 no-skill prompt；不运行 intervention preflight，也不 salvage timeout submission |
+| `relbench_contract_guard_v1` | `relbench_contract_guard_v1` | 增加 generic contract guidance，并要求运行 label-safe `submission_preflight.py` |
+| `relbench_stop_submit_v1` | `relbench_stop_submit_v1` | 要求先写 minimal runnable checkpoint；agent timeout 后只 salvage 已存在且 compile-valid 的 `submission.py` |
+| `relbench_contract_stop_v1` | `relbench_contract_guard_v1`, `relbench_stop_submit_v1` | 同时启用 contract guard 与 stop-submit policy |
+
+每个新 `run_id` 只能绑定一个 profile。Profile 和 cards 都是 immutable lineage；切换 profile 必须创建新的 `run_id`，不能用 `--resume` 改写既有 run。Intervention 结果只用于与固定 baseline 做 paired comparison，永远不能替换、续跑或写回 baseline run。
+
+Contract preflight 只读取 agent workspace 内的 `task_spec.json`、`schema.json`、`train_table.parquet`、`validation_queries.parquet`、`development_database/*.parquet`、`preflight_contract.json` 和 agent-authored `submission.py`。它只在第一个 validation seed-time query 上调用现有 `fit` / `predict` 并验证 shape、dtype、range、width 和 ids；不读取 validation labels、不调用 official evaluator，也不修改 submission。
+
+Timeout salvage 只适用于启用 stop-submit 的 profile：如果 Nanobot 超时，但 workspace root 已有 UTF-8、Python compile-valid 的 `submission.py`，Sidecar 记录 `agent_timed_out=true`、`submission_salvaged=true`，然后把原文件送入既有 isolated execution、prediction contract 和 official evaluator。Sidecar 不补写、不修复、不执行代码来决定 salvage；文件缺失或 syntax-invalid 时仍为 `agent_timeout`。因此 salvaged-and-scored attempt 同时计入 timeout、salvage 和 scored delivery metrics。
+
+`summary.md` 的 `## Delivery Metrics` 从 manifest ledger 指向的 `agent_result.json`、`prediction_contract.json` 和 `scores.json` deterministic 聚合：
+
+- `authored_rate = authored attempts / requested attempts`
+- `contract_pass_rate = prediction_ready attempts / authored attempts`
+- `scored_attempt_rate = scored attempts / requested attempts`
+- `agent_timeout_rate = timed-out agent calls / requested attempts`
+- `submission_salvage_rate = salvaged submissions / timed-out agent calls`
+- `median_submission_created_after_s` 为 authored attempts 中可可靠测得的 creation delay median
+
+Rate 和 median 固定输出六位小数；分母或 authored creation samples 为零时输出 literal `n/a`。这些指标衡量 delivery，不会把 framework delivery improvement 解释成 reasoning improvement。
+
+对 `driver-circuit-compete` 运行 contract-guard intervention（使用全量 27 validation rows）：
+
+```bash
+python -m relbench_sidecar.cli pilot \
+  --dataset rel-f1 \
+  --tasks driver-circuit-compete \
+  --split val \
+  --attempts 1 \
+  --nanobot-config nanobot_probe/configs/volcengine_no_thinking_100k.json \
+  --run-id relbench_circuit_contract_guard_v1 \
+  --profile relbench_contract_guard_v1 \
+  --agent-timeout-s 900 \
+  --prediction-timeout-s 300
+```
+
+对 `driver-dnf` 运行 stop-submit smoke：
+
+```bash
+python -m relbench_sidecar.cli pilot \
+  --dataset rel-f1 \
+  --tasks driver-dnf \
+  --split val \
+  --attempts 1 \
+  --nanobot-config nanobot_probe/configs/volcengine_no_thinking_100k.json \
+  --run-id relbench_dnf_stop_submit_v1 \
+  --profile relbench_stop_submit_v1 \
+  --agent-timeout-s 900 \
+  --prediction-timeout-s 300
+```
 
 所有正式 Sidecar summary 必须明确：
 

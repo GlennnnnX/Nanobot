@@ -47,6 +47,7 @@ IMMUTABLE_MANIFEST_KEYS = {
     "row_order_hashes",
     "nanobot_config_hash",
     "skill_profile",
+    "skill_cards",
     "agent_timeout_s",
     "prediction_timeout_s",
 }
@@ -100,6 +101,8 @@ def create_run_manifest(
     attempts: int,
     output_root: Path,
     workspace_root: Path,
+    skill_profile: str = "baseline",
+    skill_cards: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     return {
         "run_id": run_id,
@@ -120,8 +123,8 @@ def create_run_manifest(
         "leaderboard_comparable": False,
         "nanobot_config_path": str(nanobot_config_path),
         "nanobot_config_hash": sha256_file(nanobot_config_path),
-        "skill_profile": "baseline",
-        "skill_cards": [],
+        "skill_profile": skill_profile,
+        "skill_cards": list(skill_cards),
         "agent_timeout_s": agent_timeout_s,
         "prediction_timeout_s": prediction_timeout_s,
         "attempts_requested": attempts,
@@ -313,6 +316,59 @@ def write_jsonl(path: Path, rows: list[dict[str, object]]) -> None:
             handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
 
 
+def _read_json_object(path: Path) -> dict[str, Any]:
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError(f"expected JSON object: {path}")
+    return value
+
+
+def _delivery_metrics(run_dir: Path, manifest: dict[str, Any]) -> dict[str, str]:
+    requested = int(manifest.get("attempts_requested", 0)) * len(manifest["tasks"])
+    authored = 0
+    contract_passed = 0
+    scored = 0
+    timed_out = 0
+    salvaged = 0
+    creation_times: list[float] = []
+    ledger = manifest.get("attempt_artifact_hashes", {})
+    for task_name in manifest["tasks"]:
+        for attempt_text in sorted(ledger.get(task_name, {}), key=int):
+            attempt_dir = run_dir / "attempts" / task_name / f"attempt_{attempt_text}"
+            agent_result = _read_json_object(attempt_dir / "agent_result.json")
+            is_authored = agent_result.get("status") == "authored"
+            if is_authored:
+                authored += 1
+                created_after = agent_result.get("submission_created_after_s")
+                if isinstance(created_after, (int, float)):
+                    creation_times.append(float(created_after))
+                contract = _read_json_object(attempt_dir / "prediction_contract.json")
+                if contract.get("status") == "prediction_ready":
+                    contract_passed += 1
+            if agent_result.get("agent_timed_out") is True:
+                timed_out += 1
+            if agent_result.get("submission_salvaged") is True:
+                salvaged += 1
+            scores = _read_json_object(attempt_dir / "scores.json")
+            if scores.get("status") == "scored":
+                scored += 1
+
+    def rate(numerator: int, denominator: int) -> str:
+        return "n/a" if denominator == 0 else f"{numerator / denominator:.6f}"
+
+    median_creation = (
+        "n/a" if not creation_times else f"{float(np.median(creation_times)):.6f}"
+    )
+    return {
+        "authored_rate": rate(authored, requested),
+        "contract_pass_rate": rate(contract_passed, authored),
+        "scored_attempt_rate": rate(scored, requested),
+        "agent_timeout_rate": rate(timed_out, requested),
+        "submission_salvage_rate": rate(salvaged, timed_out),
+        "median_submission_created_after_s": median_creation,
+    }
+
+
 def write_report(
     *,
     run_dir: Path,
@@ -333,6 +389,7 @@ def write_report(
             ),
         ),
     )
+    delivery_metrics = _delivery_metrics(run_dir, manifest)
     lines = [
         "# RelBench Sidecar Summary",
         "",
@@ -341,6 +398,10 @@ def write_report(
         "- scope=full_validation",
         f"- protocol={manifest['protocol']}",
         "- leaderboard_comparable=false",
+        "",
+        "## Delivery Metrics",
+        "",
+        *[f"- {name}={value}" for name, value in delivery_metrics.items()],
         "",
         "## Task Results",
         "",

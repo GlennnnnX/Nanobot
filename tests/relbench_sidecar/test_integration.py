@@ -203,6 +203,7 @@ def pilot_args(
     tasks: str = "driver-position",
     attempts: int = 1,
     resume: bool = False,
+    profile: str = "baseline",
 ):
     config = tmp_path / "config.json"
     if not config.exists():
@@ -230,10 +231,64 @@ def pilot_args(
         "10",
         "--prediction-timeout-s",
         "5",
+        "--profile",
+        profile,
     ]
     if resume:
         argv.append("--resume")
     return build_parser().parse_args(argv)
+
+
+def test_pilot_persists_and_propagates_combined_profile(tmp_path: Path) -> None:
+    loader = FakeLoader()
+    author = FakeAuthor()
+    executor = FakeExecutor()
+    args = pilot_args(
+        tmp_path,
+        attempts=2,
+        profile="relbench_contract_stop_v1",
+    )
+
+    assert run_pilot(args, dependencies(loader, author, executor)) == 0
+
+    manifest = json.loads(
+        (args.output_root / args.run_id / "run_manifest.json").read_text()
+    )
+    assert manifest["skill_profile"] == "relbench_contract_stop_v1"
+    assert manifest["skill_cards"] == [
+        "relbench_contract_guard_v1",
+        "relbench_stop_submit_v1",
+    ]
+    assert author.profiles == [
+        "relbench_contract_stop_v1",
+        "relbench_contract_stop_v1",
+    ]
+
+
+@pytest.mark.parametrize("key", ["skill_profile", "skill_cards"])
+def test_pilot_resume_rejects_profile_lineage_drift_before_agent(
+    tmp_path: Path,
+    key: str,
+) -> None:
+    loader = FakeLoader()
+    author = FakeAuthor()
+    executor = FakeExecutor()
+    args = pilot_args(tmp_path, profile="relbench_contract_stop_v1")
+    deps = dependencies(loader, author, executor)
+
+    assert run_pilot(args, deps) == 0
+    manifest_path = args.output_root / args.run_id / "run_manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest[key] = "baseline" if key == "skill_profile" else []
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    calls_before = len(author.calls)
+
+    assert run_pilot(pilot_args(tmp_path, resume=True, profile=args.profile), deps) == 1
+    assert len(author.calls) == calls_before
+    error = json.loads(
+        (args.output_root / args.run_id / "setup_error.json").read_text()
+    )
+    assert key in error["error"]
 
 
 def dependencies(loader, author, executor) -> PilotDependencies:

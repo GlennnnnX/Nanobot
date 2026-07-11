@@ -137,6 +137,8 @@ def test_sha256_file_and_manifest_capture_sorted_lineage(tmp_path: Path) -> None
         attempts=3,
         output_root=tmp_path / "runs",
         workspace_root=tmp_path / "workspaces",
+        skill_profile="relbench_contract_stop_v1",
+        skill_cards=("relbench_contract_guard_v1", "relbench_stop_submit_v1"),
     )
 
     assert sha256_file(config) == manifest["nanobot_config_hash"]
@@ -152,7 +154,50 @@ def test_sha256_file_and_manifest_capture_sorted_lineage(tmp_path: Path) -> None
     assert manifest["protocol"] == "nanobot_relbench_sidecar_v1"
     assert manifest["leaderboard_comparable"] is False
     assert manifest["attempts_requested"] == 3
+    assert manifest["skill_profile"] == "relbench_contract_stop_v1"
+    assert manifest["skill_cards"] == [
+        "relbench_contract_guard_v1",
+        "relbench_stop_submit_v1",
+    ]
     assert manifest["run_status"] == "ready"
+
+
+def test_manifest_profile_defaults_and_cards_are_immutable(tmp_path: Path) -> None:
+    config = tmp_path / "config.json"
+    config.write_text("{}\n", encoding="utf-8")
+    manifest = create_run_manifest(
+        run_id="baseline",
+        git_commit="abc123",
+        git_dirty=False,
+        python_version="3.14.6",
+        sidecar_version="0.1.0",
+        sidecar_source_hashes={},
+        relbench_version="1.1.0",
+        relbench_source_hashes={},
+        cache_hashes={},
+        row_order_hashes={},
+        tasks=["driver-position"],
+        nanobot_config_path=config,
+        agent_timeout_s=300,
+        prediction_timeout_s=60,
+        attempts=1,
+        output_root=tmp_path / "runs",
+        workspace_root=tmp_path / "workspaces",
+    )
+
+    assert manifest["skill_profile"] == "baseline"
+    assert manifest["skill_cards"] == []
+    assert {"skill_profile", "skill_cards"} <= IMMUTABLE_MANIFEST_KEYS
+
+
+@pytest.mark.parametrize("key", ["skill_profile", "skill_cards"])
+def test_resume_rejects_profile_lineage_drift(key: str) -> None:
+    existing = {"skill_profile": "baseline", "skill_cards": []}
+    expected = {"skill_profile": "baseline", "skill_cards": []}
+    existing[key] = "drifted" if key == "skill_profile" else ["drifted"]
+
+    with pytest.raises(ValueError, match=key):
+        validate_resume_manifest(existing, expected)
 
 
 def test_resume_rejects_immutable_manifest_drift() -> None:
@@ -392,3 +437,172 @@ def test_write_report_is_sorted_and_deterministic(tmp_path: Path) -> None:
             run_dir / "summary.md",
         )
     } == first
+
+
+def _write_delivery_attempt(
+    run_dir: Path,
+    attempt: int,
+    *,
+    agent_status: str,
+    final_status: str,
+    agent_timed_out: bool,
+    submission_salvaged: bool,
+    submission_created_after_s: float | None,
+    contract_status: str | None,
+) -> None:
+    attempt_dir = run_dir / f"attempts/driver-position/attempt_{attempt}"
+    attempt_dir.mkdir(parents=True)
+    (attempt_dir / "agent_result.json").write_text(
+        json.dumps(
+            {
+                "status": agent_status,
+                "agent_timed_out": agent_timed_out,
+                "submission_salvaged": submission_salvaged,
+                "submission_created_after_s": submission_created_after_s,
+            }
+        ),
+        encoding="utf-8",
+    )
+    if contract_status is not None:
+        (attempt_dir / "prediction_contract.json").write_text(
+            json.dumps({"status": contract_status}), encoding="utf-8"
+        )
+    (attempt_dir / "scores.json").write_text(
+        json.dumps({"status": final_status, "scores": {}}), encoding="utf-8"
+    )
+
+
+def _delivery_manifest(*, attempts_requested: int) -> dict[str, object]:
+    return {
+        "dataset": "rel-f1",
+        "split": "val",
+        "protocol": "nanobot_relbench_sidecar_v1",
+        "tasks": ["driver-position"],
+        "attempts_requested": attempts_requested,
+        "attempt_artifact_hashes": {
+            "driver-position": {
+                str(attempt): {} for attempt in range(1, attempts_requested + 1)
+            }
+        },
+    }
+
+
+def test_write_report_aggregates_ledger_backed_delivery_metrics(
+    tmp_path: Path,
+) -> None:
+    run_dir = tmp_path / "run"
+    _write_delivery_attempt(
+        run_dir,
+        1,
+        agent_status="authored",
+        final_status="prediction_contract_error",
+        agent_timed_out=False,
+        submission_salvaged=False,
+        submission_created_after_s=1.0,
+        contract_status="prediction_contract_error",
+    )
+    _write_delivery_attempt(
+        run_dir,
+        2,
+        agent_status="authored",
+        final_status="scored",
+        agent_timed_out=True,
+        submission_salvaged=True,
+        submission_created_after_s=3.0,
+        contract_status="prediction_ready",
+    )
+    _write_delivery_attempt(
+        run_dir,
+        3,
+        agent_status="agent_error",
+        final_status="agent_error",
+        agent_timed_out=False,
+        submission_salvaged=False,
+        submission_created_after_s=None,
+        contract_status=None,
+    )
+
+    write_report(
+        run_dir=run_dir,
+        manifest=_delivery_manifest(attempts_requested=3),
+        baseline_scores={"driver-position": {"r2": 0.5}},
+        attempts_by_task={
+            "driver-position": [
+                {
+                    "attempt": 1,
+                    "status": "prediction_contract_error",
+                    "scores": {},
+                },
+                {"attempt": 2, "status": "scored", "scores": {"r2": 0.4}},
+                {"attempt": 3, "status": "agent_error", "scores": {}},
+            ]
+        },
+        hard_cases=[],
+    )
+
+    summary = (run_dir / "summary.md").read_text(encoding="utf-8")
+    assert "## Delivery Metrics" in summary
+    assert "- authored_rate=0.666667" in summary
+    assert "- contract_pass_rate=0.500000" in summary
+    assert "- scored_attempt_rate=0.333333" in summary
+    assert "- agent_timeout_rate=0.333333" in summary
+    assert "- submission_salvage_rate=1.000000" in summary
+    assert "- median_submission_created_after_s=2.000000" in summary
+
+
+def test_write_report_renders_na_for_zero_delivery_denominators(
+    tmp_path: Path,
+) -> None:
+    no_authored_dir = tmp_path / "no-authored"
+    _write_delivery_attempt(
+        no_authored_dir,
+        1,
+        agent_status="agent_error",
+        final_status="agent_error",
+        agent_timed_out=False,
+        submission_salvaged=False,
+        submission_created_after_s=None,
+        contract_status=None,
+    )
+    write_report(
+        run_dir=no_authored_dir,
+        manifest=_delivery_manifest(attempts_requested=1),
+        baseline_scores={"driver-position": {"r2": 0.5}},
+        attempts_by_task={
+            "driver-position": [{"attempt": 1, "status": "agent_error", "scores": {}}]
+        },
+        hard_cases=[],
+    )
+    no_authored = (no_authored_dir / "summary.md").read_text(encoding="utf-8")
+    assert "- contract_pass_rate=n/a" in no_authored
+    assert "- median_submission_created_after_s=n/a" in no_authored
+    assert "- submission_salvage_rate=n/a" in no_authored
+
+    no_timeout_dir = tmp_path / "no-timeout"
+    _write_delivery_attempt(
+        no_timeout_dir,
+        1,
+        agent_status="authored",
+        final_status="prediction_contract_error",
+        agent_timed_out=False,
+        submission_salvaged=False,
+        submission_created_after_s=2.0,
+        contract_status="prediction_contract_error",
+    )
+    write_report(
+        run_dir=no_timeout_dir,
+        manifest=_delivery_manifest(attempts_requested=1),
+        baseline_scores={"driver-position": {"r2": 0.5}},
+        attempts_by_task={
+            "driver-position": [
+                {
+                    "attempt": 1,
+                    "status": "prediction_contract_error",
+                    "scores": {},
+                }
+            ]
+        },
+        hard_cases=[],
+    )
+    no_timeout = (no_timeout_dir / "summary.md").read_text(encoding="utf-8")
+    assert "- submission_salvage_rate=n/a" in no_timeout

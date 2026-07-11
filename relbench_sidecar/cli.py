@@ -19,6 +19,7 @@ from relbench_sidecar import __version__
 from relbench_sidecar.baselines import build_baseline_predictions
 from relbench_sidecar.catalog import TASKS, get_task_definition
 from relbench_sidecar.evaluator import evaluate_baseline, evaluate_predictions
+from relbench_sidecar.interventions import PROFILE_NAMES, get_profile
 from relbench_sidecar.prepare import PreparedTask, load_prepared_task
 from relbench_sidecar.reporting import (
     ATTEMPT_STATUSES,
@@ -116,6 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pilot_parser.add_argument("--agent-timeout-s", type=_positive_int, default=900)
     pilot_parser.add_argument("--prediction-timeout-s", type=_positive_int, default=300)
+    pilot_parser.add_argument("--profile", choices=PROFILE_NAMES, default="baseline")
     pilot_parser.add_argument("--resume", action="store_true")
 
     report_parser = subparsers.add_parser("report")
@@ -658,6 +660,7 @@ def run_pilot(
             raise FileNotFoundError("Nanobot executable not found")
         if run_dir.exists() and any(run_dir.iterdir()) and not args.resume:
             raise ValueError(f"run directory is not empty: {run_dir}")
+        profile = get_profile(args.profile)
 
         task_names = args.tasks.split(",")
         prepared_by_task: dict[str, PreparedTask] = {}
@@ -696,6 +699,8 @@ def run_pilot(
             attempts=args.attempts,
             output_root=args.output_root,
             workspace_root=args.workspace_root,
+            skill_profile=profile.name,
+            skill_cards=profile.skill_cards,
         )
         expected["validation_rows"] = dict(sorted(validation_rows.items()))
         expected["attempt_artifact_hashes"] = {}
@@ -791,7 +796,7 @@ def run_pilot(
                     attempt=attempt,
                     agent_timeout_s=args.agent_timeout_s,
                     prediction_timeout_s=args.prediction_timeout_s,
-                    profile_name="baseline",
+                    profile_name=profile.name,
                     dependencies=dependencies,
                 )
                 task_ledger[str(attempt)] = artifact_hashes
