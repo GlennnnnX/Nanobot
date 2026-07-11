@@ -243,27 +243,27 @@ BDG2_LOAD_SHAPE_DIVERGENCE = "bdg2_temperature_matched_load_shape_divergence"
 
 Use `electricity.csv`, `metadata.csv`, and `weather.csv`. Initial implementation uses raw electricity, one `site_id` per context, and no interpolation. The adapter validates the frozen archive/file hashes once per source instance and caches that result; it must not silently trust a caller-supplied manifest.
 
-- [ ] **Step 1: Write wide-meter adapter RED test**
+- [x] **Step 1: Write wide-meter adapter RED test**
 
 Assert the adapter materializes exactly one half-open `[start,start+84d)` Monday-00:00 nominal-local site context with exactly 2,016 timestamps. It must preserve every raw site electricity column in source-header order, all site metadata rows, and raw horizon weather rows, including missing values; it cannot materialize only the eventual quality cohort. Raw header meters and `metadata.electricity=="Yes"` building IDs must be an exact bijection with one metadata row per meter; every raw meter requires finite positive sqm, while extra non-electric metadata rows are legal distractors. The fixture freezes oracle-side cohort rules: at least `1996/2016` finite values, `exact_zero_count/finite_count<=.01`, no identical finite raw-float run of length 168 (non-finite breaks a run), and non-empty `primaryspaceusage`. Meter denominator is every raw site meter and sqm denominator is all their sqm, including meters excluded from the cohort; unrounded retention must be at least 90% by both metrics and cohort size at least 30. Reject mixed site/timezone contexts and interpolation.
 
-- [ ] **Step 2: Implement adapter and run adapter GREEN**
+- [x] **Step 2: Implement adapter and run adapter GREEN**
 
 Use `timestamp` as timezone-naive nominal-local site time, record that interpretation in the manifest, and never compare simultaneous wall-clock hours across sites. BDG2 publishes 24 rows per date across DST; do not timezone-localize. A future 167/169-hour week is invalid rather than repaired. Freeze lag contexts to `Panther@2016-11-14`, `Panther@2017-06-26`, `Wolf@2017-03-06`, `Fox@2017-09-11`, and `Robin@2017-05-08`; keep `Fox@2017-04-24` as a recorded reserve rather than a sixth base candidate.
 
-- [ ] **Step 3: Write lagged-response oracle RED test**
+- [x] **Step 3: Write lagged-response oracle RED test**
 
 Within an 84-day context, search shock dates only in `[start+27d,end-4d]` inclusive. Each date requires `8×24` finite temperatures across the shock day and previous seven days. Select the maximum absolute difference between shock-day mean temperature and the mean of those seven daily means; ties after round-to-12 choose the earliest date. For every cohort building and `lag_hours in {0,24,48}`, set `post_shock_start = shock_date + 1 day + lag_hours`, yielding the three disjoint next calendar days, and compare it with the dates shifted by 7, 14, 21, and 28 days. Require post-shock `24/24` non-null and `>=23/24` positive; baseline `96/96` non-null and `>=92/96` positive. Define the 84-day reference median using only `24/24` non-null, positive-mean days; require every baseline-day mean at least 50% of it. `baseline_mean` is the arithmetic mean of the four daily means and baseline CV is `stddev_pop(four day means)/mean<=.25`. Preserve the sign of `load_deviation_ratio=post_shock_mean/baseline_mean-1`, but rank by its absolute value; identity is `(building_id,lag_hours)` and winner margin is the absolute-score top-two difference. Return building, shock date, lag hours, and signed ratio; do not use causal-response wording. Each lag must retain at least `max(10, ceil(.5*cohort_size))` rows, total relation at least `ceil(.6*3*cohort_size)`, and winner margin at least `.01`.
 
-- [ ] **Step 4: Implement independent Pandas and DuckDB searches**
+- [x] **Step 4: Implement independent Pandas and DuckDB searches**
 
 Pandas may melt the selected wide columns. DuckDB must independently unpivot the selected context and derive the quality cohort, shock, baselines, all three disjoint response days, winner, and complete candidate relation. DuckDB `UNPIVOT INCLUDE NULLS` is required so all-null meters remain visible to quality diagnostics and non-finite rows break identical-value runs. Quote wide meter identifiers. The implementations may share pure serializers only, never cleaned frames, cohort membership, candidates, or ranking. Lag gate/rank stays round-to-12 but its visible numeric and full relation hash use the frozen `1e-10` cross-engine guard grid from the design spec. Shape uses `ndjson_fixed12_v1`; its exact nine-field row schema, numeric-as-fixed-12-string representation, rounding order, ordering, and bytes are frozen in the design spec. Add a hardcoded golden regression `Fox@2017-06-26 -> 3dc056c607faf02e944dc5aa9237f52357bb4eb5687f09c2cb3c42952921f0b2`; do not generate expected values at test runtime.
 
-- [ ] **Step 5: Write temperature-matched load-shape divergence RED test**
+- [x] **Step 5: Write temperature-matched load-shape divergence RED test**
 
 Freeze contexts to `Fox@2017-06-26`, `Peacock@2017-10-02`, `Robin@2017-02-13`, `Robin@2017-07-10`, and `Panther@2017-08-07`. Split the 84 days into twelve fixed non-overlapping seven-day blocks and align each complete week by nominal-local `hour_of_week=0..167`. A valid week requires every cohort meter to have `168/168` non-null loads and a positive weekly total plus `168/168` finite weather temperatures; otherwise drop the whole week rather than varying the sqm denominator or interpolating. Compute group support once on the fixed cohort: at least three meters and 5% of cohort sqm. Consider every unordered week pair with mean-temperature difference at most 1°C and canonicalize `week_a_start<week_b_start`. Require at least five such distinct pairs before shape gates. Build normalized 168-hour load-shape profiles, then apply `site_tv<=.15`, `group_tv>=.03`, and `excess_tv=group_tv-site_tv>=.015`; require at least ten final relation rows. Identity is `(week_a_start,week_b_start,primaryspaceusage)`. Rank by `excess_tv DESC, group_tv DESC, week_a_start ASC, week_b_start ASC, primaryspaceusage ASC`; margin compares only top-two `excess_tv` and must be at least `.001`. Return site, both week starts, primary use, and excess TV. Add a golden real-context regression for the frozen relation hash.
 
-- [ ] **Step 6: Implement, run GREEN, and commit**
+- [x] **Step 6: Implement, run GREEN, and commit**
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest \

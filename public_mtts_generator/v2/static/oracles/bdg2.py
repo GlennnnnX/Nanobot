@@ -11,7 +11,9 @@ import duckdb
 from hybrid_benchmark.experiment_manifest import canonical_sha256
 from public_mtts_generator.v2.static.contracts import MaterializedBundle, OracleRun
 from public_mtts_generator.v2.static.operators.bdg2 import (
+    BDG2_LOAD_SHAPE_DIVERGENCE,
     BDG2_POST_SHOCK_DEVIATION,
+    ndjson_fixed12_v1,
 )
 
 
@@ -401,6 +403,240 @@ def _execute_post_shock_pandas(bundle: MaterializedBundle) -> OracleRun:
     )
 
 
+def _execute_load_shape_pandas(bundle: MaterializedBundle) -> OracleRun:
+    paths = _bundle_paths(bundle)
+    electricity = pd.read_csv(paths["electricity"])
+    metadata = pd.read_csv(paths["metadata"])
+    weather = pd.read_csv(paths["weather"])
+    if "timestamp" not in electricity.columns:
+        raise ValueError("BDG2 electricity is missing timestamp")
+    timestamps = pd.to_datetime(
+        electricity["timestamp"], errors="coerce", format="mixed"
+    )
+    if timestamps.isna().any() or timestamps.duplicated().any():
+        raise ValueError("BDG2 electricity timestamps must be valid and unique")
+    order = np.argsort(timestamps.to_numpy())
+    electricity = electricity.iloc[order].reset_index(drop=True)
+    timestamps = timestamps.iloc[order].reset_index(drop=True)
+    start = pd.Timestamp(bundle.context["start"])
+    end = pd.Timestamp(bundle.context["end"])
+    expected = pd.date_range(start, end, inclusive="left", freq="h")
+    if len(timestamps) != 2016 or not pd.DatetimeIndex(timestamps).equals(expected):
+        raise ValueError("BDG2 oracle requires exactly 2016 ordered hourly timestamps")
+
+    cohort, diagnostics = _pandas_quality_cohort(electricity, metadata)
+    numeric = diagnostics.pop("numeric")
+    electric_metadata = metadata.loc[
+        metadata["electricity"].astype(str).eq("Yes")
+    ].copy()
+    electric_metadata["building_id"] = electric_metadata["building_id"].astype(str)
+    electric_metadata = electric_metadata.set_index("building_id").loc[cohort]
+    sqm_by_meter = pd.to_numeric(
+        electric_metadata["sqm"], errors="raise"
+    ).astype(float)
+    usage_by_meter = (
+        electric_metadata["primaryspaceusage"].fillna("").astype(str).str.strip()
+    )
+    cohort_sqm = float(sqm_by_meter.sum())
+    group_members: dict[str, list[str]] = {}
+    for meter in cohort:
+        group_members.setdefault(str(usage_by_meter.loc[meter]), []).append(meter)
+    supported_groups = {
+        usage: members
+        for usage, members in group_members.items()
+        if len(members) >= 3
+        and float(sqm_by_meter.loc[members].sum()) / cohort_sqm >= 0.05
+    }
+    if not supported_groups:
+        raise ValueError("BDG2 load-shape context has no supported usage group")
+
+    weather_timestamps = pd.to_datetime(
+        weather["timestamp"], errors="coerce", format="mixed"
+    )
+    weather_temperatures = pd.to_numeric(
+        weather["airTemperature"], errors="coerce"
+    ).to_numpy(float)
+    if weather_timestamps.isna().any():
+        raise ValueError("BDG2 weather contains invalid timestamps")
+    load_values = numeric[cohort].to_numpy(float)
+    week_exclusion_counts = {
+        "meter_completeness": 0,
+        "nonpositive_weekly_total": 0,
+        "weather_completeness": 0,
+    }
+    valid_weeks: list[dict[str, Any]] = []
+    for week_index in range(12):
+        week_start = start + pd.Timedelta(days=7 * week_index)
+        week_end = week_start + pd.Timedelta(days=7)
+        load_mask = timestamps.ge(week_start) & timestamps.lt(week_end)
+        week_loads = load_values[load_mask.to_numpy()]
+        if week_loads.shape != (168, len(cohort)) or not np.isfinite(week_loads).all():
+            week_exclusion_counts["meter_completeness"] += 1
+            continue
+        weekly_totals = np.sum(week_loads, axis=0)
+        if not np.isfinite(weekly_totals).all() or (weekly_totals <= 0).any():
+            week_exclusion_counts["nonpositive_weekly_total"] += 1
+            continue
+        weather_mask = weather_timestamps.ge(week_start) & weather_timestamps.lt(
+            week_end
+        )
+        week_weather_timestamps = weather_timestamps.loc[weather_mask].sort_values()
+        week_temperatures = weather_temperatures[weather_mask.to_numpy()]
+        expected_weather = pd.date_range(week_start, week_end, inclusive="left", freq="h")
+        if (
+            len(week_weather_timestamps) != 168
+            or week_weather_timestamps.duplicated().any()
+            or not pd.DatetimeIndex(week_weather_timestamps).equals(expected_weather)
+            or len(week_temperatures) != 168
+            or not np.isfinite(week_temperatures).all()
+        ):
+            week_exclusion_counts["weather_completeness"] += 1
+            continue
+
+        site_intensity = np.sum(week_loads, axis=1) / cohort_sqm
+        site_profile = site_intensity / float(np.sum(site_intensity))
+        group_profiles: dict[str, np.ndarray] = {}
+        for usage, members in supported_groups.items():
+            member_indices = [cohort.index(meter) for meter in members]
+            group_sqm = float(sqm_by_meter.loc[members].sum())
+            group_intensity = np.sum(week_loads[:, member_indices], axis=1) / group_sqm
+            group_profiles[usage] = group_intensity / float(
+                np.sum(group_intensity)
+            )
+        valid_weeks.append(
+            {
+                "week_start": week_start,
+                "temperature_mean": (
+                    math.fsum(float(value) for value in week_temperatures)
+                    / len(week_temperatures)
+                ),
+                "site_profile": site_profile,
+                "group_profiles": group_profiles,
+            }
+        )
+
+    matched_pairs: list[tuple[dict[str, Any], dict[str, Any], float]] = []
+    for left_index, week_a in enumerate(valid_weeks):
+        for week_b in valid_weeks[left_index + 1 :]:
+            temperature_diff = _round12(
+                abs(week_a["temperature_mean"] - week_b["temperature_mean"])
+            )
+            if temperature_diff <= 1.0:
+                matched_pairs.append((week_a, week_b, temperature_diff))
+    if len(matched_pairs) < 5:
+        raise ValueError("BDG2 load-shape requires at least five matched week pairs")
+
+    shape_exclusion_counts = {"site_tv": 0, "group_tv": 0, "excess_tv": 0}
+    candidates: list[dict[str, Any]] = []
+    for week_a, week_b, temperature_diff in matched_pairs:
+        site_tv = _round12(
+            0.5
+            * math.fsum(
+                float(value)
+                for value in np.abs(
+                    week_a["site_profile"] - week_b["site_profile"]
+                )
+            )
+        )
+        for usage, members in sorted(supported_groups.items()):
+            group_tv = _round12(
+                0.5
+                * math.fsum(
+                    float(value)
+                    for value in np.abs(
+                        week_a["group_profiles"][usage]
+                        - week_b["group_profiles"][usage]
+                    )
+                )
+            )
+            excess_tv = _round12(group_tv - site_tv)
+            if site_tv > 0.15:
+                shape_exclusion_counts["site_tv"] += 1
+                continue
+            if group_tv < 0.03:
+                shape_exclusion_counts["group_tv"] += 1
+                continue
+            if excess_tv < 0.015:
+                shape_exclusion_counts["excess_tv"] += 1
+                continue
+            candidates.append(
+                {
+                    "week_a_start": week_a["week_start"].date().isoformat(),
+                    "week_b_start": week_b["week_start"].date().isoformat(),
+                    "primaryspaceusage": usage,
+                    "temperature_diff": temperature_diff,
+                    "site_tv": site_tv,
+                    "group_tv": group_tv,
+                    "excess_tv": excess_tv,
+                    "group_sqm_share": _round12(
+                        float(sqm_by_meter.loc[members].sum()) / cohort_sqm
+                    ),
+                    "group_meter_count": len(members),
+                }
+            )
+    if len(candidates) < 10:
+        raise ValueError("BDG2 load-shape requires at least ten final rows")
+    candidates.sort(
+        key=lambda row: (
+            -row["excess_tv"],
+            -row["group_tv"],
+            row["week_a_start"],
+            row["week_b_start"],
+            row["primaryspaceusage"],
+        )
+    )
+    winner, runner = candidates[:2]
+    winner_margin = _round12(winner["excess_tv"] - runner["excess_tv"])
+    if winner_margin < 0.001:
+        raise ValueError("BDG2 load-shape winner margin below 0.001")
+    relation_inputs = [
+        {key: row[key] for key in (
+            "week_a_start",
+            "week_b_start",
+            "primaryspaceusage",
+            "temperature_diff",
+            "site_tv",
+            "group_tv",
+            "group_sqm_share",
+            "group_meter_count",
+        )}
+        for row in candidates
+    ]
+    _, relation_hash = ndjson_fixed12_v1(relation_inputs)
+    full_answer = {
+        "site_id": str(bundle.context["site_id"]),
+        "week_a_start": winner["week_a_start"],
+        "week_b_start": winner["week_b_start"],
+        "primaryspaceusage": winner["primaryspaceusage"],
+        "excess_tv": winner["excess_tv"],
+        **diagnostics,
+        "valid_week_count": len(valid_weeks),
+        "week_exclusion_counts": week_exclusion_counts,
+        "supported_group_count": len(supported_groups),
+        "temperature_matched_pair_count": len(matched_pairs),
+        "shape_exclusion_counts": shape_exclusion_counts,
+        "candidate_count": len(candidates),
+        "winner_margin": winner_margin,
+        "candidate_relation_sha256": relation_hash,
+    }
+    return OracleRun(
+        full_answer=full_answer,
+        candidate_count=len(candidates),
+        winner_key=(
+            winner["week_a_start"],
+            winner["week_b_start"],
+            winner["primaryspaceusage"],
+        ),
+        runner_up_key=(
+            runner["week_a_start"],
+            runner["week_b_start"],
+            runner["primaryspaceusage"],
+        ),
+        winner_margin=winner_margin,
+        candidate_relation_sha256=relation_hash,
+    )
+
+
 def _sql_literal(path: Path) -> str:
     return "'" + str(path).replace("'", "''") + "'"
 
@@ -452,7 +688,9 @@ def _execute_post_shock_duckdb(bundle: MaterializedBundle) -> OracleRun:
         connection.execute(
             f"""
             CREATE TEMP TABLE metadata_raw AS
-            SELECT * FROM read_csv_auto({_sql_literal(paths['metadata'])}, header=true)
+            SELECT * FROM read_csv_auto(
+                {_sql_literal(paths['metadata'])}, header=true, all_varchar=true
+            )
             """
         )
         connection.execute(
@@ -483,7 +721,7 @@ def _execute_post_shock_duckdb(bundle: MaterializedBundle) -> OracleRun:
             SELECT CAST(building_id AS VARCHAR), CAST(sqm AS DOUBLE),
                    coalesce(trim(CAST(primaryspaceusage AS VARCHAR)), '')
             FROM metadata_raw
-            WHERE lower(CAST(electricity AS VARCHAR)) IN ('yes', 'true', '1')
+            WHERE CAST(electricity AS VARCHAR) = 'Yes'
             ORDER BY CAST(building_id AS VARCHAR)
             """
         ).fetchall()
@@ -553,7 +791,7 @@ def _execute_post_shock_duckdb(bundle: MaterializedBundle) -> OracleRun:
             FROM aggregates a
             JOIN metadata_raw m
               ON CAST(m.building_id AS VARCHAR) = a.building_id
-             AND lower(CAST(m.electricity AS VARCHAR)) IN ('yes', 'true', '1')
+             AND CAST(m.electricity AS VARCHAR) = 'Yes'
                 LEFT JOIN longest_runs r ON r.building_id = a.building_id
             """
         )
@@ -819,11 +1057,581 @@ def _execute_post_shock_duckdb(bundle: MaterializedBundle) -> OracleRun:
         connection.close()
 
 
+def _execute_load_shape_duckdb(bundle: MaterializedBundle) -> OracleRun:
+    paths = _bundle_paths(bundle)
+    connection = duckdb.connect(":memory:")
+    try:
+        electricity_source = (
+            f"read_csv_auto({_sql_literal(paths['electricity'])}, header=true)"
+        )
+        description = connection.execute(
+            f"DESCRIBE SELECT * FROM {electricity_source}"
+        ).fetchall()
+        columns = [str(row[0]) for row in description]
+        if not columns or columns[0] != "timestamp":
+            raise ValueError("BDG2 electricity is missing timestamp")
+        raw_meters = columns[1:]
+        if not raw_meters or len(raw_meters) != len(set(raw_meters)):
+            raise ValueError("BDG2 electricity raw meter header is invalid")
+        quoted_meters = ",".join(_sql_identifier(meter) for meter in raw_meters)
+        typed_meter_columns = ",".join(
+            f"TRY_CAST({_sql_identifier(meter)} AS DOUBLE) AS {_sql_identifier(meter)}"
+            for meter in raw_meters
+        )
+        connection.execute(
+            f"""
+            CREATE TEMP TABLE electricity_raw AS
+            SELECT CAST(timestamp AS TIMESTAMP) AS timestamp,
+                   {typed_meter_columns}
+            FROM {electricity_source}
+            """
+        )
+        connection.execute(
+            f"""
+            CREATE TEMP TABLE electricity_long AS
+            SELECT timestamp, building_id, CAST(load AS DOUBLE) AS load
+            FROM electricity_raw
+            UNPIVOT INCLUDE NULLS (load FOR building_id IN ({quoted_meters}))
+            """
+        )
+        connection.execute(
+            f"""
+            CREATE TEMP TABLE metadata_raw AS
+            SELECT *
+            FROM read_csv_auto(
+                {_sql_literal(paths['metadata'])}, header=true, all_varchar=true
+            )
+            """
+        )
+        connection.execute(
+            f"""
+            CREATE TEMP TABLE weather_raw AS
+            SELECT CAST(timestamp AS TIMESTAMP) AS timestamp,
+                   TRY_CAST(airTemperature AS DOUBLE) AS temperature
+            FROM read_csv_auto({_sql_literal(paths['weather'])}, header=true)
+            """
+        )
+
+        timestamp_rows = connection.execute(
+            "SELECT timestamp FROM electricity_raw ORDER BY timestamp"
+        ).fetchall()
+        timestamps = pd.DatetimeIndex([pd.Timestamp(row[0]) for row in timestamp_rows])
+        start = pd.Timestamp(bundle.context["start"])
+        end = pd.Timestamp(bundle.context["end"])
+        expected = pd.date_range(start, end, inclusive="left", freq="h")
+        if len(timestamps) != 2016 or not timestamps.equals(expected):
+            raise ValueError("BDG2 oracle requires exactly 2016 ordered hourly timestamps")
+
+        metadata_rows = connection.execute(
+            """
+            SELECT CAST(building_id AS VARCHAR), CAST(sqm AS DOUBLE),
+                   coalesce(trim(CAST(primaryspaceusage AS VARCHAR)), '')
+            FROM metadata_raw
+            WHERE CAST(electricity AS VARCHAR) = 'Yes'
+            ORDER BY CAST(building_id AS VARCHAR)
+            """
+        ).fetchall()
+        metadata_ids = [str(row[0]) for row in metadata_rows]
+        if len(metadata_ids) != len(set(metadata_ids)) or set(metadata_ids) != set(
+            raw_meters
+        ):
+            raise ValueError(
+                "BDG2 raw meters and electricity metadata require exact bijection"
+            )
+        metadata_by_meter = {
+            str(building_id): (float(sqm), str(usage or ""))
+            for building_id, sqm, usage in metadata_rows
+        }
+        if any(
+            not math.isfinite(sqm) or sqm <= 0
+            for sqm, _ in metadata_by_meter.values()
+        ):
+            raise ValueError("BDG2 raw meters require positive finite sqm")
+
+        connection.execute(
+            """
+            CREATE TEMP TABLE load_marked_shape AS
+            WITH previous AS (
+                SELECT building_id, timestamp, load,
+                       lag(load) OVER (
+                           PARTITION BY building_id ORDER BY timestamp
+                       ) AS previous_load
+                FROM electricity_long
+            ), boundaries AS (
+                SELECT *,
+                       CASE
+                           WHEN NOT coalesce(isfinite(load), false) THEN 1
+                           WHEN NOT coalesce(isfinite(previous_load), false) THEN 1
+                           WHEN load <> previous_load THEN 1
+                           ELSE 0
+                       END AS new_run
+                FROM previous
+            )
+            SELECT *,
+                   sum(new_run) OVER (
+                       PARTITION BY building_id ORDER BY timestamp
+                       ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                   ) AS run_id
+            FROM boundaries
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE meter_quality_shape AS
+            WITH aggregates AS (
+                SELECT building_id,
+                       count(*) FILTER (
+                           WHERE coalesce(isfinite(load), false)
+                       ) AS finite_count,
+                       count(*) FILTER (
+                           WHERE coalesce(isfinite(load), false) AND load = 0
+                       ) AS zero_count
+                FROM electricity_long
+                GROUP BY building_id
+            ), run_lengths AS (
+                SELECT building_id, run_id, count(*) AS run_length
+                FROM load_marked_shape
+                WHERE coalesce(isfinite(load), false)
+                GROUP BY building_id, run_id
+            ), longest_runs AS (
+                SELECT building_id, max(run_length) AS longest_run
+                FROM run_lengths
+                GROUP BY building_id
+            )
+            SELECT a.building_id, a.finite_count, a.zero_count,
+                   coalesce(r.longest_run, 0) AS longest_run,
+                   CAST(m.sqm AS DOUBLE) AS sqm,
+                   coalesce(trim(CAST(m.primaryspaceusage AS VARCHAR)), '') AS usage
+            FROM aggregates a
+            JOIN metadata_raw m
+              ON CAST(m.building_id AS VARCHAR) = a.building_id
+             AND CAST(m.electricity AS VARCHAR) = 'Yes'
+            LEFT JOIN longest_runs r ON r.building_id = a.building_id
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE cohort_shape AS
+            SELECT building_id, sqm, usage
+            FROM meter_quality_shape
+            WHERE finite_count >= 1996
+              AND CAST(zero_count AS DOUBLE) / finite_count <= 0.01
+              AND longest_run < 168
+              AND usage <> ''
+            """
+        )
+        exclusion_row = connection.execute(
+            """
+            SELECT count(*) FILTER (WHERE finite_count < 1996),
+                   count(*) FILTER (
+                       WHERE finite_count = 0
+                          OR CAST(zero_count AS DOUBLE) / finite_count > 0.01
+                   ),
+                   count(*) FILTER (WHERE longest_run >= 168),
+                   count(*) FILTER (WHERE usage = '')
+            FROM meter_quality_shape
+            """
+        ).fetchone()
+        cohort_exclusion_counts = {
+            "finite_count": int(exclusion_row[0]),
+            "zero_share": int(exclusion_row[1]),
+            "identical_run": int(exclusion_row[2]),
+            "primaryspaceusage": int(exclusion_row[3]),
+        }
+        cohort_size, cohort_sqm = connection.execute(
+            "SELECT count(*), fsum(sqm) FROM cohort_shape"
+        ).fetchone()
+        cohort_size = int(cohort_size)
+        cohort_sqm = float(cohort_sqm)
+        raw_sqm = float(sum(sqm for sqm, _ in metadata_by_meter.values()))
+        meter_retention_raw = cohort_size / len(raw_meters)
+        sqm_retention_raw = cohort_sqm / raw_sqm
+        if meter_retention_raw < 0.9 or sqm_retention_raw < 0.9:
+            raise ValueError("BDG2 quality cohort retention below 0.9")
+        if cohort_size < 30:
+            raise ValueError("BDG2 quality cohort requires at least 30 meters")
+
+        connection.execute(
+            """
+            CREATE TEMP TABLE supported_groups_shape AS
+            SELECT usage, count(*) AS group_meter_count,
+                   fsum(sqm) AS group_sqm,
+                   fsum(sqm) / (SELECT fsum(sqm) FROM cohort_shape) AS sqm_share
+            FROM cohort_shape
+            GROUP BY usage
+            HAVING count(*) >= 3
+               AND fsum(sqm) / (SELECT fsum(sqm) FROM cohort_shape) >= 0.05
+            """
+        )
+        supported_group_count = int(
+            connection.execute(
+                "SELECT count(*) FROM supported_groups_shape"
+            ).fetchone()[0]
+        )
+        if supported_group_count == 0:
+            raise ValueError("BDG2 load-shape context has no supported usage group")
+
+        connection.execute(
+            """
+            CREATE TEMP TABLE weeks_shape AS
+            SELECT week_index,
+                   CAST(? AS TIMESTAMP)
+                       + week_index * INTERVAL '7 days' AS week_start,
+                   CAST(? AS TIMESTAMP)
+                       + (week_index + 1) * INTERVAL '7 days' AS week_end
+            FROM range(12) AS values(week_index)
+            """,
+            [start.isoformat(), start.isoformat()],
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE meter_week_shape AS
+            SELECT w.week_index, c.building_id,
+                   count(e.timestamp) AS row_count,
+                   count(*) FILTER (
+                       WHERE coalesce(isfinite(e.load), false)
+                   ) AS finite_count,
+                   fsum(e.load) FILTER (
+                       WHERE coalesce(isfinite(e.load), false)
+                   ) AS weekly_total
+            FROM weeks_shape w
+            CROSS JOIN cohort_shape c
+            LEFT JOIN electricity_long e
+              ON e.building_id = c.building_id
+             AND e.timestamp >= w.week_start
+             AND e.timestamp < w.week_end
+            GROUP BY w.week_index, c.building_id
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE meter_week_audit_shape AS
+            SELECT week_index,
+                   count(*) FILTER (
+                       WHERE row_count <> 168 OR finite_count <> 168
+                   ) AS incomplete_meter_count,
+                   count(*) FILTER (
+                       WHERE row_count = 168
+                         AND finite_count = 168
+                         AND (
+                             NOT coalesce(isfinite(weekly_total), false)
+                             OR weekly_total <= 0
+                         )
+                   ) AS nonpositive_meter_count
+            FROM meter_week_shape
+            GROUP BY week_index
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE weather_week_shape AS
+            SELECT w.week_index,
+                   count(r.timestamp) AS row_count,
+                   count(DISTINCT r.timestamp) AS distinct_count,
+                   count(*) FILTER (
+                       WHERE r.timestamp = date_trunc('hour', r.timestamp)
+                   ) AS aligned_count,
+                   count(*) FILTER (
+                       WHERE coalesce(isfinite(r.temperature), false)
+                   ) AS finite_count,
+                   fsum(r.temperature) FILTER (
+                       WHERE coalesce(isfinite(r.temperature), false)
+                   ) / 168.0 AS temperature_mean
+            FROM weeks_shape w
+            LEFT JOIN weather_raw r
+              ON r.timestamp >= w.week_start
+             AND r.timestamp < w.week_end
+            GROUP BY w.week_index
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE week_audit_shape AS
+            SELECT w.week_index, w.week_start, w.week_end,
+                   weather.temperature_mean,
+                   CASE
+                       WHEN meter.incomplete_meter_count > 0
+                           THEN 'meter_completeness'
+                       WHEN meter.nonpositive_meter_count > 0
+                           THEN 'nonpositive_weekly_total'
+                       WHEN weather.row_count <> 168
+                         OR weather.distinct_count <> 168
+                         OR weather.aligned_count <> 168
+                         OR weather.finite_count <> 168
+                           THEN 'weather_completeness'
+                       ELSE 'eligible'
+                   END AS status
+            FROM weeks_shape w
+            JOIN meter_week_audit_shape meter USING (week_index)
+            JOIN weather_week_shape weather USING (week_index)
+            """
+        )
+        week_status_row = connection.execute(
+            """
+            SELECT count(*) FILTER (WHERE status = 'meter_completeness'),
+                   count(*) FILTER (WHERE status = 'nonpositive_weekly_total'),
+                   count(*) FILTER (WHERE status = 'weather_completeness'),
+                   count(*) FILTER (WHERE status = 'eligible')
+            FROM week_audit_shape
+            """
+        ).fetchone()
+        week_exclusion_counts = {
+            "meter_completeness": int(week_status_row[0]),
+            "nonpositive_weekly_total": int(week_status_row[1]),
+            "weather_completeness": int(week_status_row[2]),
+        }
+        valid_week_count = int(week_status_row[3])
+        connection.execute(
+            """
+            CREATE TEMP TABLE valid_weeks_shape AS
+            SELECT week_index, week_start, week_end, temperature_mean
+            FROM week_audit_shape
+            WHERE status = 'eligible'
+            """
+        )
+
+        connection.execute(
+            """
+            CREATE TEMP TABLE site_hour_intensity_shape AS
+            SELECT w.week_index,
+                   date_diff('hour', w.week_start, e.timestamp) AS hour_of_week,
+                   fsum(e.load) / (SELECT fsum(sqm) FROM cohort_shape) AS intensity
+            FROM valid_weeks_shape w
+            JOIN electricity_long e
+              ON e.timestamp >= w.week_start AND e.timestamp < w.week_end
+            JOIN cohort_shape c ON c.building_id = e.building_id
+            GROUP BY w.week_index, hour_of_week
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE site_profiles_shape AS
+            SELECT week_index, hour_of_week,
+                   intensity
+                       / fsum(intensity) OVER (PARTITION BY week_index) AS profile
+            FROM site_hour_intensity_shape
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE group_hour_intensity_shape AS
+            SELECT w.week_index, c.usage,
+                   date_diff('hour', w.week_start, e.timestamp) AS hour_of_week,
+                   fsum(e.load) / max(g.group_sqm) AS intensity
+            FROM valid_weeks_shape w
+            JOIN electricity_long e
+              ON e.timestamp >= w.week_start AND e.timestamp < w.week_end
+            JOIN cohort_shape c ON c.building_id = e.building_id
+            JOIN supported_groups_shape g ON g.usage = c.usage
+            GROUP BY w.week_index, c.usage, hour_of_week
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE group_profiles_shape AS
+            SELECT week_index, usage, hour_of_week,
+                   intensity / fsum(intensity) OVER (
+                       PARTITION BY week_index, usage
+                   ) AS profile
+            FROM group_hour_intensity_shape
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE matched_pairs_shape AS
+            SELECT a.week_index AS week_a_index,
+                   b.week_index AS week_b_index,
+                   CAST(a.week_start AS DATE) AS week_a_start,
+                   CAST(b.week_start AS DATE) AS week_b_start,
+                   round(abs(a.temperature_mean - b.temperature_mean), 12)
+                       AS temperature_diff
+            FROM valid_weeks_shape a
+            JOIN valid_weeks_shape b ON a.week_start < b.week_start
+            WHERE round(abs(a.temperature_mean - b.temperature_mean), 12) <= 1.0
+            """
+        )
+        matched_pair_count = int(
+            connection.execute(
+                "SELECT count(*) FROM matched_pairs_shape"
+            ).fetchone()[0]
+        )
+        if matched_pair_count < 5:
+            raise ValueError("BDG2 load-shape requires at least five matched week pairs")
+
+        connection.execute(
+            """
+            CREATE TEMP TABLE site_tv_shape AS
+            SELECT pairs.week_a_index, pairs.week_b_index,
+                   pairs.week_a_start, pairs.week_b_start,
+                   pairs.temperature_diff,
+                   round(0.5 * fsum(abs(a.profile - b.profile)), 12) AS site_tv
+            FROM matched_pairs_shape pairs
+            JOIN site_profiles_shape a
+              ON a.week_index = pairs.week_a_index
+            JOIN site_profiles_shape b
+              ON b.week_index = pairs.week_b_index
+             AND b.hour_of_week = a.hour_of_week
+            GROUP BY pairs.week_a_index, pairs.week_b_index,
+                     pairs.week_a_start, pairs.week_b_start,
+                     pairs.temperature_diff
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE group_tv_shape AS
+            SELECT pairs.week_a_index, pairs.week_b_index,
+                   pairs.week_a_start, pairs.week_b_start,
+                   a.usage,
+                   round(0.5 * fsum(abs(a.profile - b.profile)), 12) AS group_tv,
+                   max(groups.group_meter_count) AS group_meter_count,
+                   round(max(groups.sqm_share), 12) AS group_sqm_share
+            FROM matched_pairs_shape pairs
+            JOIN group_profiles_shape a
+              ON a.week_index = pairs.week_a_index
+            JOIN group_profiles_shape b
+              ON b.week_index = pairs.week_b_index
+             AND b.usage = a.usage
+             AND b.hour_of_week = a.hour_of_week
+            JOIN supported_groups_shape groups ON groups.usage = a.usage
+            GROUP BY pairs.week_a_index, pairs.week_b_index,
+                     pairs.week_a_start, pairs.week_b_start, a.usage
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE shape_audit AS
+            WITH metrics AS (
+                SELECT site.week_a_start, site.week_b_start,
+                       groups.usage AS primaryspaceusage,
+                       site.temperature_diff, site.site_tv,
+                       groups.group_tv, groups.group_sqm_share,
+                       groups.group_meter_count,
+                       round(groups.group_tv - site.site_tv, 12) AS excess_tv
+                FROM site_tv_shape site
+                JOIN group_tv_shape groups
+                  ON groups.week_a_index = site.week_a_index
+                 AND groups.week_b_index = site.week_b_index
+            )
+            SELECT *,
+                   CASE
+                       WHEN site_tv > 0.15 THEN 'site_tv'
+                       WHEN group_tv < 0.03 THEN 'group_tv'
+                       WHEN excess_tv < 0.015 THEN 'excess_tv'
+                       ELSE 'eligible'
+                   END AS status
+            FROM metrics
+            """
+        )
+        shape_status_row = connection.execute(
+            """
+            SELECT count(*) FILTER (WHERE status = 'site_tv'),
+                   count(*) FILTER (WHERE status = 'group_tv'),
+                   count(*) FILTER (WHERE status = 'excess_tv')
+            FROM shape_audit
+            """
+        ).fetchone()
+        shape_exclusion_counts = {
+            "site_tv": int(shape_status_row[0]),
+            "group_tv": int(shape_status_row[1]),
+            "excess_tv": int(shape_status_row[2]),
+        }
+        relation_rows = connection.execute(
+            """
+            SELECT CAST(week_a_start AS VARCHAR),
+                   CAST(week_b_start AS VARCHAR),
+                   primaryspaceusage, temperature_diff, site_tv, group_tv,
+                   excess_tv, group_sqm_share, group_meter_count
+            FROM shape_audit
+            WHERE status = 'eligible'
+            ORDER BY excess_tv DESC, group_tv DESC,
+                     week_a_start ASC, week_b_start ASC,
+                     primaryspaceusage ASC
+            """
+        ).fetchall()
+        candidates = [
+            {
+                "week_a_start": str(row[0]),
+                "week_b_start": str(row[1]),
+                "primaryspaceusage": str(row[2]),
+                "temperature_diff": _round12(row[3]),
+                "site_tv": _round12(row[4]),
+                "group_tv": _round12(row[5]),
+                "excess_tv": _round12(row[6]),
+                "group_sqm_share": _round12(row[7]),
+                "group_meter_count": int(row[8]),
+            }
+            for row in relation_rows
+        ]
+        if len(candidates) < 10:
+            raise ValueError("BDG2 load-shape requires at least ten final rows")
+        winner, runner = candidates[:2]
+        winner_margin = _round12(winner["excess_tv"] - runner["excess_tv"])
+        if winner_margin < 0.001:
+            raise ValueError("BDG2 load-shape winner margin below 0.001")
+        relation_inputs = [
+            {
+                key: row[key]
+                for key in (
+                    "week_a_start",
+                    "week_b_start",
+                    "primaryspaceusage",
+                    "temperature_diff",
+                    "site_tv",
+                    "group_tv",
+                    "group_sqm_share",
+                    "group_meter_count",
+                )
+            }
+            for row in candidates
+        ]
+        _, relation_hash = ndjson_fixed12_v1(relation_inputs)
+        full_answer = {
+            "site_id": str(bundle.context["site_id"]),
+            "week_a_start": winner["week_a_start"],
+            "week_b_start": winner["week_b_start"],
+            "primaryspaceusage": winner["primaryspaceusage"],
+            "excess_tv": winner["excess_tv"],
+            "raw_meter_count": len(raw_meters),
+            "cohort_size": cohort_size,
+            "meter_retention": _round12(meter_retention_raw),
+            "sqm_retention": _round12(sqm_retention_raw),
+            "cohort_exclusion_counts": cohort_exclusion_counts,
+            "valid_week_count": valid_week_count,
+            "week_exclusion_counts": week_exclusion_counts,
+            "supported_group_count": supported_group_count,
+            "temperature_matched_pair_count": matched_pair_count,
+            "shape_exclusion_counts": shape_exclusion_counts,
+            "candidate_count": len(candidates),
+            "winner_margin": winner_margin,
+            "candidate_relation_sha256": relation_hash,
+        }
+        return OracleRun(
+            full_answer=full_answer,
+            candidate_count=len(candidates),
+            winner_key=(
+                winner["week_a_start"],
+                winner["week_b_start"],
+                winner["primaryspaceusage"],
+            ),
+            runner_up_key=(
+                runner["week_a_start"],
+                runner["week_b_start"],
+                runner["primaryspaceusage"],
+            ),
+            winner_margin=winner_margin,
+            candidate_relation_sha256=relation_hash,
+        )
+    finally:
+        connection.close()
+
+
 def execute_bdg2_pandas(
     operator_family: str, bundle: MaterializedBundle
 ) -> OracleRun:
     if operator_family == BDG2_POST_SHOCK_DEVIATION:
         return _execute_post_shock_pandas(bundle)
+    if operator_family == BDG2_LOAD_SHAPE_DIVERGENCE:
+        return _execute_load_shape_pandas(bundle)
     raise ValueError(f"unknown or unsupported BDG2 operator family: {operator_family}")
 
 
@@ -832,4 +1640,6 @@ def execute_bdg2_duckdb(
 ) -> OracleRun:
     if operator_family == BDG2_POST_SHOCK_DEVIATION:
         return _execute_post_shock_duckdb(bundle)
+    if operator_family == BDG2_LOAD_SHAPE_DIVERGENCE:
+        return _execute_load_shape_duckdb(bundle)
     raise ValueError(f"unknown or unsupported BDG2 operator family: {operator_family}")

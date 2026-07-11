@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -28,15 +29,61 @@ def _write_bdg2_fixture(root: Path) -> Path:
     ].tolist()
     # Valid anti-sentinel edge: two equal runs that would total 168 are split
     # by one non-finite value, which must break rather than bridge the run.
-    electricity.loc[lag_positions[:80], "Fox_meter_29"] = 777.0
-    electricity.loc[lag_positions[80], "Fox_meter_29"] = float("nan")
-    electricity.loc[lag_positions[81:168], "Fox_meter_29"] = 777.0
+    split_run_start = len(lag_positions) - 168
+    electricity.loc[
+        lag_positions[split_run_start : split_run_start + 80], "Fox_meter_29"
+    ] = 777.0
+    electricity.loc[
+        lag_positions[split_run_start + 80], "Fox_meter_29"
+    ] = float("nan")
+    electricity.loc[
+        lag_positions[split_run_start + 81 :], "Fox_meter_29"
+    ] = 777.0
     # Three quality-cohort rejects: insufficient finite values + empty usage,
     # exact-zero share over the finite denominator, and a 168-hour sentinel.
-    electricity.loc[lag_positions[:20], "Fox_meter_30"] = float("nan")
-    electricity.loc[lag_positions[20], "Fox_meter_30"] = float("inf")
+    electricity.loc[lag_positions[168:188], "Fox_meter_30"] = float("nan")
+    electricity.loc[lag_positions[188], "Fox_meter_30"] = float("inf")
     electricity.loc[lag_positions[:21], "Fox_meter_31"] = 0.0
     electricity.loc[lag_positions[:168], "Fox_meter_32"] = 888.0
+
+    # Shape fixture: weeks 2..10 have complementary Office/Education
+    # half-week profiles. Their site profile cancels, while the two supported
+    # groups diverge by different amounts. Retail remains an unsupported
+    # two-meter distractor. A single missing cohort value invalidates week 1.
+    shape_start = pd.Timestamp("2017-06-26")
+    coefficients = (-0.32, -0.20, -0.10, -0.02, 0.06, 0.14, 0.22, 0.30, 0.38)
+    for week_offset, coefficient in enumerate(coefficients, start=2):
+        week_start = shape_start + pd.Timedelta(days=7 * week_offset)
+        for hour_offset in range(168):
+            timestamp = week_start + pd.Timedelta(hours=hour_offset)
+            row = electricity.index[timestamps == timestamp][0]
+            sign = 1.0 if hour_offset < 84 else -1.0
+            for meter_index in range(15):
+                electricity.loc[row, f"Fox_meter_{meter_index:02d}"] = (
+                    100.0 * (1.0 + coefficient * sign)
+                )
+            for meter_index in range(15, 28):
+                electricity.loc[row, f"Fox_meter_{meter_index:02d}"] = (
+                    100.0 * (1.0 - (15.0 / 13.0) * coefficient * sign)
+                )
+            for meter_index in range(28, 30):
+                electricity.loc[row, f"Fox_meter_{meter_index:02d}"] = 100.0 + (
+                    0.01 if hour_offset % 2 else 0.0
+                )
+    # Common site-wide half-week effects exercise the site-TV and excess-TV
+    # gates without changing the two extreme group-divergence winners.
+    for week_start, amplitude in (
+        (pd.Timestamp("2017-07-31"), 0.40),
+        (pd.Timestamp("2017-08-07"), 0.08),
+    ):
+        for hour_offset in range(168):
+            timestamp = week_start + pd.Timedelta(hours=hour_offset)
+            row = electricity.index[timestamps == timestamp][0]
+            factor = 1.0 + amplitude if hour_offset < 84 else 1.0 - amplitude
+            for meter_index in range(30):
+                electricity.loc[row, f"Fox_meter_{meter_index:02d}"] *= factor
+    missing_shape_hour = timestamps == pd.Timestamp("2017-07-04 00:00:00")
+    electricity.loc[missing_shape_hour, "Fox_meter_00"] = float("nan")
 
     def scale_day(meter_id: str, date: str, factor: float) -> None:
         mask = timestamps.normalize() == pd.Timestamp(date)
@@ -59,7 +106,17 @@ def _write_bdg2_fixture(root: Path) -> Path:
             {
                 "building_id": meter_id,
                 "site_id": "Fox",
-                "primaryspaceusage": "Office" if index < 15 else "Education",
+                "primaryspaceusage": (
+                    "Office"
+                    if index < 15
+                    else "Education"
+                    if index < 28
+                    else "Retail"
+                    if index < 30
+                    else "Storage"
+                    if index == 31
+                    else "Parking"
+                ),
                 "sqm": 100.0,
                 "timezone": "US/Mountain",
                 "electricity": "Yes",
@@ -74,6 +131,14 @@ def _write_bdg2_fixture(root: Path) -> Path:
                 "sqm": 50.0,
                 "timezone": "US/Mountain",
                 "electricity": "No",
+            },
+            {
+                "building_id": "Fox_truthy_distractor",
+                "site_id": "Fox",
+                "primaryspaceusage": "Parking",
+                "sqm": 50.0,
+                "timezone": "US/Mountain",
+                "electricity": "true",
             },
             {
                 "building_id": "Wolf_non_electric_distractor",
@@ -106,6 +171,14 @@ def _write_bdg2_fixture(root: Path) -> Path:
         pd.to_datetime(weather["timestamp"]).dt.normalize().eq("2017-10-22"),
         "airTemperature",
     ] = 230.0 / 7.0
+    boundary_week = (weather["timestamp"] >= pd.Timestamp("2017-08-28")) & (
+        weather["timestamp"] < pd.Timestamp("2017-09-04")
+    )
+    unmatched_week = (weather["timestamp"] >= pd.Timestamp("2017-09-11")) & (
+        weather["timestamp"] < pd.Timestamp("2017-09-18")
+    )
+    weather.loc[boundary_week, "airTemperature"] = 11.0000000000004
+    weather.loc[unmatched_week, "airTemperature"] = 12.1
     weather.loc[17, "cloudCoverage"] = None
     # A duplicate timestamp with a null temperature is source evidence that the
     # adapter must preserve rather than interpolate or silently aggregate.
@@ -207,8 +280,9 @@ def test_bdg2_adapter_materializes_full_wide_site_context(
     assert set(scoped_metadata["building_id"]) == {
         *raw_header[1:],
         "Fox_non_electric_distractor",
+        "Fox_truthy_distractor",
     }
-    assert len(scoped_metadata) == 34
+    assert len(scoped_metadata) == 35
 
     scoped_weather = pd.read_csv(bundle.bundle_dir / bundle.table_roles["weather"])
     assert len(scoped_weather) == 2017
@@ -530,7 +604,7 @@ def test_bdg2_post_shock_metadata_and_question_contract(
     adapter = BDG2Adapter(bdg2_source)
     register_bdg2(adapter)
     assert DATASET_REGISTRY == {"bdg2": adapter}
-    assert OPERATOR_REGISTRY == {BDG2_POST_SHOCK_DEVIATION: BDG2_POST_SHOCK_METADATA}
+    assert OPERATOR_REGISTRY[BDG2_POST_SHOCK_DEVIATION] is BDG2_POST_SHOCK_METADATA
 
 
 def _materialize_lag_fixture(
@@ -704,3 +778,245 @@ def test_bdg2_lag_hash_guard_grid_covers_observed_noise_not_real_change() -> Non
     assert _lag_relation_sha256([row]) == _lag_relation_sha256([sub_guard_noise])
     assert _lag_relation_sha256([row]) != _lag_relation_sha256([meaningful_change])
     assert _answer_numeric(0.537302709342) == _answer_numeric(0.537302709343)
+
+
+def _materialize_shape_fixture(source: Path, output_dir: Path):
+    from public_mtts_generator.v2.static.datasets.bdg2 import BDG2Adapter
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_LOAD_SHAPE_DIVERGENCE,
+    )
+
+    adapter = BDG2Adapter(source)
+    context = next(
+        row
+        for row in adapter.contexts(BDG2_LOAD_SHAPE_DIVERGENCE)
+        if row["site_id"] == "Fox" and row["start"] == "2017-06-26"
+    )
+    return adapter.materialize(BDG2_LOAD_SHAPE_DIVERGENCE, context, output_dir)
+
+
+def test_bdg2_load_shape_pandas_covers_week_pair_group_and_rank_gates(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_LOAD_SHAPE_DIVERGENCE,
+        BDG2_LOAD_SHAPE_METADATA,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import execute_bdg2_pandas
+
+    bundle = _materialize_shape_fixture(bdg2_source, tmp_path / "shape-bundle")
+    primary = execute_bdg2_pandas(BDG2_LOAD_SHAPE_DIVERGENCE, bundle)
+
+    assert primary.winner_key == (
+        "2017-07-10",
+        "2017-09-04",
+        "Education",
+    )
+    assert primary.runner_up_key == (
+        "2017-07-10",
+        "2017-08-28",
+        "Education",
+    )
+    assert primary.winner_margin == 0.046153846154
+    assert primary.candidate_count == 53
+    assert primary.full_answer["site_id"] == "Fox"
+    assert primary.full_answer["week_a_start"] == "2017-07-10"
+    assert primary.full_answer["week_b_start"] == "2017-09-04"
+    assert primary.full_answer["primaryspaceusage"] == "Education"
+    assert primary.full_answer["excess_tv"] == 0.403846153846
+    assert primary.full_answer["raw_meter_count"] == 33
+    assert primary.full_answer["cohort_size"] == 30
+    assert primary.full_answer["valid_week_count"] == 10
+    assert primary.full_answer["week_exclusion_counts"] == {
+        "meter_completeness": 1,
+        "nonpositive_weekly_total": 0,
+        "weather_completeness": 1,
+    }
+    assert primary.full_answer["supported_group_count"] == 2
+    assert primary.full_answer["temperature_matched_pair_count"] == 36
+    assert primary.full_answer["shape_exclusion_counts"] == {
+        "site_tv": 16,
+        "group_tv": 1,
+        "excess_tv": 2,
+    }
+    assert primary.candidate_relation_sha256 == (
+        "e19a10315f12e50dbf92cf24211efbdfcfc4b4fd86c40ce542f4eb1c8add38cc"
+    )
+    assert all(
+        checkpoint in primary.full_answer
+        for checkpoint in BDG2_LOAD_SHAPE_METADATA.checkpoint_names
+    )
+
+
+def test_bdg2_load_shape_dual_oracles_agree(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_LOAD_SHAPE_DIVERGENCE,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _materialize_shape_fixture(bdg2_source, tmp_path / "shape-dual-bundle")
+    primary = execute_bdg2_pandas(BDG2_LOAD_SHAPE_DIVERGENCE, bundle)
+    oracle = execute_bdg2_duckdb(BDG2_LOAD_SHAPE_DIVERGENCE, bundle)
+    assert_oracle_runs_match(primary, oracle)
+
+
+def test_bdg2_load_shape_hash_is_shuffle_invariant_and_loser_sensitive(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_LOAD_SHAPE_DIVERGENCE,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _materialize_shape_fixture(bdg2_source, tmp_path / "shape-hash-bundle")
+    original = execute_bdg2_pandas(BDG2_LOAD_SHAPE_DIVERGENCE, bundle)
+    assert_oracle_runs_match(
+        original,
+        execute_bdg2_duckdb(BDG2_LOAD_SHAPE_DIVERGENCE, bundle),
+    )
+
+    electricity_path = bundle.bundle_dir / bundle.table_roles["electricity"]
+    weather_path = bundle.bundle_dir / bundle.table_roles["weather"]
+    electricity = pd.read_csv(electricity_path).sample(frac=1, random_state=19)
+    weather = pd.read_csv(weather_path).sample(frac=1, random_state=23)
+    electricity.to_csv(electricity_path, index=False)
+    weather.to_csv(weather_path, index=False)
+    shuffled = execute_bdg2_pandas(BDG2_LOAD_SHAPE_DIVERGENCE, bundle)
+    shuffled_duckdb = execute_bdg2_duckdb(BDG2_LOAD_SHAPE_DIVERGENCE, bundle)
+    assert_oracle_runs_match(shuffled, shuffled_duckdb)
+    assert shuffled == original
+
+    electricity = pd.read_csv(electricity_path)
+    timestamps = pd.to_datetime(electricity["timestamp"])
+    losing_hour = timestamps.eq(pd.Timestamp("2017-07-17 00:00:00"))
+    electricity.loc[losing_hour, "Fox_meter_00"] += 1.0
+    electricity.to_csv(electricity_path, index=False)
+    changed = execute_bdg2_pandas(BDG2_LOAD_SHAPE_DIVERGENCE, bundle)
+    changed_duckdb = execute_bdg2_duckdb(BDG2_LOAD_SHAPE_DIVERGENCE, bundle)
+    assert_oracle_runs_match(changed, changed_duckdb)
+    assert changed.winner_key == original.winner_key
+    assert changed.candidate_relation_sha256 != original.candidate_relation_sha256
+
+
+def test_bdg2_load_shape_metadata_question_and_registration(
+    bdg2_source: Path,
+) -> None:
+    from public_mtts_generator.v2.static.datasets.bdg2 import BDG2Adapter
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_LOAD_SHAPE_DIVERGENCE,
+        BDG2_LOAD_SHAPE_METADATA,
+        BDG2_POST_SHOCK_DEVIATION,
+        BDG2_POST_SHOCK_METADATA,
+        bdg2_question,
+        register_bdg2,
+    )
+    from public_mtts_generator.v2.static.registry import (
+        DATASET_REGISTRY,
+        OPERATOR_REGISTRY,
+    )
+
+    assert BDG2_LOAD_SHAPE_DIVERGENCE == (
+        "bdg2_temperature_matched_load_shape_divergence"
+    )
+    assert BDG2_LOAD_SHAPE_METADATA.family == BDG2_LOAD_SHAPE_DIVERGENCE
+    assert BDG2_LOAD_SHAPE_METADATA.required_table_roles == (
+        "electricity",
+        "metadata",
+        "weather",
+    )
+    assert BDG2_LOAD_SHAPE_METADATA.output_schema == {
+        "type": "object",
+        "required": [
+            "site_id",
+            "week_a_start",
+            "week_b_start",
+            "primaryspaceusage",
+            "excess_tv",
+        ],
+        "properties": {
+            "site_id": {"type": "string"},
+            "week_a_start": {"type": "string"},
+            "week_b_start": {"type": "string"},
+            "primaryspaceusage": {"type": "string"},
+            "excess_tv": {"type": "number"},
+        },
+        "additionalProperties": False,
+    }
+    assert BDG2_LOAD_SHAPE_METADATA.difficulty_policy.minimum_candidate_count == 10
+    assert BDG2_LOAD_SHAPE_METADATA.difficulty_policy.minimum_winner_margin == 0.001
+    context = BDG2Adapter(bdg2_source).contexts(BDG2_LOAD_SHAPE_DIVERGENCE)[0]
+    question = bdg2_question(BDG2_LOAD_SHAPE_DIVERGENCE, context)
+    assert "twelve non-overlapping seven-day weeks" in question
+    assert "168/168 finite" in question
+    assert "at least three meters and 5%" in question
+    assert "temperature_diff <= 1" in question
+    assert (
+        "temperature_diff = round(abs(raw week_a temperature mean - raw week_b "
+        "temperature mean), 12)" in question
+    )
+    assert "site_tv <= 0.15" in question
+    assert "group_tv >= 0.03" in question
+    assert "excess_tv >= 0.015" in question
+    assert "excess_tv DESC, group_tv DESC" in question
+    assert "Return only one JSON object" in question
+
+    DATASET_REGISTRY.clear()
+    OPERATOR_REGISTRY.clear()
+    adapter = BDG2Adapter(bdg2_source)
+    register_bdg2(adapter)
+    assert DATASET_REGISTRY == {"bdg2": adapter}
+    assert OPERATOR_REGISTRY == {
+        BDG2_POST_SHOCK_DEVIATION: BDG2_POST_SHOCK_METADATA,
+        BDG2_LOAD_SHAPE_DIVERGENCE: BDG2_LOAD_SHAPE_METADATA,
+    }
+
+
+@pytest.mark.skipif(
+    not os.environ.get("BDG2_REAL_DATA_ROOT"),
+    reason="set BDG2_REAL_DATA_ROOT for the frozen real-data golden regression",
+)
+def test_bdg2_real_fox_load_shape_golden_hash(tmp_path: Path) -> None:
+    from public_mtts_generator.v2.static.datasets.bdg2 import BDG2Adapter
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_LOAD_SHAPE_DIVERGENCE,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    adapter = BDG2Adapter(Path(os.environ["BDG2_REAL_DATA_ROOT"]))
+    context = next(
+        row
+        for row in adapter.contexts(BDG2_LOAD_SHAPE_DIVERGENCE)
+        if row["site_id"] == "Fox" and row["start"] == "2017-06-26"
+    )
+    bundle = adapter.materialize(
+        BDG2_LOAD_SHAPE_DIVERGENCE,
+        context,
+        tmp_path / "real-fox-shape",
+    )
+    primary = execute_bdg2_pandas(BDG2_LOAD_SHAPE_DIVERGENCE, bundle)
+    oracle = execute_bdg2_duckdb(BDG2_LOAD_SHAPE_DIVERGENCE, bundle)
+
+    assert_oracle_runs_match(primary, oracle)
+    assert primary.candidate_count == 15
+    assert primary.winner_key == (
+        "2017-07-31",
+        "2017-09-04",
+        "Public services",
+    )
+    assert primary.candidate_relation_sha256 == (
+        "3dc056c607faf02e944dc5aa9237f52357bb4eb5687f09c2cb3c42952921f0b2"
+    )
