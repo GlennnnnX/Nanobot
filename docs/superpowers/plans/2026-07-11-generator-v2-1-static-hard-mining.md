@@ -160,11 +160,11 @@ RECRUIT_CROSS_PLATFORM = "recruit_cross_platform_disagreement"
 RECRUIT_HOLIDAY_LEADTIME = "recruit_holiday_genre_leadtime_cascade"
 ```
 
-Use six physical roles: `visits`, `air_reserve`, `hpg_reserve`, `air_store`, `store_relation`, and `calendar`. `hpg_store_info` is explicitly excluded because it covers only 63 of the 150 valid relation mappings and would discard 14,655 mapped HPG rows. `sample_submission` is also excluded.
+Cross-platform metadata uses five roles: `visits`, `air_reserve`, `hpg_reserve`, `air_store`, and `store_relation`. Holiday metadata adds `calendar`; do not declare it for cross-platform because that formula does not use calendar attributes. `hpg_store_info` is explicitly excluded because it covers only 63 of the 150 valid relation mappings and would discard 14,655 mapped HPG rows. `sample_submission` is also excluded.
 
 - [ ] **Step 1: Write source-shaped fixture and adapter RED test**
 
-The fixture must contain mapped and unmapped HPG stores, exact duplicate booking rows, holiday and non-holiday dates, and a distractor genre. Assert materialization preserves the entire fixed horizon and the physical `hpg_reserve -> store_relation -> visits` path without flattening it into one table. Assert the adapter does not require or read `hpg_store_info`.
+The fixture must contain mapped and unmapped HPG stores, exact duplicate booking rows that affect support/median, fractional and zero lead times, a negative lead-time reject case, holiday and non-holiday dates, and a distractor genre. Assert relation IDs are one-to-one on both sides; duplicate/many-to-one mappings reject while unmapped HPG rows remain legal distractors. Assert materialization preserves the full national source slice, entire fixed horizon, exact row multiset, and physical `hpg_reserve -> store_relation -> visits` path without flattening it. Assert the adapter does not require or read `hpg_store_info`.
 
 - [ ] **Step 2: Run adapter RED and implement minimum adapter**
 
@@ -173,11 +173,11 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest \
   tests/public_mtts_generator/v2/static/test_recruit.py -k adapter -q
 ```
 
-Reject invalid timestamps, non-positive reserve visitors, missing mappings needed by a context, and incomplete calendar coverage. Preserve exact duplicate bookings as separate source events. Generate deterministic contexts only from predeclared genre and consecutive-two-month recipes; never use a cached pre-join as oracle input.
+Reject invalid timestamps, negative lead time, non-positive reserve visitors, non-one-to-one mappings, missing mappings needed by a context, and incomplete calendar coverage. Zero/fractional lead time is valid. Preserve exact duplicate bookings as separate source events. Slice reservation rows inclusively by `visit_datetime::date` and retain `reserve_datetime` values before the horizon; never clip by booking time. Generate deterministic contexts only from predeclared genre and consecutive-two-month recipes; never use a cached pre-join as oracle input.
 
 - [ ] **Step 3: Write cross-platform disagreement oracle RED test**
 
-Use one fixed context per `air_genre_name`, event window `2016-11-01..2017-04-22`, and materialized horizon `2016-10-04..2017-04-22`. For each `air_store_id × visit_date`, aggregate reservation visitors after mapping HPG IDs while retaining platform. For each platform compute `current / mean(t-7,t-14,t-21,t-28) - 1` with a fixed four-date denominator. A missing baseline platform-day contributes zero, but each platform must appear on at least three lag dates and contribute at least ten baseline reserved visitors; current requires at least two booking rows per platform. Require current and all four actual-visit rows. Select opposite-sign platform changes by maximum absolute gap; tie-break by store then date. Compute actual-visit change against the same four dates and return:
+Use one question context per `air_genre_name`, event window `2016-11-01..2017-04-22`, and national materialized horizon `2016-10-04..2017-04-22`. For each `air_store_id × visit_date`, aggregate reservation visitors after mapping HPG IDs while retaining platform. For each platform compute `current / mean(t-7,t-14,t-21,t-28) - 1` with a fixed four-date denominator. A missing baseline platform-day contributes zero, but each platform must appear on at least three lag dates and contribute a four-day sum of at least ten reserved visitors; current requires at least two raw booking rows per platform. Require current and all four actual-visit rows. Select strict opposite-sign platform changes by maximum absolute gap; tie-break by store then date. Compute actual-visit change against the same four dates; zero actual change maps to `neither`. Return:
 
 ```json
 {
@@ -192,11 +192,11 @@ Use one fixed context per `air_genre_name`, event window `2016-11-01..2017-04-22
 
 - [ ] **Step 4: Implement independent Pandas and DuckDB searches**
 
-Both produce the full sorted candidate relation and its canonical hash. DuckDB cannot receive the Pandas winner.
+Both produce the full identity-sorted candidate relation and its canonical hash. DuckDB cannot receive the Pandas winner or candidate frame. Round derived numerics to 12 decimals before gates/ranking/hash. Use ISO dates, finite values, fixed fields, and `canonical_sha256`; row-order shuffle must preserve the hash while changing any losing candidate must change it.
 
 - [ ] **Step 5: Write holiday genre lead-time cascade RED test**
 
-Enumerate consecutive two-calendar-month event windows and materialize `[window_start-28d, window_end]`. Stage 1 candidates are `air_genre_name × holiday_date`, where `holiday_flg=1`. Pool booking-level `lead_days` across mapped stores and both platforms. Current support is at least 20 rows and three rows per platform; the four same-weekday baseline dates together require at least 20 rows and each platform on at least three lag dates. Rank positive `median(current)-median(baseline)` by value descending, genre, and date, but only after confirming at least three Stage-2-eligible stores. Stage 2 ranks stores by `current_visitors / mean(previous four same-weekday visitors) - 1`, requiring all five visit rows and positive best uplift. Return:
+Enumerate consecutive two-calendar-month event windows and materialize the full national slice for `[window_start-28d, window_end]`. Stage 1 candidates are `air_genre_name × holiday_date`, where `holiday_flg=1`. Pool raw booking-level `lead_days=(visit_datetime-reserve_datetime).total_seconds()/86400` across mapped stores and both platforms; do not visitor-weight, deduplicate, or take per-store medians. Current support is at least 20 rows and three rows per platform; the four same-weekday baseline dates together require at least 20 rows and each platform on at least three distinct lag dates. For every preliminary Stage-1 candidate, Stage 2 includes mapped stores in that genre with at least one current booking from either platform plus all five visit rows. Rank stores by `current_visitors / mean(previous four same-weekday visitors) - 1`, tie-breaking by store; only best uplift must be positive. Filter candidates with fewer than three Stage-2 stores before Stage-1 ranking, then rank positive lead-time increase by value, genre, and date. Return:
 
 ```json
 {
@@ -209,6 +209,8 @@ Enumerate consecutive two-calendar-month event windows and materialize `[window_
 ```
 
 Admission requires at least three Stage-1 candidates, Stage-1 margin `>=0.5` days, at least three Stage-2 stores, and Stage-2 margin `>=0.05`.
+
+For this cascade, top-level `OracleRun` candidate/winner/runner/margin fields refer to Stage 1. Hidden `full_answer` contains both stage summaries. Hash a fixed payload `{"stage1": [...], "stage2_by_stage1": [...]}` containing Stage-2 rows for every eligible Stage-1 candidate. Derive artifact checkpoints only from the dual-verified full answer. The two contexts whose gold episode is `Italian/French × 2017-01-02` share one evaluator-only semantic episode group and cannot both enter the final stable-hard portfolio.
 
 - [ ] **Step 6: Implement, run GREEN, and commit**
 
@@ -235,7 +237,7 @@ git commit -m "feat: add Recruit temporal operators"
 **Interfaces:**
 
 ```python
-BDG2_WEATHER_LAG = "bdg2_weather_lagged_response"
+BDG2_POST_SHOCK_DEVIATION = "bdg2_post_shock_load_deviation"
 BDG2_LOAD_SHAPE_DIVERGENCE = "bdg2_temperature_matched_load_shape_divergence"
 ```
 
@@ -251,7 +253,7 @@ Use `timestamp` as timezone-naive nominal-local site time, record that interpret
 
 - [ ] **Step 3: Write lagged-response oracle RED test**
 
-Within an 84-day context, select a weather shock day by maximum absolute difference between its daily mean temperature and the mean of the previous seven daily means, requiring complete hourly weather. Search only dates that leave four weekly baselines and three post-shock response days inside the context. For every cohort building and `lag_hours in {0,24,48}`, set `response_start = shock_date + 1 day + lag_hours`; compare that complete calendar-day load mean with the complete response dates shifted by 7, 14, 21, and 28 days. Require positive, stable baseline support. Select maximum absolute `response_mean / baseline_mean - 1`, tie-breaking by building then lag. Return building, shock date, lag hours, and response ratio. Each lag must retain at least `max(10, ceil(.5*cohort_size))` rows, total relation at least `ceil(.6*3*cohort_size)`, and winner margin at least `.01`.
+Within an 84-day context, select a weather shock day by maximum absolute difference between its daily mean temperature and the mean of the previous seven daily means, requiring complete hourly weather. Search only dates that leave four weekly baselines and three post-shock days inside the context. For every cohort building and `lag_hours in {0,24,48}`, set `post_shock_start = shock_date + 1 day + lag_hours`; compare that complete calendar-day load mean with the dates shifted by 7, 14, 21, and 28 days. Require post-shock `24/24` non-null and `>=23/24` positive; baseline `96/96` non-null and `>=92/96` positive; each baseline-day mean at least 50% of the meter's 84-day median daily mean; and baseline-day-mean CV at most `.25`. Select maximum absolute `post_shock_mean / baseline_mean - 1`, tie-breaking by building then lag. Return building, shock date, lag hours, and `load_deviation_ratio`; do not use causal-response wording. Each lag must retain at least `max(10, ceil(.5*cohort_size))` rows, total relation at least `ceil(.6*3*cohort_size)`, and winner margin at least `.01`.
 
 - [ ] **Step 4: Implement independent Pandas and DuckDB searches**
 
@@ -259,7 +261,7 @@ Pandas may melt the selected wide columns. DuckDB must independently unpivot the
 
 - [ ] **Step 5: Write temperature-matched load-shape divergence RED test**
 
-Split the 84 days into twelve fixed non-overlapping seven-day blocks and align each complete week by nominal-local `hour_of_week=0..167`. Consider every unordered week pair with mean-temperature difference at most 1°C. Build normalized 168-hour load-shape profiles at site and supported `primaryspaceusage` levels, where a group has at least three meters and 5% of cohort sqm. Compute total-variation distances and `excess_tv = group_tv - site_tv`. Relation gates are `site_tv<=.15`, `group_tv>=.03`, and `excess_tv>=.015`; require at least five temperature-matched week pairs, ten final relation rows, and winner margin at least `.001`. Rank by `excess_tv`, `group_tv`, week starts, and usage. Return site, both week starts, primary use, and excess TV.
+Split the 84 days into twelve fixed non-overlapping seven-day blocks and align each complete week by nominal-local `hour_of_week=0..167`. A valid week requires every cohort meter to have `168/168` non-null loads and a positive weekly total plus `168/168` weather temperatures; otherwise drop the week rather than varying the sqm denominator. Consider every unordered week pair with mean-temperature difference at most 1°C. Build normalized 168-hour load-shape profiles at site and supported `primaryspaceusage` levels, where a group has at least three meters and 5% of cohort sqm. Compute total-variation distances and `excess_tv = group_tv - site_tv`. Relation gates are `site_tv<=.15`, `group_tv>=.03`, and `excess_tv>=.015`; require at least five temperature-matched week pairs, ten final relation rows, and winner margin at least `.001`. Rank by `excess_tv`, `group_tv`, week starts, and usage. Return site, both week starts, primary use, and excess TV.
 
 - [ ] **Step 6: Implement, run GREEN, and commit**
 
@@ -302,7 +304,7 @@ Use the official `2023-09-12` snapshot, record package/source timestamps, and bu
 
 - [ ] **Step 3: Write ordered lifecycle RED test**
 
-Use five predeclared, non-overlapping contexts: `2014–15`, `2016–17`, `2018–19`, `2020–21`, and `2022–2023-safe`. Reconstruct the strict chain `creation < first edit(type 4/5/6 after creation) < first question comment after edit < first valid answer < first close(type 10) < first reopen(type 11) < creation+30d`. Comments on answers do not count. Select maximum `reopen-question_creation` elapsed time, tie-breaking by question ID. Return question ID, first-answer timestamp, reopen timestamp, and elapsed hours. Each context must have at least ten candidates and a margin of at least ten hours.
+Use five predeclared, non-overlapping contexts: `2014–15`, `2016–17`, `2018–19`, `2020–21`, and `2022–2023-safe`. After filtering pre-creation anomalies, choose global first edit(type 4/5/6), global first valid answer, global first close(type 10), and global first reopen(type 11) relative to question creation; choose the first question comment strictly after the selected edit. Then require `creation < edit < comment < answer < close < reopen < creation+30d`. Do not skip an earlier out-of-order answer/close/reopen to choose a later one. Comments on answers do not count. Select maximum `reopen-question_creation` elapsed time, tie-breaking by question ID. Return question ID, first-answer timestamp, reopen timestamp, and elapsed hours. Each context must have at least ten candidates and a margin of at least ten hours.
 
 - [ ] **Step 4: Implement independent Pandas and DuckDB searches**
 
@@ -310,7 +312,7 @@ Both oracles derive event types and ordering from raw event rows. They cannot us
 
 - [ ] **Step 5: Write competing-outcome RED test**
 
-For questions with complete 30-day follow-up, derive first valid answer from answer-post creation and first close from history. Exclude ties and questions with neither event. Stage 1 selects the adjacent calendar-month pair with the largest absolute change in `answer_before_close` share inside a fixed year context. Stage 2 uses the selected month and requires both `>=1` exact `[creation, creation+48h)` question comment and `>=1` up/down vote (`VoteTypeId in {2,3}`) on creation date or the next calendar date. This vote feature is explicitly a two-calendar-day proxy, not exact 48 hours. Select longest resolution time; return selected month, question ID, outcome, and hours to outcome. Initial years are 2014, 2016, 2017, 2018, and 2021.
+For questions with complete 30-day follow-up, derive global first valid answer and global first close after creation. Exclude ties and questions with neither event. Stage 1 considers adjacent calendar-month pairs inside a fixed year only when both months contain at least 200 resolved questions; require absolute `answer_before_close` share change at least `.01`, rank by absolute change then later month, and require winner margin at least `.0025`. `selected_month` is the later month. Stage 2 uses that month and requires both `>=1` exact `[creation, creation+48h)` question comment and `>=1` up/down vote (`VoteTypeId in {2,3}`) on creation date or the next calendar date. This vote feature is explicitly a two-calendar-day proxy, not exact 48 hours. Require at least 250 Stage-2 candidates, select by `hours_to_outcome DESC, question_id ASC`, and require margin at least eight hours. Return selected month, question ID, outcome, and hours to outcome. Initial years are 2014, 2016, 2017, 2018, and 2021. As with other cascades, top-level `OracleRun` selection fields refer to Stage 1 and the combined canonical hash covers every Stage-1 row plus Stage-2 rows keyed by each Stage-1 later month.
 
 - [ ] **Step 6: Implement, run GREEN, and commit**
 
@@ -418,7 +420,7 @@ Assert manifest, evaluator, task/input, model/config, prompt, and skill-profile 
 
 - [ ] **Step 3: Implement selector and portfolio constraints**
 
-Select deterministically while enforcing at least three datasets and four families, at most four tasks per family, and no primary failure component above 50% when the available pool permits it.
+Select deterministically while enforcing at least three datasets and four families, at most four tasks per family, at most one task per evaluator-only `semantic_episode_key`, and no primary failure component above 50% when the available pool permits it.
 
 - [ ] **Step 4: Run GREEN and commit**
 
