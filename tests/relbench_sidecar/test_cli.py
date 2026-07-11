@@ -106,6 +106,25 @@ def test_parser_rejects_invalid_preregistered_scope(argv: list[str]) -> None:
         parser.parse_args(argv)
 
 
+@pytest.mark.parametrize(
+    "run_id",
+    ["/tmp/absolute", "..", "../outside", "nested/run", "nested\\run"],
+)
+def test_parser_rejects_unsafe_run_ids(run_id: str) -> None:
+    parser = build_parser()
+
+    with pytest.raises(SystemExit):
+        parser.parse_args(
+            [
+                "pilot",
+                "--nanobot-config",
+                "config.json",
+                "--run-id",
+                run_id,
+            ]
+        )
+
+
 def test_main_dispatches_report_subcommand(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

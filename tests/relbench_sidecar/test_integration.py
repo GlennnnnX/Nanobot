@@ -1,9 +1,11 @@
 import json
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from relbench_sidecar.catalog import TaskDefinition
 from relbench_sidecar.cli import (
@@ -350,6 +352,29 @@ def test_resume_skips_only_hash_valid_attempts(tmp_path: Path) -> None:
     assert len(executor.calls) == 2
 
 
+def test_resume_report_ignores_unledgered_stale_attempt_directory(
+    tmp_path: Path,
+) -> None:
+    loader = FakeLoader()
+    author = FakeAuthor()
+    executor = FakeExecutor()
+    deps = dependencies(loader, author, executor)
+    args = pilot_args(tmp_path)
+
+    assert run_pilot(args, deps) == 0
+    stale_dir = args.output_root / args.run_id / "attempts/driver-position/attempt_99"
+    stale_dir.mkdir()
+    (stale_dir / "scores.json").write_text(
+        json.dumps({"status": "agent_error", "scores": {}}),
+        encoding="utf-8",
+    )
+
+    assert run_pilot(pilot_args(tmp_path, resume=True), deps) == 0
+    summary = (args.output_root / args.run_id / "summary.md").read_text()
+    assert "attempt=99" not in summary
+    assert len(author.calls) == 1
+
+
 def test_resume_rejects_config_and_derived_lineage_drift(tmp_path: Path) -> None:
     loader = FakeLoader()
     author = FakeAuthor()
@@ -455,6 +480,91 @@ def test_setup_error_returns_nonzero_without_attempt_directories(
     assert author.calls == []
 
 
+def test_programmatic_unsafe_run_id_cannot_delete_outside_sentinel(
+    tmp_path: Path,
+) -> None:
+    args = pilot_args(tmp_path)
+    args.run_id = "../outside"
+    args.output_root = tmp_path / "output_parent/outputs"
+    args.workspace_root = tmp_path / "workspace_parent/workspaces"
+    outside_workspace = tmp_path / "workspace_parent/outside/driver-position/attempt_1"
+    outside_workspace.mkdir(parents=True)
+    sentinel = outside_workspace / "sentinel.txt"
+    sentinel.write_text("must survive", encoding="utf-8")
+    author = FakeAuthor()
+
+    result = run_pilot(
+        args,
+        dependencies(FakeLoader(), author, FakeExecutor()),
+    )
+
+    assert result == 1
+    assert sentinel.read_text(encoding="utf-8") == "must survive"
+    assert author.calls == []
+
+
+@pytest.mark.parametrize("ledger_task", ["driver-dnf", "../../outside"])
+def test_report_rejects_ledger_tasks_outside_manifest_allowlist(
+    tmp_path: Path,
+    ledger_task: str,
+) -> None:
+    args = pilot_args(tmp_path)
+    assert (
+        run_pilot(
+            args,
+            dependencies(FakeLoader(), FakeAuthor(), FakeExecutor()),
+        )
+        == 0
+    )
+    run_dir = args.output_root / args.run_id
+    manifest_path = run_dir / "run_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    source = run_dir / "attempts/driver-position/attempt_1"
+    destination = run_dir / "attempts" / ledger_task / "attempt_1"
+    shutil.copytree(source, destination)
+    manifest["attempt_artifact_hashes"][ledger_task] = {
+        "1": dict(manifest["attempt_artifact_hashes"]["driver-position"]["1"])
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    report_args = build_parser().parse_args(
+        ["report", "--run-dir", str(run_dir), "--cache-dir", str(args.cache_dir)]
+    )
+
+    assert run_report(report_args, load_task=FakeLoader()) == 1
+
+
+@pytest.mark.parametrize("attempt_key", ["0", "-1", "01", "2"])
+def test_report_rejects_noncanonical_or_out_of_range_ledger_attempts(
+    tmp_path: Path,
+    attempt_key: str,
+) -> None:
+    args = pilot_args(tmp_path)
+    assert (
+        run_pilot(
+            args,
+            dependencies(FakeLoader(), FakeAuthor(), FakeExecutor()),
+        )
+        == 0
+    )
+    run_dir = args.output_root / args.run_id
+    manifest_path = run_dir / "run_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    source = run_dir / "attempts/driver-position/attempt_1"
+    attempt_number = int(attempt_key)
+    destination = run_dir / "attempts/driver-position" / f"attempt_{attempt_number}"
+    if destination != source:
+        shutil.copytree(source, destination)
+    manifest["attempt_artifact_hashes"]["driver-position"][attempt_key] = dict(
+        manifest["attempt_artifact_hashes"]["driver-position"]["1"]
+    )
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    report_args = build_parser().parse_args(
+        ["report", "--run-dir", str(run_dir), "--cache-dir", str(args.cache_dir)]
+    )
+
+    assert run_report(report_args, load_task=FakeLoader()) == 1
+
+
 def test_report_rebuild_uses_no_agent_and_keeps_point_zero_two_gate(
     tmp_path: Path,
 ) -> None:
@@ -485,6 +595,23 @@ def test_report_rebuild_uses_no_agent_and_keeps_point_zero_two_gate(
     } == score_bytes
 
     predictions = run_dir / "attempts/driver-position/attempt_1/predictions.npy"
+    original_predictions = predictions.read_bytes()
     predictions.write_bytes(b"tampered")
     assert run_report(report_args, load_task=FakeLoader()) == 1
+    assert len(author.calls) == calls_before
+    failed_manifest = json.loads(
+        (run_dir / "run_manifest.json").read_text(encoding="utf-8")
+    )
+    assert failed_manifest["run_status"] == "setup_error"
+    assert "attempt artifact drift" in failed_manifest["run_error"]
+    assert (run_dir / "setup_error.json").exists()
+
+    predictions.write_bytes(original_predictions)
+    assert run_report(report_args, load_task=FakeLoader()) == 0
+    recovered_manifest = json.loads(
+        (run_dir / "run_manifest.json").read_text(encoding="utf-8")
+    )
+    assert recovered_manifest["run_status"] == "ready"
+    assert "run_error" not in recovered_manifest
+    assert not (run_dir / "setup_error.json").exists()
     assert len(author.calls) == calls_before

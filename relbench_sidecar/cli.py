@@ -67,6 +67,28 @@ def _task_csv(value: str) -> str:
     return value
 
 
+def _safe_run_id(value: str) -> str:
+    path = Path(value)
+    if (
+        not value
+        or value in {".", ".."}
+        or path.is_absolute()
+        or len(path.parts) != 1
+        or "/" in value
+        or "\\" in value
+    ):
+        raise argparse.ArgumentTypeError("run id must be a safe single path component")
+    return value
+
+
+def _contained_path(root: Path, *parts: str) -> Path:
+    resolved_root = root.resolve()
+    candidate = resolved_root.joinpath(*parts).resolve()
+    if candidate == resolved_root or not candidate.is_relative_to(resolved_root):
+        raise ValueError(f"path escapes root: {candidate}")
+    return candidate
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m relbench_sidecar.cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -81,7 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
     pilot_parser.add_argument("--split", choices=("val",), default="val")
     pilot_parser.add_argument("--attempts", type=_positive_int, default=1)
     pilot_parser.add_argument("--nanobot-config", type=Path, required=True)
-    pilot_parser.add_argument("--run-id", required=True)
+    pilot_parser.add_argument("--run-id", type=_safe_run_id, required=True)
     pilot_parser.add_argument("--cache-dir", type=Path, default=_DEFAULT_CACHE_DIR)
     pilot_parser.add_argument("--output-root", type=Path, default=_DEFAULT_OUTPUT_ROOT)
     pilot_parser.add_argument(
@@ -223,10 +245,39 @@ def _required_attempt_artifacts(status: str) -> set[str]:
     return required
 
 
+def _attempt_dir(run_dir: Path, task_name: str, attempt: int) -> Path:
+    return _contained_path(
+        run_dir,
+        "attempts",
+        task_name,
+        f"attempt_{attempt}",
+    )
+
+
+def _validate_ledger_keys(manifest: dict[str, Any], run_dir: Path) -> None:
+    ledger = manifest.get("attempt_artifact_hashes")
+    manifest_tasks = manifest.get("tasks")
+    if not isinstance(ledger, dict) or not isinstance(manifest_tasks, list):
+        raise ValueError("run manifest drift: attempt_artifact_hashes")
+    if not set(ledger).issubset(set(manifest_tasks)):
+        raise ValueError("run manifest drift: attempt_artifact_hashes task keys")
+    attempts_requested = int(manifest.get("attempts_requested", 0))
+    for task_name, attempts in ledger.items():
+        if not isinstance(attempts, dict):
+            raise ValueError("run manifest drift: attempt_artifact_hashes")
+        for attempt_text in attempts:
+            if not attempt_text.isdigit():
+                raise ValueError("run manifest drift: attempt_artifact_hashes")
+            attempt = int(attempt_text)
+            if str(attempt) != attempt_text or not 1 <= attempt <= attempts_requested:
+                raise ValueError("run manifest drift: attempt_artifact_hashes")
+            _attempt_dir(run_dir, task_name, attempt)
+
+
 def _attempt_artifact_hashes(attempt_dir: Path, status: str) -> dict[str, str]:
     hashes: dict[str, str] = {}
     for name in sorted(_required_attempt_artifacts(status)):
-        path = attempt_dir / name
+        path = _contained_path(attempt_dir, name)
         if not path.is_file():
             raise ValueError(f"missing required attempt artifact: {path}")
         hashes[name] = sha256_file(path)
@@ -242,7 +293,7 @@ def _attempt_is_hash_valid(
 ) -> bool:
     try:
         expected = manifest["attempt_artifact_hashes"][task_name][str(attempt)]
-        scores = _read_json(attempt_dir / "scores.json")
+        scores = _read_json(_contained_path(attempt_dir, "scores.json"))
         status = str(scores["status"])
         if set(expected) != _required_attempt_artifacts(status):
             return False
@@ -253,12 +304,12 @@ def _attempt_is_hash_valid(
             return False
         if (
             status not in {"evaluation_error", "scored"}
-            and (attempt_dir / "predictions.npy").exists()
+            and _contained_path(attempt_dir, "predictions.npy").exists()
         ):
             return False
         return all(
-            (attempt_dir / name).is_file()
-            and sha256_file(attempt_dir / name) == expected_hash
+            _contained_path(attempt_dir, name).is_file()
+            and sha256_file(_contained_path(attempt_dir, name)) == expected_hash
             for name, expected_hash in expected.items()
         )
     except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError):
@@ -266,15 +317,12 @@ def _attempt_is_hash_valid(
 
 
 def _validate_attempt_ledger(manifest: dict[str, Any], run_dir: Path) -> None:
-    ledger = manifest.get("attempt_artifact_hashes")
-    if not isinstance(ledger, dict):
-        raise ValueError("run manifest drift: attempt_artifact_hashes")
+    _validate_ledger_keys(manifest, run_dir)
+    ledger = manifest["attempt_artifact_hashes"]
     for task_name, attempts in ledger.items():
-        if not isinstance(attempts, dict):
-            raise ValueError("run manifest drift: attempt_artifact_hashes")
         for attempt_text in attempts:
             attempt = int(attempt_text)
-            attempt_dir = run_dir / "attempts" / task_name / f"attempt_{attempt}"
+            attempt_dir = _attempt_dir(run_dir, task_name, attempt)
             if not _attempt_is_hash_valid(
                 manifest,
                 task_name=task_name,
@@ -284,11 +332,12 @@ def _validate_attempt_ledger(manifest: dict[str, Any], run_dir: Path) -> None:
                 raise ValueError(
                     f"attempt artifact drift: {task_name} attempt_{attempt}"
                 )
-    attempts_root = run_dir / "attempts"
+    attempts_root = _contained_path(run_dir, "attempts")
     if attempts_root.exists():
         for attempt_dir in attempts_root.glob("*/attempt_*"):
             task_name = attempt_dir.parent.name
             attempt_text = attempt_dir.name.removeprefix("attempt_")
+            _contained_path(attempts_root, task_name, attempt_dir.name)
             if attempt_text not in ledger.get(task_name, {}):
                 raise ValueError(
                     f"attempt artifact drift: {task_name} attempt_{attempt_text}"
@@ -300,6 +349,18 @@ def _bounded_exception(exc: BaseException, *, include_traceback: bool = False) -
     if include_traceback:
         message = f"{message}\n{traceback.format_exc(limit=8)}"
     return message[:4000]
+
+
+def _mark_manifest_setup_error(manifest_path: Path, exc: BaseException) -> None:
+    if not manifest_path.is_file():
+        return
+    try:
+        manifest = _read_json(manifest_path)
+        manifest["run_status"] = "setup_error"
+        manifest["run_error"] = _bounded_exception(exc)
+        write_json(manifest_path, manifest)
+    except Exception:
+        return
 
 
 def _run_attempt(
@@ -440,27 +501,28 @@ def _run_attempt(
 
 def _collect_attempts(
     run_dir: Path,
-    task_names: list[str],
+    manifest: dict[str, Any],
 ) -> dict[str, list[dict[str, Any]]]:
+    _validate_ledger_keys(manifest, run_dir)
+    task_names = list(manifest["tasks"])
+    ledger = manifest["attempt_artifact_hashes"]
     attempts_by_task: dict[str, list[dict[str, Any]]] = {}
     for task_name in task_names:
         rows: list[dict[str, Any]] = []
-        task_dir = run_dir / "attempts" / task_name
-        if task_dir.exists():
-            attempt_dirs = sorted(
-                task_dir.glob("attempt_*"),
-                key=lambda path: int(path.name.removeprefix("attempt_")),
+        for attempt_text in sorted(
+            ledger.get(task_name, {}),
+            key=int,
+        ):
+            attempt = int(attempt_text)
+            attempt_dir = _attempt_dir(run_dir, task_name, attempt)
+            scores = _read_json(_contained_path(attempt_dir, "scores.json"))
+            rows.append(
+                {
+                    "attempt": attempt,
+                    "status": str(scores["status"]),
+                    "scores": scores.get("scores", {}),
+                }
             )
-            for attempt_dir in attempt_dirs:
-                attempt = int(attempt_dir.name.removeprefix("attempt_"))
-                scores = _read_json(attempt_dir / "scores.json")
-                rows.append(
-                    {
-                        "attempt": attempt,
-                        "status": str(scores["status"]),
-                        "scores": scores.get("scores", {}),
-                    }
-                )
         attempts_by_task[task_name] = rows
     return attempts_by_task
 
@@ -476,11 +538,10 @@ def _hard_cases(
     for task_name, prepared in prepared_by_task.items():
         prediction_map = {
             int(attempt["attempt"]): np.load(
-                run_dir
-                / "attempts"
-                / task_name
-                / f"attempt_{attempt['attempt']}"
-                / "predictions.npy",
+                _contained_path(
+                    _attempt_dir(run_dir, task_name, int(attempt["attempt"])),
+                    "predictions.npy",
+                ),
                 allow_pickle=False,
             )
             for attempt in attempts_by_task[task_name]
@@ -515,8 +576,7 @@ def _regenerate_report(
     baseline_predictions: dict[str, np.ndarray],
     baseline_scores: dict[str, dict[str, float]],
 ) -> None:
-    task_names = list(manifest["tasks"])
-    attempts_by_task = _collect_attempts(run_dir, task_names)
+    attempts_by_task = _collect_attempts(run_dir, manifest)
     write_report(
         run_dir=run_dir,
         manifest=manifest,
@@ -535,7 +595,11 @@ def run_pilot(
     args: argparse.Namespace,
     dependencies: PilotDependencies,
 ) -> int:
-    run_dir = args.output_root / args.run_id
+    try:
+        run_id = _safe_run_id(args.run_id)
+        run_dir = _contained_path(args.output_root, run_id)
+    except (argparse.ArgumentTypeError, ValueError):
+        return 1
     manifest_path = run_dir / "run_manifest.json"
     try:
         config_path = args.nanobot_config.resolve()
@@ -605,6 +669,7 @@ def run_pilot(
                 )
             if not isinstance(manifest.get("attempt_artifact_hashes"), dict):
                 raise ValueError("run manifest drift: attempt_artifact_hashes")
+            _validate_ledger_keys(manifest, run_dir)
         else:
             run_dir.mkdir(parents=True, exist_ok=True)
             manifest = expected
@@ -652,7 +717,7 @@ def run_pilot(
             prepared = prepared_by_task[task_name]
             task_ledger = ledger.setdefault(task_name, {})
             for attempt in range(1, args.attempts + 1):
-                attempt_dir = run_dir / "attempts" / task_name / f"attempt_{attempt}"
+                attempt_dir = _attempt_dir(run_dir, task_name, attempt)
                 if args.resume and _attempt_is_hash_valid(
                     manifest,
                     task_name=task_name,
@@ -660,8 +725,11 @@ def run_pilot(
                     attempt_dir=attempt_dir,
                 ):
                     continue
-                workspace = (
-                    args.workspace_root / args.run_id / task_name / f"attempt_{attempt}"
+                workspace = _contained_path(
+                    args.workspace_root,
+                    run_id,
+                    task_name,
+                    f"attempt_{attempt}",
                 )
                 _, _, artifact_hashes = _run_attempt(
                     prepared=prepared,
@@ -692,14 +760,7 @@ def run_pilot(
         return 0
     except Exception as exc:
         run_dir.mkdir(parents=True, exist_ok=True)
-        if manifest_path.is_file():
-            try:
-                failed_manifest = _read_json(manifest_path)
-                failed_manifest["run_status"] = "setup_error"
-                failed_manifest["run_error"] = _bounded_exception(exc)
-                write_json(manifest_path, failed_manifest)
-            except Exception:
-                pass
+        _mark_manifest_setup_error(manifest_path, exc)
         _write_setup_error(run_dir / "setup_error.json", exc)
         return 1
 
@@ -709,9 +770,10 @@ def run_report(
     *,
     load_task: Callable[..., PreparedTask] = load_prepared_task,
 ) -> int:
-    run_dir = args.run_dir
+    run_dir = args.run_dir.resolve()
+    manifest_path = run_dir / "run_manifest.json"
     try:
-        manifest = _read_json(run_dir / "run_manifest.json")
+        manifest = _read_json(manifest_path)
         _require_equal("dataset", manifest.get("dataset"), "rel-f1")
         _require_equal("split", manifest.get("split"), "val")
         _require_equal(
@@ -791,10 +853,14 @@ def run_report(
             baseline_predictions=baseline_predictions,
             baseline_scores=baseline_scores,
         )
+        manifest["run_status"] = "ready"
+        manifest.pop("run_error", None)
+        write_json(manifest_path, manifest)
         (run_dir / "setup_error.json").unlink(missing_ok=True)
         return 0
     except Exception as exc:
         run_dir.mkdir(parents=True, exist_ok=True)
+        _mark_manifest_setup_error(manifest_path, exc)
         _write_setup_error(run_dir / "setup_error.json", exc)
         return 1
 
