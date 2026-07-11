@@ -15,6 +15,73 @@ selection。Agent-visible final answer 只保留 3–5 个 top-level fields；�
 arithmetic 和 ordered checkpoint contract 只进入 evaluator-only
 `gold_key*.jsonl`，当前不作为 headline trajectory score。
 
+## Generator v2.1 static hard-task mining（当前主线）
+
+当前主线不再只从 M5/Favorita 的 legacy recipes 扩题，而是先用三个
+relational-temporal datasets 和六个不同 temporal operators 生成一批
+gold-reliable candidates：
+
+- Recruit Restaurant：`cross_platform_disagreement`、
+  `holiday_genre_leadtime_cascade`；
+- Building Data Genome 2：`post_shock_load_deviation`、
+  `temperature_matched_load_shape_divergence`；
+- rel-stack：`ordered_lifecycle`、`competing_outcome`。
+
+每个 operator 的 final answer 仍只有 4–5 个 fields，但完整求解需要多表 join、
+fixed horizon、temporal support gates、full-candidate enumeration、deterministic
+ranking 和多阶段 selection。Gold 由 Pandas primary 与 independent DuckDB
+implementation 对同一 source-shaped bundle 分别计算；checkpoint 只能从已完成
+dual-oracle agreement 的 `full_answer` 派生，不能由 caller 注入。
+
+```bash
+python -m public_mtts_generator.v2.static.generate_candidates \
+  --dataset-root recruit=/private/tmp/nanobot-benchmark-data/recruit/raw \
+  --dataset-root bdg2=/private/tmp/nanobot-benchmark-data/bdg2/raw \
+  --dataset-root rel_stack=/private/tmp/nanobot-benchmark-data/rel_stack/db \
+  --per-operator 5 \
+  --context-timeout-seconds 600 \
+  --output-root /private/tmp/public_mtts_static30_<timestamp>
+```
+
+Pipeline 会完整扫描 48 个 contexts，再按
+`winner_margin DESC,candidate_count DESC,canonical_context_key ASC` 排名，不能在
+找到五条后提前停止。Recruit 的 pool 标记为 `enumerated_recipe_pool`；BDG2 与
+rel-stack 明确标记为 `frozen_calibrated_anchor_pool`，不声称 exhaustive mining。
+每个 context 在独立 subprocess 中运行，timeout/rejection 不阻断后续扫描，且每条
+都会进入 `candidate_inventory.jsonl`。
+
+`candidate_inventory.jsonl` 的 `duration_ms` 是 run telemetry，因此 exact artifact
+hash/manifest identity 可以随运行变化；`semantic_identity_sha256` 排除 timing，只绑定
+source、operator、episode 与 task identity，用它检查 semantic regeneration。
+
+每个 selected base 还必须通过：
+
+- 每个 required role 缺失时，两个 executors 都拒绝；
+- CSV/Parquet deterministic row shuffle 后完整 `OracleRun` 不变；
+- family-specific global date shift 后 semantic answer inverse-normalize 回 base；
+- 再反向 shift 后完整 answer、winner/runner、margin 与 relation hash 全部恢复。
+
+输出固定为 30 条 base、60 条 variants，并将两者分开写入四个 JSONL：
+
+```text
+agent_tasks.jsonl
+gold_key.jsonl
+metamorphic_agent_tasks.jsonl
+metamorphic_gold_key.jsonl
+candidate_inventory.jsonl
+generation_manifest.json
+validation_report.json
+human_audit_checklist.csv
+task_data/
+```
+
+`semantic_episode_key` 只写 evaluator-only gold；Task 5 保留重复 episode，最终
+stable-hard selector 才去重。Automated validity pass 证明 gold 可复算，不证明任务
+已经 stable-hard；下一步仍需先跑 no-skill first pass，再只对 runner-valid reasoning
+failures 做三次 repeat admission。
+因此成功生成时 `automated_validity_pass=true`，但在人审与 baseline admission 前
+`publishable=false`、`human_review_status=pending`。
+
 ## Gold validity
 
 每题先从 source-shaped CSV bundle 运行 Pandas primary executor，再由 DuckDB SQL

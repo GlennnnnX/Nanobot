@@ -137,10 +137,14 @@ def build_static_task_artifacts(
     checkpoints: Mapping[str, Any] | None = None,
     source_hashes: dict[str, str],
     semantic_group_id: str,
+    semantic_episode_key: str,
     variant_kind: str,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     assert_oracle_runs_match(primary_run, oracle_run)
     _assert_registered_metadata(metadata)
+    applied_date_shift_days = (
+        metadata.date_shift_days if variant_kind == "date_shift" else 0
+    )
     required, properties = validate_static_output_schema(
         metadata.output_schema,
         owner=metadata.family,
@@ -197,8 +201,10 @@ def build_static_task_artifacts(
         "operator_dag": metadata.operator_dag,
         "checkpoints": ordered_checkpoints,
         "semantic_group_id": semantic_group_id,
+        "semantic_episode_key": semantic_episode_key,
         "variant_kind": variant_kind,
-        "date_shift_days": metadata.date_shift_days,
+        "configured_date_shift_days": metadata.date_shift_days,
+        "applied_date_shift_days": applied_date_shift_days,
     }
     identity_sha256 = canonical_sha256(identity_payload)
     opaque_id = identity_sha256[:24]
@@ -277,8 +283,10 @@ def build_static_task_artifacts(
             "family": metadata.family,
             "operator_version": metadata.version,
             "semantic_task_group_id": semantic_group_id,
+            "semantic_episode_key": semantic_episode_key,
             "variant_kind": variant_kind,
-            "date_shift_days": metadata.date_shift_days,
+            "configured_date_shift_days": metadata.date_shift_days,
+            "date_shift_days": applied_date_shift_days,
             "source_hashes": deepcopy(source_hashes),
             "task_identity_sha256": identity_sha256,
         },

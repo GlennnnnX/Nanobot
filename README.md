@@ -16,7 +16,7 @@
 
 - Public benchmark bootstrap：支持 TS-Skill、TimeSeriesExam、TableBench、BIRD-INTERACT Lite、Exathlon、PetShop 的本地下载、规范化、pool build 和 stratified baseline plan。
 - Public MTTS generator：支持从本地 M5 / Favorita / Olist CSV 生成 program-first multi-table temporal tasks，并作为 `public_mtts` 接入 hybrid pool；是否够难由独立 no-skill calibration 决定，不由 generator 自称。
-- Public MTTS Generator v2 pilot：固定 4 个修复后 family × 5 条 base task，以 Pandas + DuckDB dual oracle、metamorphic variants 和 table-necessity checks 保证 gold validity；final answer 压缩为 3–5 个字段，ordered checkpoints 只进入 evaluator-only gold。
+- Public MTTS Generator v2/v2.1：保留 M5/Favorita/Olist pilots；当前 static 主线从 Recruit、BDG2、rel-stack 的 6 个 temporal families 生成 30 条 base + 60 variants，以 Pandas + DuckDB dual oracle、metamorphic roundtrip 和 table-necessity checks 保证 gold validity；ordered checkpoints 只进入 evaluator-only gold。
 - Hybrid benchmark pool：把 public source 和后续生成的 `private_telecom` benchmark 合并到统一 schema。
 - Baseline runner：可用 `nanobot agent` 跑固定 task slice，使用 manifest-bound lineage 和每题独立 workspace/session，也支持按 `source`、`track`、`ids`、`limit` 过滤。
 - Deterministic evaluator：提供 `numeric`、`raw_json`、`ranked_list`、`interval`、`sql`、`free_form` 等 contract-level scoring 或 `needs_review` 标记。
@@ -98,7 +98,7 @@ Baseline harness 不应该做：
 | --- | --- | --- |
 | `hybrid_benchmark/` | public/private pool、canonical schema、runner、evaluator、summary | 不包含 raw private data |
 | `evaluation/` | Nanobot eval harness、mock/real client、deterministic scoring | 输出到 ignored `outputs/` |
-| `public_mtts_generator/` | 从本地 M5 / Favorita / Olist CSV 生成 public multi-table temporal tasks | 不提交 raw public data |
+| `public_mtts_generator/` | 从本地 M5 / Favorita / Olist / Recruit / BDG2 / rel-stack 生成 public multi-table temporal tasks | 不提交 raw public data |
 | `telecom_profiler/` | 扫描 telecom 风格表格并生成 masked metadata | 不修改输入文件 |
 | `telecom_benchmark_generator/` | 用 profiler metadata 生成 program-first benchmark | 只写 bounded evidence，不提交 raw data |
 | `skills/` | skill cards 和 profile renderer | 不包含数据 |
@@ -177,7 +177,7 @@ PYTHON=/path/to/python ./scripts/bootstrap_public_benchmarks.sh --help
 | `bird_interact` | Hugging Face dataset `birdsql/bird-interact-lite` | `bird_interact_data.jsonl`，并下载 schema / KB / column meaning support files | `data/raw/bird_interact_mini/tasks.jsonl` -> `outputs/benchmark_pool/canonical/bird_interact.jsonl` | headline 排除；可做 auxiliary analysis |
 | `exathlon` | GitHub `exathlonbenchmark/exathlon` | `data/raw/ground_truth.zip` 中的 root-cause / effect interval ground truth | `data/raw/exathlon/tasks.jsonl` -> `outputs/benchmark_pool/canonical/exathlon.jsonl` | headline 排除；可做 auxiliary analysis |
 | `petshop` | GitHub `amazon-science/petshop-root-cause-analysis` | `dataset/*/test/issue_*/` 下的 metrics、graph、target，用于 root-cause ranking | `data/raw/petshop/tasks.jsonl` -> `outputs/benchmark_pool/canonical/petshop.jsonl` | headline 排除；可用 `--skip-petshop` 跳过下载 |
-| `public_mtts` | 本地 M5 / Favorita / Olist public CSV | legacy generator 的 M5/Favorita families，以及 Generator v2/v2.1 的 validity-first Olist/Favorita cascade probes | `outputs/public_mtts/public_mtts_tasks.jsonl` -> `outputs/benchmark_pool/canonical/public_mtts.jsonl` | 默认 graceful skip，生成后纳入 |
+| `public_mtts` | 本地 M5 / Favorita / Olist / Recruit / BDG2 / rel-stack public data | legacy families、validity-first cascade probes，以及 Generator v2.1 static hard-task candidates | `outputs/public_mtts/public_mtts_tasks.jsonl` -> `outputs/benchmark_pool/canonical/public_mtts.jsonl` | 默认 graceful skip，生成后纳入 |
 
 `private_telecom` 不是 public 数据源。它只从本地 ignored `outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl` ingest 已生成好的 canonical JSONL，不会从 raw private telecom tables 直接进入 `hybrid_benchmark/`。
 
@@ -279,6 +279,32 @@ stable-hard family。
 unit ambiguity、tool-call length、timeout 或 parse-only failure 当成 difficulty
 proof；完整结果见
 `docs/superpowers/specs/2026-07-10-verifier-guided-mtts-pilot-calibration.md`。
+
+Generator v2.1 的当前主线是新的 static hard-task miner：Recruit、BDG2、
+rel-stack 三个 datasets，各两个 temporal operator，共六个 families。它完整扫描
+48 个 contexts 后统一排名，目标生成 30 个 base tasks（每 family 5 条）和 60 个
+metamorphic variants：
+
+```bash
+python -m public_mtts_generator.v2.static.generate_candidates \
+  --dataset-root recruit=/private/tmp/nanobot-benchmark-data/recruit/raw \
+  --dataset-root bdg2=/private/tmp/nanobot-benchmark-data/bdg2/raw \
+  --dataset-root rel_stack=/private/tmp/nanobot-benchmark-data/rel_stack/db \
+  --per-operator 5 \
+  --context-timeout-seconds 600 \
+  --output-root /private/tmp/public_mtts_static30_<timestamp>
+```
+
+该 pipeline 使用 per-context subprocess timeout、Pandas/DuckDB independent
+full-relation oracle、每个 required role 的 missing-file rejection、CSV/Parquet
+row-order invariance、family-specific global time shift 与 exact roundtrip。完整失败
+诊断写入 `candidate_inventory.jsonl`；base 与 variants 分开写入四个 JSONL，避免
+baseline 默认混入 metamorphic duplicates。Recruit 的 context pool 是
+`enumerated_recipe_pool`，BDG2/rel-stack 是明确标注的
+`frozen_calibrated_anchor_pool`，不把 calibrated anchors 伪装成 exhaustive mining。
+Gold-validity 自动通过后仍需跑 no-skill baseline 和三次 stable-hard admission；
+不能直接把 30 条都当成 hard set。详细 contract 与 artifact 说明见
+`public_mtts_generator/v2/README.md`。
 
 直接运行这个 pilot 时，`input_files` 相对于 pilot directory，因此 runner 必须显式传 `--input-root`：
 

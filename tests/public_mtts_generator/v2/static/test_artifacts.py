@@ -134,6 +134,7 @@ def _build(
     run: OracleRun,
     *,
     checkpoints: dict[str, object] | None = None,
+    variant_kind: str = "base",
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     return build_static_task_artifacts(
         metadata=metadata,
@@ -145,7 +146,8 @@ def _build(
         checkpoints=checkpoints,
         source_hashes={"fixture": "f" * 64},
         semantic_group_id="group_secret_literal",
-        variant_kind="base",
+        semantic_episode_key="episode_secret_literal",
+        variant_kind=variant_kind,
     )
 
 
@@ -205,6 +207,7 @@ def test_build_static_task_artifacts_is_agent_safe_and_gold_complete(
         "checkpoint_secret_literal",
         "diagnostic_secret_literal",
         "group_secret_literal",
+        "episode_secret_literal",
         "candidate_count",
         "winner_margin",
         "candidate_relation_sha256",
@@ -224,6 +227,11 @@ def test_build_static_task_artifacts_is_agent_safe_and_gold_complete(
     assert gold["gold_program"]["bundle_diagnostics"] == bundle.diagnostics
     assert gold["provenance"]["protocol"] == "static_v1"
     assert gold["provenance"]["family"] == metadata.family
+    assert gold["provenance"]["semantic_episode_key"] == (
+        "episode_secret_literal"
+    )
+    assert gold["provenance"]["configured_date_shift_days"] == 364
+    assert gold["provenance"]["date_shift_days"] == 0
 
     assert gold["gold_answer"] == {
         "exact_answers": [
@@ -275,6 +283,24 @@ def test_build_static_task_artifacts_accepts_exact_supplied_checkpoints(
     )
 
     assert gold["gold_program"]["checkpoints"] == _checkpoints()
+
+
+def test_build_static_task_artifacts_records_only_applied_date_shift(
+    tmp_path: Path,
+) -> None:
+    metadata = _metadata()
+    register_dataset(metadata.dataset, object())
+    register_operator(metadata)
+
+    _, gold = _build(
+        metadata,
+        _bundle(tmp_path),
+        _run(),
+        variant_kind="date_shift",
+    )
+
+    assert gold["provenance"]["configured_date_shift_days"] == 364
+    assert gold["provenance"]["date_shift_days"] == 364
 
 
 @pytest.mark.parametrize(
