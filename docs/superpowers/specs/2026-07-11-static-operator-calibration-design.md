@@ -64,9 +64,9 @@ Visible answer：`air_genre_name`、`holiday_date`、`air_store_id`、`lead_time
 
 每个 context 是单 site 的 84-day nominal-local horizon。先建立 fixed quality cohort：meter 至少 `1996/2016` non-null、zero share 不超过 1%、不存在长度至少 168 小时的相同 finite-value run；cohort 至少 30 meters，并保留至少 90% 的 site meter count 与 sqm。
 
-Shock day 最大化 daily mean temperature 相对前七天 daily-mean average 的绝对差。三个 response windows 是 shock 后从下一个 midnight 开始的独立 calendar days，`lag_hours ∈ {0,24,48}`；每个 response date 与其前 7/14/21/28 天同 weekday 的完整日均 load 比较。这样不存在旧 `{0,6,12,24,48}` 定义中的 window overlap。
+Shock day 最大化 daily mean temperature 相对前七天 daily-mean average 的绝对差；score 在 round-to-12 后相同则选择最早日期。三个 response windows 是 shock 后从下一个 midnight 开始的独立 calendar days，`lag_hours ∈ {0,24,48}`；每个 response date 与其前 7/14/21/28 天同 weekday 的完整日均 load 比较。这样不存在旧 `{0,6,12,24,48}` 定义中的 window overlap。
 
-每个 building/lag candidate 要求 response day `24/24` non-null、至少 `23/24` positive；四个 baseline days 合计 `96/96` non-null、至少 `92/96` positive；每个 baseline-day mean 至少为该 meter 84-day median daily mean 的 50%，四个 baseline-day means 的 CV 不超过 `.25`。每个 lag 至少保留 `max(10, ceil(0.5 × cohort_size))` candidates，总 relation 至少 `ceil(0.6 × 3 × cohort_size)`，winner margin 至少 0.01。六个已剖析 contexts 均通过。该 metric 只描述 temporal deviation，不作 causal-response claim。
+每个 building/lag candidate 要求 response day `24/24` non-null、至少 `23/24` positive；四个 baseline days 合计 `96/96` non-null、至少 `92/96` positive。Meter 的 84-day reference median 只使用 `24/24` non-null 且 positive-mean 的 complete days；每个 baseline-day mean 至少为该 median 的 50%。四个 baseline-day means 的 `CV = stddev_pop(values) / mean(values)`，要求不超过 `.25`。每个 lag 至少保留 `max(10, ceil(0.5 × cohort_size))` candidates，总 relation 至少 `ceil(0.6 × 3 × cohort_size)`，winner margin 至少 0.01。六个已剖析 contexts 均通过。该 metric 只描述 temporal deviation，不作 causal-response claim。
 
 Visible answer：`building_id`、`shock_date`、`lag_hours`、`load_deviation_ratio`。
 
@@ -82,7 +82,7 @@ group_tv       = 0.5 * sum_h abs(group_profile_a(h) - group_profile_b(h))
 excess_tv      = group_tv - site_tv
 ```
 
-Group 至少三个 meters 且覆盖 cohort sqm 的 5%。一个 week 只有在每个 cohort meter 均有 `168/168` non-null load、positive weekly total，且 weather 有 `168/168` temperatures 时才有效，因此 profile denominator 始终使用完整 cohort sqm，不存在 observed-sqm 漂移。Relation gates 为 `site_tv<=.15`、`group_tv>=.03`、`excess_tv>=.015`、candidate count 至少 10、winner margin 至少 .001。Broad scan 有 70 个 admitted contexts；initial five 覆盖 Fox、Peacock、Robin、Panther 四个 sites，并使用五个 distinct winner episodes。
+Group 至少三个 meters 且覆盖 cohort sqm 的 5%。一个 week 只有在每个 cohort meter 均有 `168/168` non-null load、positive weekly total，且 weather 有 `168/168` temperatures 时才有效，因此 profile denominator 始终使用完整 cohort sqm，不存在 observed-sqm 漂移。Relation gates 为 `site_tv<=.15`、`group_tv>=.03`、`excess_tv>=.015`、candidate count 至少 10、winner margin 至少 .001；排序为 `excess_tv DESC, group_tv DESC, week_a_start ASC, week_b_start ASC, primaryspaceusage ASC`。Broad scan 有 70 个 admitted contexts；initial five 覆盖 Fox、Peacock、Robin、Panther 四个 sites，并使用五个 distinct winner episodes。
 
 Visible answer：`site_id`、`week_a_start`、`week_b_start`、`primaryspaceusage`、`excess_tv`。
 
@@ -108,7 +108,7 @@ Visible answer：`question_id`、`first_answer_at`、`reopened_at`、`elapsed_ho
 
 ### 3.6 `rel_stack_competing_outcome`
 
-使用 `posts`、`postHistory`、`comments`、`votes`。对完整 30-day follow-up 的 questions 比较 first valid answer 与 first close，ties 与 neither 排除。Stage 1 在固定 year context 中选择 `answer_before_close` share 变化最大的 adjacent month pair。
+使用 `posts`、`postHistory`、`comments`、`votes`。Question cohort 按 creation month 定义，并且只有 snapshot 中具备完整 30-day observation horizon 的 questions 才进入。First valid answer 与 first close 只在严格区间 `(creation, creation+30d)` 内搜索；更晚事件视为 absent，ties 与 neither 排除，因此 `hours_to_outcome < 720`。Stage 1 在固定 year context 中选择 `answer_before_close` share 变化最大的 adjacent month pair。
 
 Stage 1 要求 adjacent months 各自至少 200 个 resolved questions、absolute share delta 至少 `.01`，且 winner 与 runner 的 absolute-delta margin 至少 `.0025`。`selected_month` 是 pair 的 later month；按 `abs_share_delta DESC, selected_month ASC` 排名。Stage 2 只保留同时满足以下 engagement gates 的 winning-month questions：
 
@@ -131,7 +131,7 @@ Visible answer：`selected_month`、`question_id`、`outcome`、`hours_to_outcom
 6. 比较 full answer 中的 visible fields 与 hidden stage counts/winners/runners/margins/support；
 7. 对 top-level `candidate_count`、winner、runner-up、margin 与 relation hash exact agreement。Multi-stage operators 的 top-level fields 明确属于 Stage 1，Stage 2 summaries 全部放入 dual-verified `full_answer`，artifact checkpoints 只能从该 full answer 派生。
 
-`candidate_relation_sha256` 必须覆盖所有影响 data-dependent path 的 stage relations；不能只 hash 最终 winner。所有 anomaly cleaning、candidate exclusions、support counts、stage winners 与 margins 都写入 evaluator-only checkpoints。
+`candidate_relation_sha256` 必须覆盖所有影响 data-dependent path 的 stage relations；不能只 hash 最终 winner。所有 anomaly cleaning、candidate exclusions、support counts、stage winners 与 margins 都写入 evaluator-only checkpoints。Artifact builder 不再信任独立 caller-supplied checkpoint values：它必须按 `metadata.checkpoint_names` 直接从已通过 dual-oracle comparison 的 `OracleRun.full_answer` 派生，或 exact-validate caller input 与这些 fields 相等；缺失或不一致立即拒绝。
 
 ## 5. 实现顺序
 
