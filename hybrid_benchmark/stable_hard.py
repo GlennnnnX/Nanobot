@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import combinations
@@ -17,6 +18,10 @@ REASONING_FAILURES = {
 }
 
 _BASELINE_PROFILES = {"baseline", "v0"}
+_DATE_FORMAT_ONLY_REASON = re.compile(
+    r"^selection mismatch at [^:]+: expected '(?P<date>\d{4}-\d{2}-\d{2})', "
+    r"observed '(?P=date)[ T]00:00:00(?:\.0+)?(?:Z|[+-]\d{2}:\d{2})?'$"
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,22 @@ def _index_rows(rows: list[dict[str, Any]], *, side: str) -> dict[str, dict[str,
             raise ValueError(f"duplicate {side} task_id: {task_id}")
         indexed[task_id] = row
     return indexed
+
+
+def _is_date_format_only_selection_failure(score: Mapping[str, Any]) -> bool:
+    failures = score.get("failures")
+    return (
+        score.get("failure_type") == "selection_mismatch"
+        and isinstance(failures, list)
+        and bool(failures)
+        and all(
+            isinstance(failure, Mapping)
+            and failure.get("failure_type") == "selection_mismatch"
+            and isinstance(failure.get("reason"), str)
+            and _DATE_FORMAT_ONLY_REASON.fullmatch(failure["reason"]) is not None
+            for failure in failures
+        )
+    )
 
 
 def build_repeat_queue(
@@ -72,6 +93,8 @@ def build_repeat_queue(
             continue
         failure_type = score.get("failure_type")
         if score.get("status") != "fail" or failure_type not in REASONING_FAILURES:
+            continue
+        if _is_date_format_only_selection_failure(score):
             continue
         queue.append(
             {

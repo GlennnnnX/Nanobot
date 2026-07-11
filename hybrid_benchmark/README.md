@@ -269,7 +269,8 @@ python3 -m hybrid_benchmark.scripts.select_stable_hard repeat-queue \
 ```
 
 `pass`、timeout、provider error、missing result，以及仅有 `parse_mismatch`、
-`schema_mismatch` 或 evidence failure 的题都不进 repeat queue。三次 fresh
+`schema_mismatch`、evidence failure 或 date-only 与 midnight timestamp 的
+format-only selection mismatch 都不进 repeat queue。三次 fresh
 baseline 完成后，使用同一 evaluator-only `gold_key.jsonl` 选择 portfolio：
 
 ```bash

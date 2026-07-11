@@ -112,6 +112,52 @@ def test_repeat_queue_rejects_duplicate_task_rows() -> None:
         )
 
 
+def test_repeat_queue_excludes_date_format_only_selection_failures() -> None:
+    format_only = _score("date-format", failure_type="selection_mismatch")
+    format_only["failures"] = [
+        {
+            "component": "selection",
+            "failure_type": "selection_mismatch",
+            "path": "week_a_start",
+            "reason": (
+                "selection mismatch at week_a_start: expected '2017-04-10', "
+                "observed '2017-04-10 00:00:00'"
+            ),
+            "status": "fail",
+        },
+        {
+            "component": "selection",
+            "failure_type": "selection_mismatch",
+            "path": "week_b_start",
+            "reason": (
+                "selection mismatch at week_b_start: expected '2017-05-01', "
+                "observed '2017-05-01 00:00:00'"
+            ),
+            "status": "fail",
+        },
+    ]
+    true_selection = _score("wrong-entity", failure_type="selection_mismatch")
+    true_selection["failures"] = [
+        {
+            "component": "selection",
+            "failure_type": "selection_mismatch",
+            "path": "building_id",
+            "reason": (
+                "selection mismatch at building_id: expected 'building-a', "
+                "observed 'building-b'"
+            ),
+            "status": "fail",
+        }
+    ]
+
+    queue = build_repeat_queue(
+        [_result("date-format"), _result("wrong-entity")],
+        [format_only, true_selection],
+    )
+
+    assert [row["task_id"] for row in queue] == ["wrong-entity"]
+
+
 def _manifest(task_id: str, run_number: int) -> dict[str, Any]:
     prompt_sha = _sha(f"prompt:{task_id}")
     return {
