@@ -72,9 +72,7 @@ def test_agent_bundle_never_writes_validation_labels(tmp_path: Path) -> None:
             "position": [4.0],
         }
     )
-    val_input = pd.DataFrame(
-        {"date": [pd.Timestamp("2020-01-01")], "driverId": [1]}
-    )
+    val_input = pd.DataFrame({"date": [pd.Timestamp("2020-01-01")], "driverId": [1]})
     provider = SnapshotProvider(
         tables={"drivers": pd.DataFrame({"driverId": [1]})},
         time_columns={"drivers": None},
@@ -97,9 +95,7 @@ def test_agent_bundle_never_writes_validation_labels(tmp_path: Path) -> None:
     assert not any("gold" in path.name.lower() for path in tmp_path.rglob("*"))
 
 
-def test_load_prepared_task_uses_masked_validation_view(
-    monkeypatch, tmp_path
-) -> None:
+def test_load_prepared_task_uses_masked_validation_view(monkeypatch, tmp_path) -> None:
     from relbench_sidecar.catalog import get_task_definition
     from relbench_sidecar.prepare import load_prepared_task
 

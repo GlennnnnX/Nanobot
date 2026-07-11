@@ -164,6 +164,136 @@ python -m pip install pytest pandas pyyaml openpyxl pyarrow
 PYTHON=/path/to/python ./scripts/bootstrap_public_benchmarks.sh --help
 ```
 
+## RelBench Sidecar：独立 relational benchmark
+
+RelBench Sidecar 与 `hybrid_benchmark/` 相邻但彼此独立。`hybrid_benchmark` 面向 canonical question/answer pool；RelBench 则保留原生 relational task、按 `seed_time` 截断的 database snapshot、task-specific prediction contract 和 official evaluator。把两条路径分开，可以避免把 RelBench labels、evaluator state 或 source-specific 解题提示混进 canonical harness，也能把 harness failure 与 reasoning hardness 分开统计。
+
+Sidecar 代码、测试和 CLI 全部位于 `relbench_sidecar/` 与 `tests/relbench_sidecar/`，不 import `hybrid_benchmark`。
+
+### Dependency 与支持范围
+
+`relbench_sidecar/requirements.txt` 只 pin core dependency：
+
+```text
+relbench==2.1.2
+```
+
+不要改成 `relbench[full]`；Sidecar 不依赖 `relbench.modeling` 或额外 modeling stack。真实运行前应在独立 Python environment 中安装这份 requirements，unit tests 本身不下载 RelBench data，也不调用 provider。
+
+当前只允许 `rel-f1` 的三个 task：
+
+| task | task type | primary metric | prediction contract |
+| --- | --- | --- | --- |
+| `driver-position` | regression | `r2` | finite 1D float vector |
+| `driver-dnf` | binary classification | `roc_auc` | 1D probability vector in `[0, 1]` |
+| `driver-circuit-compete` | link prediction | `link_prediction_map` | `(rows, 10)` unique in-range integer ids |
+
+### Operator workflow
+
+先准备并 hash-verify `rel-f1` cache：
+
+```bash
+python -m relbench_sidecar.cli prepare \
+  --dataset rel-f1 \
+  --cache-dir data/relbench_sidecar/cache
+```
+
+运行初始三任务、每个 task 一个 no-skill attempt：
+
+```bash
+python -m relbench_sidecar.cli pilot \
+  --dataset rel-f1 \
+  --tasks driver-position,driver-dnf,driver-circuit-compete \
+  --split val \
+  --attempts 1 \
+  --nanobot-config nanobot_probe/configs/volcengine_no_thinking_100k.json \
+  --run-id relbench_f1_pilot \
+  --agent-timeout-s 900 \
+  --prediction-timeout-s 300
+```
+
+完成 leakage audit 后，用同一个 `run_id` resume 到三个 attempts；`--resume` 只复用 immutable lineage 和 required artifact hashes 都有效的 attempt：
+
+```bash
+python -m relbench_sidecar.cli pilot \
+  --dataset rel-f1 \
+  --tasks driver-position,driver-dnf,driver-circuit-compete \
+  --split val \
+  --attempts 3 \
+  --nanobot-config nanobot_probe/configs/volcengine_no_thinking_100k.json \
+  --run-id relbench_f1_pilot \
+  --resume
+```
+
+只重建 report、重新验证 lineage 和 artifact hashes，不运行 Nanobot、不改写 stored scores：
+
+```bash
+python -m relbench_sidecar.cli report \
+  --run-dir outputs/relbench_sidecar/relbench_f1_pilot \
+  --cache-dir data/relbench_sidecar/cache
+```
+
+### Output layout
+
+完整 `scored` attempt 的固定布局如下：
+
+```text
+outputs/relbench_sidecar/<run_id>/
+├── run_manifest.json
+├── baseline_scores.json
+├── attempts/
+│   └── <task>/
+│       └── attempt_<n>/
+│           ├── submission.py
+│           ├── agent_result.json
+│           ├── prediction_contract.json
+│           ├── predictions.npy
+│           └── scores.json
+├── hard_cases.jsonl
+└── summary.md
+```
+
+`run_manifest.json` 在第一次 agent call 前写入，并记录 Sidecar git state、Python / RelBench version、installed evaluator source hashes、cache hashes、row-order hashes、validation rows、Nanobot config hash、timeouts、attempt count 与 output/workspace roots。失败 attempt 只保留该 status 所要求的 artifacts；partial `predictions.npy` 会被删除，`scores.json` 写入空 `scores`，不会生成 synthetic numeric score。Run-level setup failure 使用 `setup_error`，不会创建 synthetic attempt directory。
+
+### Failure taxonomy
+
+每个 run-level setup 或 task attempt 必须有且仅有一个 top-level status：
+
+| status | level | meaning |
+| --- | --- | --- |
+| `setup_error` | run | dependency、dataset、cache、hash 或 environment setup failed |
+| `agent_timeout` | attempt | Nanobot 未在 `agent_timeout_s` 内完成 |
+| `agent_error` | attempt | Nanobot process 返回 non-timeout failure |
+| `missing_submission` | attempt | agent 结束后 workspace root 没有 `submission.py` |
+| `submission_import_error` | attempt | submission module 无法 import，或缺少 callable `fit` / `predict` |
+| `prediction_timeout` | attempt | controlled `fit()` / `predict()` child 超过 `prediction_timeout_s` |
+| `prediction_contract_error` | attempt | prediction length、order、dtype、range、shape 或 ids 不合法 |
+| `evaluation_error` | attempt | contract-valid predictions 无法由 official evaluator 评分 |
+| `scored` | attempt | official evaluator 返回全部 expected metrics |
+
+单个 attempt failure 不让整个 pilot 返回 non-zero，也不会删除 sibling task 已完成的 artifacts；run-level lineage drift 或 setup failure 才返回 non-zero。`summary.md` 分开展示 framework failures 与 scored metrics，不能把 `agent_timeout`、`missing_submission`、`prediction_contract_error` 等 framework failures 解释成 reasoning hardness。
+
+### Baseline / intervention boundary
+
+- Baseline harness 只负责 label-safe staging、generic submission contract、controlled execution、official evaluation、lineage、failure classification 与 deterministic report。
+- No-skill baseline 固定为 `skill_profile=baseline`、`skill_cards=[]`；agent prompt 只说明 visible files、`fit` / `predict` API 和 prediction contract，不提供 F1 feature、model、baseline、join sequence 或 gold statistics。
+- `baseline_scores.json` 是 deterministic comparator；hardness gate 固定使用 primary metric 的 `baseline + 0.02`。只有三个 attempts 都是 `scored`，且至少两个 attempt 不超过该 gate，才是 `stable_reasoning_hard`；重复 framework failures 单独归为 `stable_framework_failure`。
+- Skill、profile、prompt、model 或 domain guidance 都属于 intervention，必须使用独立 profile / `run_id` 做 paired comparison，不能修改 baseline prompt 或复用 baseline run lineage。
+
+所有正式 Sidecar summary 必须明确：
+
+```text
+scope=full_validation
+protocol=nanobot_relbench_sidecar_v1
+leaderboard_comparable=false
+```
+
+这里的 `leaderboard_comparable=false` 表示 Sidecar 使用本地 no-skill protocol 做 framework diagnosis，不声称与 RelBench official leaderboard submission setting 等价。
+
+### Ignore policy
+
+`.gitignore` 已覆盖整个 `data/`、`outputs/` 和 `.venv/`。因此 `data/relbench_sidecar/.venv/`、RelBench cache、`outputs/relbench_sidecar/<run_id>/`、`outputs/relbench_sidecar_workspaces/`、submission、predictions、scores、reports 和真实 provider trajectories 都必须保持 untracked；不要使用 `git add -f` 提交这些 runtime artifacts。Tracked changes 只包含 Sidecar source、tests 和 documentation。
+
 ## Public Benchmark 数据源清单
 
 当前 public benchmark pool 由下面 6 个公开来源组成。`source id` 是 canonical pool、`--source` filter、summary report 里使用的名字；raw files 会下载或复制到 ignored `data/raw/<source>/`，不会进入 git。
