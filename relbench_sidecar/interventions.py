@@ -181,7 +181,9 @@ def main():
                 Path("preflight_contract.json").read_text(encoding="utf-8")
             )
             train_table = pd.read_parquet("train_table.parquet")
-            validation = pd.read_parquet("validation_queries.parquet")
+            validation = pd.read_parquet("validation_queries.parquet").reset_index(
+                drop=True
+            )
             time_col = task_spec["time_col"]
             training_bound = pd.to_datetime(train_table[time_col]).max()
             provider = _load_provider(schema)
@@ -189,7 +191,9 @@ def main():
             model = fit(provider.bounded(training_bound), train_table, task_spec)
             seed_times = pd.to_datetime(validation[time_col])
             first_seed_time = seed_times.min()
-            query_table = validation.loc[seed_times == first_seed_time].copy()
+            query_table = validation.loc[
+                seed_times == first_seed_time
+            ].reset_index(drop=True)
             predictions = predict(
                 model,
                 provider.at(first_seed_time),

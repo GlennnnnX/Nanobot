@@ -346,22 +346,24 @@ def run_nanobot_authoring(
         stderr = str(exc.stderr or f"timeout after {timeout_s}s")
         status = "agent_timeout"
         agent_timed_out = True
-        if profile.stop_submit and submission.is_file():
-            try:
-                source = submission.read_text(encoding="utf-8")
-                compile(source, str(submission), "exec")
-            except (OSError, UnicodeError, SyntaxError, ValueError):
-                pass
-            else:
-                status = "authored"
-                submission_salvaged = True
-    if status == "authored" and not submission.is_file():
+        if profile.stop_submit and _is_salvageable_submission(submission, workspace):
+            status = "authored"
+            submission_salvaged = True
+    try:
+        submission_exists = submission.is_file()
+    except OSError:
+        submission_exists = False
+    if status == "authored" and not submission_exists:
         status = "missing_submission"
     submission_created_after_s = None
-    if submission.is_file():
-        submission_mtime = submission.stat().st_mtime
-        if submission_mtime >= started_wall:
-            submission_created_after_s = round(submission_mtime - started_wall, 4)
+    if submission_exists:
+        try:
+            submission_mtime = submission.stat().st_mtime
+        except OSError:
+            pass
+        else:
+            if submission_mtime >= started_wall:
+                submission_created_after_s = round(submission_mtime - started_wall, 4)
     return AgentResult(
         status=status,
         returncode=returncode,
@@ -370,9 +372,32 @@ def run_nanobot_authoring(
         stderr=stderr,
         timeout_s=timeout_s,
         session_id=session_id,
-        submission_path=str(submission) if submission.is_file() else "",
+        submission_path=str(submission) if submission_exists else "",
         profile=profile.name,
         agent_timed_out=agent_timed_out,
         submission_salvaged=submission_salvaged,
         submission_created_after_s=submission_created_after_s,
     )
+
+
+def _is_salvageable_submission(submission: Path, workspace: Path) -> bool:
+    try:
+        workspace_root = workspace.resolve(strict=True)
+        if submission.is_symlink():
+            return False
+        resolved = submission.resolve(strict=True)
+        if resolved.parent != workspace_root or not resolved.is_file():
+            return False
+        source = resolved.read_text(encoding="utf-8")
+        compile(source, str(resolved), "exec")
+        if submission.is_symlink():
+            return False
+        checked = submission.resolve(strict=True)
+        return (
+            checked == resolved
+            and checked.parent == workspace_root
+            and checked.is_file()
+            and not submission.is_symlink()
+        )
+    except (OSError, UnicodeError, SyntaxError, ValueError):
+        return False

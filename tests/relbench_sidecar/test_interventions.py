@@ -146,12 +146,31 @@ def _run_preflight(
 def test_contract_preflight_accepts_valid_numpy_link_predictions(
     tmp_path: Path,
 ) -> None:
-    _write_preflight_workspace(tmp_path)
+    prepared = _prepared_link_task()
+    prepared.validation_input = pd.DataFrame(
+        {
+            "date": pd.to_datetime(
+                ["2020-02-01", "2020-01-01", "2020-03-01", "2020-01-01"]
+            ),
+            "driverId": [1, 1, 2, 2],
+        }
+    )
+    write_agent_bundle(
+        definition=prepared.definition,
+        provider=prepared.provider,
+        train_table=prepared.train_table,
+        validation_input=prepared.validation_input,
+        schema=prepared.schema,
+        validation_cutoff=prepared.validation_cutoff,
+        workspace=tmp_path,
+    )
+    write_contract_preflight(tmp_path, prepared)
 
     result = _run_preflight(
         tmp_path,
         """\
 import numpy as np
+import pandas as pd
 
 def fit(train_db, train_table, task_spec):
     assert train_db.max_seed_time == train_table["date"].max()
@@ -160,6 +179,7 @@ def fit(train_db, train_table, task_spec):
 
 def predict(model, db_snapshot, query_table, task_spec):
     assert len(query_table) == 2
+    assert query_table.index.equals(pd.RangeIndex(0, len(query_table)))
     return np.tile(np.arange(10, dtype=np.int64), (len(query_table), 1))
 """,
     )

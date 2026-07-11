@@ -853,6 +853,61 @@ def test_report_rejects_runtime_lineage_drift_before_artifact_rewrite(
     assert key in failed_manifest["run_error"]
 
 
+@pytest.mark.parametrize(
+    ("mutation", "error_fragment"),
+    [
+        ("unsupported_profile", "unsupported RelBench profile"),
+        ("skill_cards", "skill_cards"),
+        ("attempt_profile", "attempt profile"),
+    ],
+)
+def test_report_rejects_profile_lineage_before_artifact_rewrite(
+    tmp_path: Path,
+    mutation: str,
+    error_fragment: str,
+) -> None:
+    loader = FakeLoader()
+    author = FakeAuthor()
+    args = pilot_args(tmp_path)
+    assert run_pilot(args, dependencies(loader, author, FakeExecutor())) == 0
+
+    run_dir = args.output_root / args.run_id
+    summary_path = run_dir / "summary.md"
+    hard_cases_path = run_dir / "hard_cases.jsonl"
+    report_bytes = {
+        "summary.md": summary_path.read_bytes(),
+        "hard_cases.jsonl": hard_cases_path.read_bytes(),
+    }
+    calls_before = len(author.calls)
+    manifest_path = run_dir / "run_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if mutation == "unsupported_profile":
+        manifest["skill_profile"] = "unsupported"
+    elif mutation == "skill_cards":
+        manifest["skill_cards"] = ["relbench_stop_submit_v1"]
+    else:
+        agent_result_path = (
+            run_dir / "attempts/driver-position/attempt_1/agent_result.json"
+        )
+        agent_result = json.loads(agent_result_path.read_text(encoding="utf-8"))
+        agent_result["profile"] = "relbench_stop_submit_v1"
+        agent_result_path.write_text(json.dumps(agent_result), encoding="utf-8")
+        manifest["attempt_artifact_hashes"]["driver-position"]["1"][
+            "agent_result.json"
+        ] = cli_module.sha256_file(agent_result_path)
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    report_args = build_parser().parse_args(
+        ["report", "--run-dir", str(run_dir), "--cache-dir", str(args.cache_dir)]
+    )
+
+    assert run_report(report_args, load_task=FakeLoader()) == 1
+    assert summary_path.read_bytes() == report_bytes["summary.md"]
+    assert hard_cases_path.read_bytes() == report_bytes["hard_cases.jsonl"]
+    assert len(author.calls) == calls_before
+    setup_error = json.loads((run_dir / "setup_error.json").read_text())
+    assert error_fragment in setup_error["error"]
+
+
 def test_report_rebuild_uses_no_agent_and_keeps_point_zero_two_gate(
     tmp_path: Path,
 ) -> None:

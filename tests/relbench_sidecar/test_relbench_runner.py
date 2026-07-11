@@ -379,6 +379,73 @@ def test_timeout_salvage_is_stop_profile_and_compile_valid_gated(
         assert result.submission_created_after_s >= 0.0
 
 
+def test_timeout_never_salvages_external_submission_symlink(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    external_submission = tmp_path / "external_submission.py"
+    external_submission.write_text("value = 1\n", encoding="utf-8")
+
+    def command_runner(cmd, cwd, env, text, capture_output, timeout):
+        (Path(cwd) / "submission.py").symlink_to(external_submission)
+        raise subprocess.TimeoutExpired(cmd, timeout, output="partial")
+
+    result = run_nanobot_authoring(
+        prepared=prepared_task(),
+        config_path=write_minimal_config(tmp_path),
+        workspace=workspace,
+        attempt=1,
+        timeout_s=10,
+        profile_name="relbench_stop_submit_v1",
+        command_runner=command_runner,
+    )
+
+    assert result.status == "agent_timeout"
+    assert result.agent_timed_out is True
+    assert result.submission_salvaged is False
+
+
+def test_timeout_stat_oserror_preserves_timeout_without_salvage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = tmp_path / "workspace"
+    submission = workspace / "submission.py"
+    original_stat = Path.stat
+    fail_submission_stat = False
+    submission_stat_calls = 0
+
+    def guarded_stat(path, *args, **kwargs):
+        nonlocal submission_stat_calls
+        if fail_submission_stat and path == submission:
+            submission_stat_calls += 1
+            if submission_stat_calls == 3:
+                raise OSError("synthetic telemetry stat failure")
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", guarded_stat)
+
+    def command_runner(cmd, cwd, env, text, capture_output, timeout):
+        nonlocal fail_submission_stat
+        submission.write_text("def broken(:\n", encoding="utf-8")
+        fail_submission_stat = True
+        raise subprocess.TimeoutExpired(cmd, timeout, output="partial")
+
+    result = run_nanobot_authoring(
+        prepared=prepared_task(),
+        config_path=write_minimal_config(tmp_path),
+        workspace=workspace,
+        attempt=1,
+        timeout_s=10,
+        profile_name="relbench_stop_submit_v1",
+        command_runner=command_runner,
+    )
+
+    assert result.status == "agent_timeout"
+    assert result.agent_timed_out is True
+    assert result.submission_salvaged is False
+    assert result.submission_created_after_s is None
+    assert submission_stat_calls == 3
+
+
 def test_nonzero_process_is_classified_agent_error(tmp_path: Path) -> None:
     def command_runner(cmd, cwd, env, text, capture_output, timeout):
         return subprocess.CompletedProcess(cmd, 7, "", "agent failed")

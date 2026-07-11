@@ -389,6 +389,27 @@ def _validate_attempt_ledger(manifest: dict[str, Any], run_dir: Path) -> None:
                 )
 
 
+def _validate_attempt_profiles(
+    manifest: dict[str, Any],
+    run_dir: Path,
+    profile_name: str,
+) -> None:
+    for task_name, attempts in manifest["attempt_artifact_hashes"].items():
+        for attempt_text in attempts:
+            attempt = int(attempt_text)
+            agent_result = _read_json(
+                _contained_path(
+                    _attempt_dir(run_dir, task_name, attempt),
+                    "agent_result.json",
+                )
+            )
+            _require_equal(
+                f"attempt profile: {task_name} attempt_{attempt}",
+                agent_result.get("profile"),
+                profile_name,
+            )
+
+
 def _bounded_exception(exc: BaseException, *, include_traceback: bool = False) -> str:
     message = f"{type(exc).__name__}: {exc}"
     if include_traceback:
@@ -835,6 +856,12 @@ def run_report(
     manifest_path = run_dir / "run_manifest.json"
     try:
         manifest = _read_json(manifest_path)
+        profile = get_profile(manifest["skill_profile"])
+        _require_equal(
+            "skill_cards",
+            manifest.get("skill_cards"),
+            list(profile.skill_cards),
+        )
         git_commit, git_dirty = _git_state()
         for key, current in (
             ("git_commit", git_commit),
@@ -905,6 +932,7 @@ def run_report(
             sha256_file(baseline_path),
         )
         _validate_attempt_ledger(manifest, run_dir)
+        _validate_attempt_profiles(manifest, run_dir, profile.name)
 
         raw_baselines = _read_json(baseline_path)
         _require_equal("baseline task set", set(raw_baselines), set(task_names))
