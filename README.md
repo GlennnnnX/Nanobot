@@ -305,6 +305,11 @@ baseline 默认混入 metamorphic duplicates。Recruit 的 context pool 是
 Gold-validity 自动通过后仍需跑 no-skill baseline 和三次 stable-hard admission；
 不能直接把 30 条都当成 hard set。详细 contract 与 artifact 说明见
 `public_mtts_generator/v2/README.md`。
+首轮使用 `hybrid_benchmark.scripts.select_stable_hard repeat-queue` 排除
+pass、runner/provider 和 contract-only failures；三次 fresh baseline 后使用
+`select` 子命令核对 manifest/evaluator/task/input/model/config/prompt/skill
+lineage，再执行 dataset、family、failure type 和 `semantic_episode_key`
+diversity constraints。完整命令见 `hybrid_benchmark/README.md`。
 
 直接运行这个 pilot 时，`input_files` 相对于 pilot directory，因此 runner 必须显式传 `--input-root`：
 

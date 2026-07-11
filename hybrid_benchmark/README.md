@@ -257,6 +257,38 @@ python3 -m hybrid_benchmark.scripts.summarize_results \
 
 Summary 只有在 run/evaluation manifests 与 results/scores 全部相互绑定时才生成 headline statistics，并同时报告 all-source、headline-only、policy exclusion reasons、`run_status`、`run_error`、evaluator status 和 failure examples。历史结果必须显式加 `--allow-unmanifested`，报告只保留 auxiliary view，不给 headline number。
 
+## Stable-Hard Selection
+
+首轮 baseline 只把“正常运行但 reasoning 答错”的题送入三次复测：
+
+```bash
+python3 -m hybrid_benchmark.scripts.select_stable_hard repeat-queue \
+  --results /path/to/baseline/results.jsonl \
+  --scores /path/to/baseline/scores.jsonl \
+  --out /path/to/repeat_queue.jsonl
+```
+
+`pass`、timeout、provider error、missing result，以及仅有 `parse_mismatch`、
+`schema_mismatch` 或 evidence failure 的题都不进 repeat queue。三次 fresh
+baseline 完成后，使用同一 evaluator-only `gold_key.jsonl` 选择 portfolio：
+
+```bash
+python3 -m hybrid_benchmark.scripts.select_stable_hard select \
+  --run-dir /path/to/repeat-r1 \
+  --run-dir /path/to/repeat-r2 \
+  --run-dir /path/to/repeat-r3 \
+  --gold-key /path/to/gold_key.jsonl \
+  --out /path/to/stable_hard.jsonl
+```
+
+每个 `--run-dir` 必须包含 `experiment_manifest.json`、
+`evaluation_manifest.json`、`results.jsonl` 和 `scores.jsonl`。Selector 只接受
+`0/3` 或 `1/3` strict pass、且至少两次属于 reasoning failure taxonomy
+的题；任何 source manifest、evaluator、task/input、model/config、prompt 或
+`skill_profile` drift 都会拒绝该 task group。默认 portfolio 为 12–20 题，
+至少 3 个 datasets 和 4 个 families，每 family 最多 4 题，每个
+`semantic_episode_key` 最多一题。
+
 ## P2/P3 Gate
 
 V2 automated gate 通过后仍不能直接跑 skill headline experiment。必须先完成：
