@@ -19,11 +19,18 @@ from public_mtts_generator.v2.models import (
 
 def test_v21_executor_specs_preserve_both_stage_boundaries() -> None:
     tables = {"sales": "sales.csv", "calendar": "calendar.csv", "prices": "p.csv"}
-    m5 = _executor_spec(M5_CASCADE_FAMILY, {"store_id": "S1"}, tables)
+    m5_context = {
+        "state_id": "ST",
+        "store_ids": ["S1", "S2"],
+    }
+    m5 = _executor_spec(M5_CASCADE_FAMILY, m5_context, tables)
     assert m5["stage1_day_end"] == "d_1855"
     assert m5["stage2_day_start"] == "d_1856"
+    assert m5["candidate_store_ids"] == ["S1", "S2"]
+    assert "store_id" not in m5
     assert "dept_id" not in m5
-    m5_question = question_for(M5_CASCADE_FAMILY, {"store_id": "S1"})
+    m5_question = question_for(M5_CASCADE_FAMILY, m5_context)
+    assert "M5 state `ST` stores `S1`, `S2`" in m5_question
     assert "all 28 post-event days through event day + 27" in m5_question
     assert "baseline week and all 28 post-event days must lie inside Stage 2" in (
         m5_question

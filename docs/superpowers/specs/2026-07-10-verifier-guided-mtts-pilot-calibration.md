@@ -4,7 +4,7 @@
 
 Generator v2.1 的 code/gold validity path 已跑通，但 8-task global
 stable-hard gate 仍是 **NO-GO**，不能进入 P2 locked split 或 P3 headline skill
-experiment。最终有效 candidate 是：
+experiment。完成 single-store recovery 诊断时的 candidate 是：
 
 - root: `/private/tmp/public_mtts_v21_candidate_20260711_i`
 - output tree: `6383aa86bd840e9562e220b35e6efb5460bb85632260580ae1b0810ce9f60914`
@@ -79,6 +79,24 @@ temporal reasoning failure。Artifacts：
 
 也就是说，v2.1 已找到 4 条可复现 diagnostic hard tasks，并验证了可靠 gold
 pipeline；但“足够多、足够多样的 high-quality stable-hard set”尚未完成。
+
+### Multi-store M5 follow-up
+
+为检验“单 store scope 太小”这一解释，M5 Stage 1 又被扩展为跨
+`store × department` selection。四个 contexts 分别覆盖 CA、TX、WI 和全部 10
+stores；最大 task 扫描 30,490 个 `store×item` entities、70 个 Stage 1
+candidates，bundle 21.5MB。Stage 2 仍只在 data-selected store-department 内运行。
+
+- candidate: `/private/tmp/public_mtts_v21_candidate_20260711_j`
+- output tree: `bacb83523a769f9df3ccd729f243c42576055fe8b20bb187df23d744c098f9fe`
+- manifest identity:
+  `ea84b344bc24d4893036e80ca84240ed9c4c009f544e6e7af9419d040436ce65`
+- baseline: `/private/tmp/public_mtts_v21_multistore_j_baseline_r1`
+- strict result: `4/4 pass`；runner-valid `4/4`
+
+最大 ALL-stores task 151s exact pass，TX task 567s exact pass。结论是扩大数据量和
+entity search scope 仍未产生 reasoning failure；该 M5 recipe line 到此停止，不再
+用更多 repeats 或相似 operator 堆叠消耗预算。
 
 ## v2.0 Status
 

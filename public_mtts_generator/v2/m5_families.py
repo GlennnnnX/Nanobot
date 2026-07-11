@@ -126,7 +126,13 @@ def _sales_frame(config: Mapping[str, Any], path: Path) -> pd.DataFrame:
     if missing:
         raise ValueError(f"sales table missing columns: {', '.join(missing)}")
     sales = pd.read_csv(path, usecols=requested)
-    sales = sales[sales["store_id"].astype(str) == config["store_id"]].copy()
+    candidate_store_ids = config.get("candidate_store_ids")
+    if candidate_store_ids is None:
+        sales = sales[sales["store_id"].astype(str) == config["store_id"]].copy()
+    else:
+        sales = sales[
+            sales["store_id"].astype(str).isin(candidate_store_ids)
+        ].copy()
     if config["family"] == PRICE_FAMILY:
         sales = sales[sales["dept_id"].astype(str) == config["dept_id"]].copy()
     if sales.empty:
@@ -149,8 +155,14 @@ def _prices_frame(
         usecols=["store_id", "item_id", "wm_yr_wk", "sell_price"],
         chunksize=500_000,
     ):
+        candidate_store_ids = config.get("candidate_store_ids")
+        store_matches = (
+            chunk["store_id"].astype(str).eq(config["store_id"])
+            if candidate_store_ids is None
+            else chunk["store_id"].astype(str).isin(candidate_store_ids)
+        )
         matched = chunk[
-            (chunk["store_id"].astype(str) == config["store_id"])
+            store_matches
             & chunk["item_id"].astype(str).isin(item_ids)
             & chunk["wm_yr_wk"].isin(week_ids)
         ]
@@ -426,8 +438,14 @@ def _duckdb_connection(config: Mapping[str, Any], paths: Mapping[str, Path]):
         "CREATE TEMP TABLE sales_all AS SELECT * FROM read_csv_auto(?, header=true)",
         [str(paths["sales"])],
     )
-    where = "CAST(store_id AS VARCHAR) = ?"
-    parameters: list[Any] = [config["store_id"]]
+    candidate_store_ids = config.get("candidate_store_ids")
+    if candidate_store_ids is None:
+        where = "CAST(store_id AS VARCHAR) = ?"
+        parameters: list[Any] = [config["store_id"]]
+    else:
+        placeholders = ",".join("?" for _ in candidate_store_ids)
+        where = f"CAST(store_id AS VARCHAR) IN ({placeholders})"
+        parameters = list(candidate_store_ids)
     if config["family"] == PRICE_FAMILY:
         where += " AND CAST(dept_id AS VARCHAR) = ?"
         parameters.append(config["dept_id"])

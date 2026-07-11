@@ -71,9 +71,15 @@ def _validated_m5_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError("M5 cascade recovery rolling window must be 7 days")
     if maximum_recovery_days != 28:
         raise ValueError("M5 cascade maximum recovery horizon must be 28 days")
-    store_id = spec.get("store_id")
-    if not isinstance(store_id, str) or not store_id:
-        raise ValueError("store_id must be a non-empty string")
+    candidate_store_ids = spec.get("candidate_store_ids")
+    if (
+        not isinstance(candidate_store_ids, list)
+        or not candidate_store_ids
+        or not all(isinstance(value, str) and value for value in candidate_store_ids)
+    ):
+        raise ValueError("candidate_store_ids must be a non-empty string list")
+    if len(set(candidate_store_ids)) != len(candidate_store_ids):
+        raise ValueError("candidate_store_ids must be unique")
     return {
         "family": M5_CASCADE_FAMILY,
         "tables": {role: str(tables[role]) for role in roles},
@@ -85,7 +91,7 @@ def _validated_m5_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
         "stage1_day_count": 56,
         "stage2_offset": 56,
         "stage2_day_count": 56,
-        "store_id": store_id,
+        "candidate_store_ids": list(candidate_store_ids),
         "minimum_stage1_previous_revenue": _finite_float(
             spec.get("minimum_stage1_previous_revenue", 200.0),
             field="minimum_stage1_previous_revenue",
@@ -121,9 +127,9 @@ def _m5_stage1(
             revenue=("_revenue", "sum"),
             invalid_price=("_invalid_price", "any"),
         )
-        .sort_values(["dept_id", "_stage1_block"])
+        .sort_values(["store_id", "dept_id", "_stage1_block"])
     )
-    complete = blocks.groupby("dept_id", sort=False).filter(
+    complete = blocks.groupby(["store_id", "dept_id"], sort=False).filter(
         lambda group: (
             len(group) == 4
             and group["_stage1_block"].tolist() == [0, 1, 2, 3]
@@ -136,21 +142,21 @@ def _m5_stage1(
     )
     if complete.empty:
         raise ValueError(f"{M5_CASCADE_FAMILY}: no eligible candidates")
-    groups = complete.groupby("dept_id", sort=False)
+    groups = complete.groupby(["store_id", "dept_id"], sort=False)
     complete["previous_revenue"] = groups["revenue"].shift(1)
     complete["change"] = (
         complete["revenue"] - complete["previous_revenue"]
     ) / complete["previous_revenue"]
     scores = (
         complete.dropna(subset=["change"])
-        .groupby("dept_id", as_index=False)
+        .groupby(["store_id", "dept_id"], as_index=False)
         .agg(
             stage1_median_change=("change", "median"),
             stage1_block_changes=("change", list),
         )
     )
     ranked = scores.sort_values(
-        ["stage1_median_change", "dept_id"], kind="mergesort"
+        ["stage1_median_change", "store_id", "dept_id"], kind="mergesort"
     )
     return ranked.iloc[0], ranked
 
@@ -158,10 +164,12 @@ def _m5_stage1(
 def _m5_stage2(
     daily: pd.DataFrame,
     config: Mapping[str, Any],
+    selected_store_id: str,
     selected_dept_id: str,
 ) -> tuple[pd.Series, pd.DataFrame]:
     selected = daily[
         (daily["_day_ordinal"] >= config["stage2_offset"])
+        & daily["store_id"].astype(str).eq(selected_store_id)
         & daily["dept_id"].astype(str).eq(selected_dept_id)
     ].copy()
     selected["_stage2_week"] = (
@@ -331,10 +339,13 @@ def _execute_m5_pandas(spec: Mapping[str, Any], bundle_dir: Path) -> dict[str, A
     paths = _m5_bundle_paths(config, bundle_dir)
     daily = _m5_pandas_daily(config, paths)
     stage1, _ = _m5_stage1(daily, config)
+    selected_store_id = str(stage1["store_id"])
     selected_dept_id = str(stage1["dept_id"])
-    stage2, _ = _m5_stage2(daily, config, selected_dept_id)
+    stage2, _ = _m5_stage2(
+        daily, config, selected_store_id, selected_dept_id
+    )
     return {
-        "store_id": config["store_id"],
+        "selected_store_id": selected_store_id,
         "selected_dept_id": selected_dept_id,
         "stage1_block_changes": [float(value) for value in stage1["stage1_block_changes"]],
         "stage1_median_change": float(stage1["stage1_median_change"]),
@@ -717,10 +728,15 @@ def cascade_candidate_search_metrics(
         daily = _m5_pandas_daily(config, paths)
         stage1, stage1_candidates = _m5_stage1(daily, config)
         _, stage2_candidates = _m5_stage2(
-            daily, config, str(stage1["dept_id"])
+            daily,
+            config,
+            str(stage1["store_id"]),
+            str(stage1["dept_id"]),
         )
         return {
-            "scanned_entity_count": int(daily["item_id"].nunique()),
+            "scanned_entity_count": int(
+                daily[["store_id", "item_id"]].drop_duplicates().shape[0]
+            ),
             "scanned_window_count": 10,
             "eligible_candidate_count": int(len(stage2_candidates)),
             "stage1_candidate_count": int(len(stage1_candidates)),
@@ -767,6 +783,7 @@ def _execute_m5_duckdb(
             """
             WITH stage1_blocks AS (
               SELECT
+                store_id,
                 dept_id,
                 CAST(floor(day_ordinal / 14.0) AS INTEGER) AS block_index,
                 count(DISTINCT date) AS day_count,
@@ -774,11 +791,11 @@ def _execute_m5_duckdb(
                 bool_or(units <> 0 AND sell_price IS NULL) AS invalid_price
               FROM daily
               WHERE day_ordinal < ?
-              GROUP BY dept_id, block_index
+              GROUP BY store_id, dept_id, block_index
             ), eligible_depts AS (
-              SELECT dept_id
+              SELECT store_id, dept_id
               FROM stage1_blocks
-              GROUP BY dept_id
+              GROUP BY store_id, dept_id
               HAVING count(*) = 4
                  AND min(day_count) = 14
                  AND max(day_count) = 14
@@ -790,8 +807,10 @@ def _execute_m5_duckdb(
                 lag(block_index) OVER dept_window AS previous_block,
                 lag(revenue) OVER dept_window AS previous_revenue
               FROM stage1_blocks b
-              INNER JOIN eligible_depts e USING (dept_id)
-              WINDOW dept_window AS (PARTITION BY dept_id ORDER BY block_index)
+              INNER JOIN eligible_depts e USING (store_id, dept_id)
+              WINDOW dept_window AS (
+                PARTITION BY store_id, dept_id ORDER BY block_index
+              )
             ), stage1_changes AS (
               SELECT
                 *,
@@ -800,15 +819,16 @@ def _execute_m5_duckdb(
               WHERE block_index - previous_block = 1
             ), stage1_scores AS (
               SELECT
+                store_id,
                 dept_id,
                 median(change) AS median_change,
                 list(change ORDER BY block_index) AS block_changes
               FROM stage1_changes
-              GROUP BY dept_id
+              GROUP BY store_id, dept_id
               HAVING count(*) = 3
             ), selected_dept AS (
               SELECT * FROM stage1_scores
-              ORDER BY median_change, dept_id
+              ORDER BY median_change, store_id, dept_id
               LIMIT 1
             ), stage2_weeks AS (
               SELECT
@@ -824,7 +844,7 @@ def _execute_m5_duckdb(
                 count(DISTINCT d.sell_price) AS price_count,
                 min(d.sell_price) AS price
               FROM daily d
-              INNER JOIN selected_dept sd USING (dept_id)
+              INNER JOIN selected_dept sd USING (store_id, dept_id)
               WHERE d.day_ordinal >= ?
               GROUP BY d.store_id, d.dept_id, d.item_id, week_index
             ), stage2_paired AS (
@@ -997,7 +1017,7 @@ def _execute_m5_duckdb(
     if not winner:
         raise ValueError(f"{M5_CASCADE_FAMILY}: no eligible candidates")
     return {
-        "store_id": str(winner["store_id"]),
+        "selected_store_id": str(winner["store_id"]),
         "selected_dept_id": str(winner["dept_id"]),
         "stage1_block_changes": [float(value) for value in winner["block_changes"]],
         "stage1_median_change": float(winner["median_change"]),

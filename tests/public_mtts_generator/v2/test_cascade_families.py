@@ -57,17 +57,20 @@ def _write_m5_bundle(root: Path) -> None:
     ).to_csv(root / "calendar.csv", index=False)
 
     items = [
-        ("D1_T", "D1"),
-        *((f"D1_C{index}", "D1") for index in range(1, 6)),
-        ("D2_T", "D2"),
-        *((f"D2_C{index}", "D2") for index in range(1, 6)),
+        ("D1_T", "D1", "S1"),
+        *((f"D1_C{index}", "D1", "S1") for index in range(1, 6)),
+        ("D2_T", "D2", "S1"),
+        *((f"D2_C{index}", "D2", "S1") for index in range(1, 6)),
+        ("D3_T", "D3", "S2"),
+        *((f"D3_C{index}", "D3", "S2") for index in range(1, 6)),
     ]
     stage1_totals = {
         "D1": [1000.0, 800.0, 600.0, 500.0],
         "D2": [1000.0, 950.0, 900.0, 850.0],
+        "D3": [1000.0, 980.0, 960.0, 940.0],
     }
     sales_rows: list[dict[str, object]] = []
-    for item_id, dept_id in items:
+    for item_id, dept_id, store_id in items:
         units: list[float] = []
         for total in stage1_totals[dept_id]:
             units.extend([total / (14 * 6)] * 14)
@@ -75,6 +78,8 @@ def _write_m5_bundle(root: Path) -> None:
             value = 10.0
             if item_id == "D2_T" and week > 0:
                 value = 100.0
+            if item_id == "D3_T" and week > 0:
+                value = 200.0
             units.extend([value] * 7)
         if item_id == "D1_T":
             units[63:69] = [5.0] * 6
@@ -83,7 +88,7 @@ def _write_m5_bundle(root: Path) -> None:
                 "item_id": item_id,
                 "dept_id": dept_id,
                 "cat_id": "CAT",
-                "store_id": "S1",
+                "store_id": store_id,
                 "state_id": "ST",
                 **{f"d_{day}": units[day - 1] for day in range(1, 113)},
             }
@@ -93,16 +98,18 @@ def _write_m5_bundle(root: Path) -> None:
     )
 
     prices = []
-    for item_id, _ in items:
+    for item_id, _, store_id in items:
         for week in range(16):
             price = 1.0
             if item_id == "D1_T" and week >= 9:
                 price = 1.2
             if item_id == "D2_T" and week >= 9:
                 price = 2.0
+            if item_id == "D3_T" and week >= 9:
+                price = 3.0
             prices.append(
                 {
-                    "store_id": "S1",
+                    "store_id": store_id,
                     "item_id": item_id,
                     "wm_yr_wk": 1000 + week,
                     "sell_price": price,
@@ -123,7 +130,7 @@ def _m5_spec() -> dict[str, object]:
         "day_end": "d_112",
         "stage1_day_end": "d_56",
         "stage2_day_start": "d_57",
-        "store_id": "S1",
+        "candidate_store_ids": ["S1", "S2"],
         "minimum_stage1_previous_revenue": 200.0,
         "minimum_price_change_fraction": 0.02,
         "minimum_baseline_sales": 7.0,
@@ -144,6 +151,7 @@ def test_m5_cascade_restricts_price_search_to_stage1_department(
     assert_cascade_answers_match(pandas_answer, duckdb_answer)
 
     assert pandas_answer["selected_dept_id"] == "D1"
+    assert pandas_answer["selected_store_id"] == "S1"
     assert pandas_answer["treated_item_id"] == "D1_T"
     assert pandas_answer["event_date"] == "2020-03-04"
     assert pandas_answer["recovery_date"] == "2020-03-16"
@@ -157,10 +165,10 @@ def test_m5_cascade_restricts_price_search_to_stage1_department(
     primary, oracle = execute_dual_oracle(M5_CASCADE_FAMILY, _m5_spec(), bundle)
     assert_cascade_answers_match(primary, oracle)
     assert cascade_candidate_search_metrics(_m5_spec(), bundle) == {
-        "scanned_entity_count": 12,
+        "scanned_entity_count": 18,
         "scanned_window_count": 10,
         "eligible_candidate_count": 1,
-        "stage1_candidate_count": 2,
+        "stage1_candidate_count": 3,
         "stage2_candidate_count": 1,
     }
     assert assert_leave_one_table_rejected(M5_CASCADE_FAMILY, _m5_spec(), bundle) == 3

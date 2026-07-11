@@ -101,14 +101,25 @@ class M5Source:
         )
 
     def cascade_contexts(self) -> list[dict[str, Any]]:
-        contexts = [
-            {"store_id": str(value)}
-            for value in sorted(self.sales["store_id"].astype(str).unique())
-        ]
+        contexts = []
+        for state_id, group in self.sales.groupby("state_id", sort=True):
+            contexts.append(
+                {
+                    "state_id": str(state_id),
+                    "store_ids": sorted(group["store_id"].astype(str).unique()),
+                }
+            )
+        if len(contexts) > 1:
+            contexts.append(
+                {
+                    "state_id": "ALL",
+                    "store_ids": sorted(self.sales["store_id"].astype(str).unique()),
+                }
+            )
         return rank_contexts(
             M5_CASCADE_FAMILY,
             contexts,
-            key_fields=("store_id",),
+            key_fields=("state_id",),
         )
 
     def materialize(
@@ -120,9 +131,11 @@ class M5Source:
         output_dir: Path,
     ) -> dict[str, str]:
         days = [f"d_{day}" for day in range(day_start, day_end + 1)]
-        rows = self.sales[
-            self.sales["store_id"].astype(str) == str(context["store_id"])
-        ].copy()
+        store_ids = {
+            str(value)
+            for value in context.get("store_ids", [context.get("store_id")])
+        }
+        rows = self.sales[self.sales["store_id"].astype(str).isin(store_ids)].copy()
         if context.get("dept_id") is not None:
             rows = rows[rows["dept_id"].astype(str) == str(context["dept_id"])].copy()
         if rows.empty:
@@ -153,7 +166,7 @@ class M5Source:
             chunksize=500_000,
         ):
             selected = chunk[
-                (chunk["store_id"].astype(str) == str(context["store_id"]))
+                chunk["store_id"].astype(str).isin(store_ids)
                 & chunk["item_id"].astype(str).isin(item_ids)
                 & chunk["wm_yr_wk"].isin(week_ids)
             ]

@@ -73,7 +73,7 @@ def output_schema(family: str) -> dict[str, Any]:
         }
     elif family == M5_CASCADE_FAMILY:
         fields = {
-            "selected_dept_id": {"type": "string"},
+            "selected_store_id": {"type": "string"},
             "treated_item_id": {"type": "string"},
             "event_date": {"type": "string"},
             "recovery_date": {"type": "string"},
@@ -209,15 +209,18 @@ larger absolute contribution. Return only store, family, current window,
 sales_delta, and dominant_driver.
 """
     elif family == M5_CASCADE_FAMILY:
+        store_ids = ", ".join(f"`{value}`" for value in context["store_ids"])
         body = f"""
-For M5 store `{context["store_id"]}`, use only d_1800..d_1911 and join wide
+For M5 state `{context["state_id"]}` stores {store_ids}, use only
+d_1800..d_1911 and join wide
 sales to calendar by `d`, then to prices by
 `store_id,item_id,wm_yr_wk`. Stage 1 uses d_1800..d_1855: aggregate revenue
-at department × 14-day-block grain, require all four complete blocks and each
+at store × department × 14-day-block grain, require all four complete blocks and each
 of the first three block revenues at least 200, compute the three adjacent
-fractional changes, and select the department with the smallest median change;
-tie-break by department. Stage 2 uses only d_1856..d_1911 and only that
-selected department. A treated event is an adjacent price-week change of at
+fractional changes, and select the store-department pair with the smallest
+median change; tie-break by store then department. Stage 2 uses only
+d_1856..d_1911 and only that selected store-department pair. A treated event is
+an adjacent price-week change of at
 least 2%. Its baseline is the preceding complete 7-day week with sales at
 least 7. The baseline week and all 28 post-event days must lie inside Stage 2.
 A treated-event candidate is eligible only when all 28 post-event days through
@@ -230,7 +233,7 @@ daily observations, and baseline sales at least 7; at least five are required.
 For treated and controls, compute cumulative deviation over event through
 recovery as `(actual-baseline_daily*days)/(baseline_daily*days)`. Compute
 `100*(treated_deviation-control_median)` and select maximum absolute value,
-tie-breaking by item and event date. Return only selected_dept_id,
+tie-breaking by item and event date. Return only selected_store_id,
 treated_item_id, event_date, recovery_date, and
 adjusted_cumulative_effect_pp.
 """
@@ -350,7 +353,7 @@ def _checkpoint_contract(
             {
                 "checkpoint": "stage1_department_selection",
                 "values": {
-                    "store_id": answer["store_id"],
+                    "selected_store_id": answer["selected_store_id"],
                     "selected_dept_id": answer["selected_dept_id"],
                     "stage1_block_changes": answer["stage1_block_changes"],
                     "stage1_median_change": answer["stage1_median_change"],

@@ -71,9 +71,9 @@ P2 locked test，也不运行 P3 headline skill ablation。
 
 v2.1 额外提供两个 data-dependent cascade families：
 
-- `m5_dept_price_cascade`：先按 4 个 14-day revenue blocks 选择 department，
-  再在该 scope 内寻找 price event、first rolling recovery crossing 和 dynamic
-  cumulative control effect；
+- `m5_dept_price_cascade`：先跨 candidate stores 按 4 个 14-day revenue blocks
+  选择 `store × department`，再在该 scope 内寻找 price event、first rolling
+  recovery crossing 和 dynamic cumulative control effect；
 - `favorita_promotion_transaction_cascade`：先按 lag-7/14/21/28 的 worst-case
   uplift 选择 promotion campaign，再只对 selected store × family 做 14-day
   transaction decomposition。

@@ -159,7 +159,7 @@ def test_all_v2_output_schemas_are_small_and_closed() -> None:
 def test_v21_cascade_contracts_are_compact_and_stage_ordered() -> None:
     m5_schema = output_schema("m5_dept_price_cascade")
     assert m5_schema["required"] == [
-        "selected_dept_id",
+        "selected_store_id",
         "treated_item_id",
         "event_date",
         "recovery_date",
@@ -170,6 +170,7 @@ def test_v21_cascade_contracts_are_compact_and_stage_ordered() -> None:
         "m5_dept_price_cascade",
         {
             "store_id": "S1",
+            "selected_store_id": "S1",
             "selected_dept_id": "D1",
             "stage1_block_changes": [-0.4, -0.2, 0.1],
             "stage1_median_change": -0.2,

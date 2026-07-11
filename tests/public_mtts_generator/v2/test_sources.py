@@ -107,6 +107,14 @@ def test_m5_cascade_materialization_keeps_all_departments(tmp_path: Path) -> Non
                 "state_id": "ST",
                 "d_1800": 2,
             },
+            {
+                "item_id": "I3",
+                "dept_id": "D3",
+                "cat_id": "C",
+                "store_id": "S2",
+                "state_id": "ST",
+                "d_1800": 3,
+            },
         ]
     )
     calendar = pd.DataFrame(
@@ -117,22 +125,25 @@ def test_m5_cascade_materialization_keeps_all_departments(tmp_path: Path) -> Non
     calendar.to_csv(root / "calendar.csv", index=False)
     pd.DataFrame(
         [
-            {"store_id": "S1", "item_id": item, "wm_yr_wk": 1000, "sell_price": 1}
-            for item in ("I1", "I2")
+            {"store_id": store, "item_id": item, "wm_yr_wk": 1000, "sell_price": 1}
+            for store, item in (("S1", "I1"), ("S1", "I2"), ("S2", "I3"))
         ]
     ).to_csv(root / "sell_prices.csv", index=False)
     source = M5Source(root=root, sales_path=sales_path, sales=sales, calendar=calendar)
 
-    assert source.cascade_contexts() == [{"store_id": "S1"}]
+    assert source.cascade_contexts() == [
+        {"state_id": "ST", "store_ids": ["S1", "S2"]}
+    ]
     output = tmp_path / "m5-bundle"
     source.materialize(
-        context={"store_id": "S1"},
+        context={"state_id": "ST", "store_ids": ["S1", "S2"]},
         day_start=1800,
         day_end=1800,
         output_dir=output,
     )
     materialized = pd.read_csv(output / "sales_train_validation.csv")
-    assert set(materialized["dept_id"]) == {"D1", "D2"}
+    assert set(materialized["dept_id"]) == {"D1", "D2", "D3"}
+    assert set(materialized["store_id"]) == {"S1", "S2"}
 
 
 def test_favorita_cascade_materialization_keeps_full_four_table_horizon(

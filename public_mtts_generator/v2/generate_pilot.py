@@ -196,7 +196,7 @@ def _executor_spec(
             "day_end": "d_1911",
             "stage1_day_end": "d_1855",
             "stage2_day_start": "d_1856",
-            "store_id": context["store_id"],
+            "candidate_store_ids": list(context["store_ids"]),
             "minimum_stage1_previous_revenue": 200.0,
             "minimum_price_change_fraction": 0.02,
             "minimum_baseline_sales": 7.0,
