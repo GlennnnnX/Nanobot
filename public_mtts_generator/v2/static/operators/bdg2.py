@@ -5,6 +5,19 @@ import json
 import math
 from typing import Any, Iterable, Mapping
 
+from public_mtts_generator.v2.static.contracts import (
+    DifficultyPolicy,
+    JoinEdge,
+    OperatorMetadata,
+    TemporalAxis,
+)
+from public_mtts_generator.v2.static.registry import (
+    DATASET_REGISTRY,
+    OPERATOR_REGISTRY,
+    register_dataset,
+    register_operator,
+)
+
 
 BDG2_POST_SHOCK_DEVIATION = "bdg2_post_shock_load_deviation"
 BDG2_LOAD_SHAPE_DIVERGENCE = "bdg2_temperature_matched_load_shape_divergence"
@@ -25,6 +38,86 @@ _FIXED_NUMERIC_FIELDS = (
     "group_tv",
     "group_sqm_share",
 )
+
+
+BDG2_POST_SHOCK_METADATA = OperatorMetadata(
+    family=BDG2_POST_SHOCK_DEVIATION,
+    dataset="bdg2",
+    version="2.1.0",
+    required_table_roles=("electricity", "metadata", "weather"),
+    join_edges=(
+        JoinEdge("electricity", "metadata", ("wide_column=building_id",)),
+        JoinEdge("electricity", "weather", ("timestamp", "site_id=context")),
+    ),
+    temporal_axes=(
+        TemporalAxis("electricity", "timestamp", "hour", "nominal_local"),
+        TemporalAxis("weather", "timestamp", "hour", "nominal_local"),
+    ),
+    operator_dag=(
+        "read_source_shaped_tables",
+        "derive_quality_cohort",
+        "select_complete_weather_shock",
+        "construct_three_disjoint_response_days",
+        "join_four_same_weekday_baselines",
+        "apply_daily_quality_and_reference_median_gates",
+        "apply_baseline_cv_and_support_gates",
+        "rank_absolute_signed_deviation",
+        "emit_compact_answer",
+    ),
+    checkpoint_names=(
+        "raw_meter_count",
+        "cohort_size",
+        "meter_retention",
+        "sqm_retention",
+        "cohort_exclusion_counts",
+        "shock_score",
+        "shock_tie_count",
+        "lag_support",
+        "candidate_exclusion_counts",
+        "candidate_count",
+        "winner_margin",
+        "candidate_relation_sha256",
+    ),
+    output_schema={
+        "type": "object",
+        "required": [
+            "building_id",
+            "shock_date",
+            "lag_hours",
+            "load_deviation_ratio",
+        ],
+        "properties": {
+            "building_id": {"type": "string"},
+            "shock_date": {"type": "string"},
+            "lag_hours": {"type": "integer"},
+            "load_deviation_ratio": {"type": "number"},
+        },
+        "additionalProperties": False,
+    },
+    difficulty_policy=DifficultyPolicy(54, 0.01, 30, 3),
+    date_shift_days=364,
+)
+
+
+def bdg2_question(operator_family: str, context: Mapping[str, Any]) -> str:
+    if operator_family != BDG2_POST_SHOCK_DEVIATION:
+        raise ValueError(f"unknown or unsupported BDG2 operator family: {operator_family}")
+    return f"""Use the three source-shaped CSV tables and no pre-joined cache. Treat timestamps as timezone-naive nominal-local time for site {context['site_id']!r} over the half-open horizon [{context['start']}, {context['end']}). Derive the fixed meter cohort from every raw site electricity meter: require at least 1996/2016 finite values, exact_zero_count / finite_count <= 0.01, every identical finite run shorter than 168 hours with non-finite values breaking runs, non-empty primaryspaceusage, and finite positive sqm. Require at least 30 cohort meters and retain at least 90% of both all raw site meters and their total sqm using unrounded ratios. Search weather shock dates only from start+27 days through end-4 days inclusive and require all 8x24 temperatures across each date and its previous seven dates. Round every daily mean to 12 decimals, define previous_seven_mean = round(mean(the previous seven daily means), 12), and define shock_score = round(abs(shock_day_daily_mean - previous_seven_mean), 12). Rank shock_score DESC, shock_date ASC. For every cohort building and lag_hours in {{0,24,48}}, use the complete calendar day beginning shock_date+1 day+lag_hours and compare it with t-7, t-14, t-21, and t-28. Require the post day to have 24/24 non-null and at least 23/24 positive values; require the four baseline days together to have 96/96 non-null and at least 92/96 positive values. Each baseline-day mean must be at least 50% of the 84-day reference median over complete positive-mean days, and the four baseline daily means must have stddev_pop / mean <= 0.25. Round derived daily means, reference median, baseline_mean, baseline CV, and load_deviation_ratio to 12 decimals before gates and ranking. Define baseline_mean as the arithmetic mean of the four baseline daily means and load_deviation_ratio = post_shock_mean / baseline_mean - 1. Preserve its sign, but rank by absolute load_deviation_ratio DESC, building_id ASC, lag_hours ASC. Each lag must retain max(10, ceil(0.5 * cohort_size)) candidates, the full relation must retain ceil(0.6 * 3 * cohort_size), with a winner margin of at least 0.01 between the top two absolute scores. This statistic describes a temporal load deviation and does not establish a causal response. Return only one JSON object with exactly these fields: building_id, shock_date, lag_hours, load_deviation_ratio."""
+
+
+def register_bdg2(adapter: Any) -> None:
+    existing_dataset = DATASET_REGISTRY.get("bdg2")
+    if existing_dataset is None:
+        register_dataset("bdg2", adapter)
+    elif existing_dataset is not adapter:
+        raise ValueError("bdg2 dataset is already registered with another adapter")
+    existing = OPERATOR_REGISTRY.get(BDG2_POST_SHOCK_DEVIATION)
+    if existing is None:
+        register_operator(BDG2_POST_SHOCK_METADATA)
+    elif existing is not BDG2_POST_SHOCK_METADATA:
+        raise ValueError(
+            f"{BDG2_POST_SHOCK_DEVIATION} is already registered with different metadata"
+        )
 
 
 def _fixed12(value: Any, *, field: str) -> str:

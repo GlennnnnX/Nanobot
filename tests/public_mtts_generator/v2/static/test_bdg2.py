@@ -11,11 +11,47 @@ import pytest
 def _write_bdg2_fixture(root: Path) -> Path:
     raw = root / "raw"
     raw.mkdir(parents=True)
-    timestamps = pd.date_range("2017-06-26", periods=2016, freq="h")
-    meter_ids = [f"Fox_meter_{index:02d}" for index in range(30)]
+    timestamps = pd.date_range(
+        "2017-06-26", "2017-12-04", inclusive="left", freq="h"
+    )
+    meter_ids = [f"Fox_meter_{index:02d}" for index in range(33)]
     electricity = pd.DataFrame({"timestamp": timestamps})
     for index, meter_id in enumerate(meter_ids):
-        electricity[meter_id] = 100.0 + index + timestamps.hour / 100.0
+        values = pd.Series(
+            100.0 + index + timestamps.hour.to_numpy() / 100.0,
+            index=electricity.index,
+        )
+        electricity[meter_id] = values
+
+    lag_positions = electricity.index[
+        (timestamps >= "2017-09-11") & (timestamps < "2017-12-04")
+    ].tolist()
+    # Valid anti-sentinel edge: two equal runs that would total 168 are split
+    # by one non-finite value, which must break rather than bridge the run.
+    electricity.loc[lag_positions[:80], "Fox_meter_29"] = 777.0
+    electricity.loc[lag_positions[80], "Fox_meter_29"] = float("nan")
+    electricity.loc[lag_positions[81:168], "Fox_meter_29"] = 777.0
+    # Three quality-cohort rejects: insufficient finite values + empty usage,
+    # exact-zero share over the finite denominator, and a 168-hour sentinel.
+    electricity.loc[lag_positions[:20], "Fox_meter_30"] = float("nan")
+    electricity.loc[lag_positions[20], "Fox_meter_30"] = float("inf")
+    electricity.loc[lag_positions[:21], "Fox_meter_31"] = 0.0
+    electricity.loc[lag_positions[:168], "Fox_meter_32"] = 888.0
+
+    def scale_day(meter_id: str, date: str, factor: float) -> None:
+        mask = timestamps.normalize() == pd.Timestamp(date)
+        electricity.loc[mask, meter_id] *= factor
+
+    # Signed absolute-score winner and same-building runner at another lag.
+    scale_day("Fox_meter_00", "2017-10-22", 0.05)
+    scale_day("Fox_meter_00", "2017-10-23", 1.90)
+    scale_day("Fox_meter_01", "2017-10-24", 1.85)
+    # One baseline-CV reject, one reference-median-floor reject, and one
+    # post-day completeness reject. Other lags for these meters remain valid.
+    scale_day("Fox_meter_02", "2017-09-24", 2.0)
+    scale_day("Fox_meter_03", "2017-09-25", 0.4)
+    missing_post = timestamps == pd.Timestamp("2017-10-24 00:00:00")
+    electricity.loc[missing_post, "Fox_meter_04"] = float("nan")
     electricity.to_csv(raw / "electricity.csv", index=False)
 
     metadata = pd.DataFrame(
@@ -24,7 +60,7 @@ def _write_bdg2_fixture(root: Path) -> Path:
                 "building_id": meter_id,
                 "site_id": "Fox",
                 "primaryspaceusage": "Office" if index < 15 else "Education",
-                "sqm": 100.0 + index,
+                "sqm": 100.0,
                 "timezone": "US/Mountain",
                 "electricity": "Yes",
             }
@@ -49,6 +85,9 @@ def _write_bdg2_fixture(root: Path) -> Path:
             },
         ]
     )
+    metadata.loc[
+        metadata["building_id"].eq("Fox_meter_30"), "primaryspaceusage"
+    ] = ""
     metadata.to_csv(raw / "metadata.csv", index=False)
 
     weather = pd.DataFrame(
@@ -59,6 +98,14 @@ def _write_bdg2_fixture(root: Path) -> Path:
             "cloudCoverage": 1.0,
         }
     )
+    weather.loc[
+        pd.to_datetime(weather["timestamp"]).dt.normalize().eq("2017-10-21"),
+        "airTemperature",
+    ] = 30.0
+    weather.loc[
+        pd.to_datetime(weather["timestamp"]).dt.normalize().eq("2017-10-22"),
+        "airTemperature",
+    ] = 230.0 / 7.0
     weather.loc[17, "cloudCoverage"] = None
     # A duplicate timestamp with a null temperature is source evidence that the
     # adapter must preserve rather than interpolate or silently aggregate.
@@ -161,7 +208,7 @@ def test_bdg2_adapter_materializes_full_wide_site_context(
         *raw_header[1:],
         "Fox_non_electric_distractor",
     }
-    assert len(scoped_metadata) == 31
+    assert len(scoped_metadata) == 34
 
     scoped_weather = pd.read_csv(bundle.bundle_dir / bundle.table_roles["weather"])
     assert len(scoped_weather) == 2017
@@ -169,7 +216,7 @@ def test_bdg2_adapter_materializes_full_wide_site_context(
     assert scoped_weather["cloudCoverage"].isna().sum() == 2
     assert set(scoped_weather["site_id"]) == {"Fox"}
     assert bundle.diagnostics["timestamp_interpretation"] == "nominal_local"
-    assert bundle.diagnostics["raw_meter_count"] == 30
+    assert bundle.diagnostics["raw_meter_count"] == 33
     assert bundle.diagnostics["cohort_prefiltered"] is False
 
 
@@ -291,7 +338,7 @@ def test_bdg2_adapter_rejects_invalid_source_shape(
         frame.to_csv(metadata_path, index=False)
     elif mutator == "missing_electric_hour":
         frame = pd.read_csv(electricity_path)
-        frame = frame.iloc[:-1]
+        frame = frame.loc[frame["timestamp"].ne("2017-06-26 00:00:00")]
         frame.to_csv(electricity_path, index=False)
     else:  # pragma: no cover
         raise AssertionError(mutator)
@@ -409,3 +456,251 @@ def test_ndjson_fixed12_v1_rejects_extra_missing_and_nonfinite_fields() -> None:
         ndjson_fixed12_v1([missing])
     with pytest.raises(ValueError, match="finite"):
         ndjson_fixed12_v1([{**valid, "group_tv": float("nan")}])
+
+
+def test_bdg2_post_shock_metadata_and_question_contract(
+    bdg2_source: Path,
+) -> None:
+    from public_mtts_generator.v2.static.datasets.bdg2 import BDG2Adapter
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_POST_SHOCK_DEVIATION,
+        BDG2_POST_SHOCK_METADATA,
+        bdg2_question,
+        register_bdg2,
+    )
+    from public_mtts_generator.v2.static.registry import (
+        DATASET_REGISTRY,
+        OPERATOR_REGISTRY,
+    )
+
+    assert BDG2_POST_SHOCK_METADATA.required_table_roles == (
+        "electricity",
+        "metadata",
+        "weather",
+    )
+    assert BDG2_POST_SHOCK_METADATA.output_schema == {
+        "type": "object",
+        "required": [
+            "building_id",
+            "shock_date",
+            "lag_hours",
+            "load_deviation_ratio",
+        ],
+        "properties": {
+            "building_id": {"type": "string"},
+            "shock_date": {"type": "string"},
+            "lag_hours": {"type": "integer"},
+            "load_deviation_ratio": {"type": "number"},
+        },
+        "additionalProperties": False,
+    }
+    assert BDG2_POST_SHOCK_METADATA.difficulty_policy.minimum_candidate_count == 54
+    context = BDG2Adapter(bdg2_source).contexts(BDG2_POST_SHOCK_DEVIATION)[0]
+    question = bdg2_question(BDG2_POST_SHOCK_DEVIATION, context)
+    assert "nominal-local" in question
+    assert "t-7, t-14, t-21, and t-28" in question
+    assert "lag_hours in {0,24,48}" in question
+    assert "at least 1996/2016 finite values" in question
+    assert "exact_zero_count / finite_count <= 0.01" in question
+    assert "identical finite run shorter than 168 hours" in question
+    assert "at least 90%" in question
+    assert "24/24 non-null and at least 23/24 positive" in question
+    assert "96/96 non-null and at least 92/96 positive" in question
+    assert "at least 50% of the 84-day reference median" in question
+    assert "stddev_pop / mean <= 0.25" in question
+    assert "max(10, ceil(0.5 * cohort_size))" in question
+    assert "ceil(0.6 * 3 * cohort_size)" in question
+    assert "winner margin of at least 0.01" in question
+    assert (
+        "previous_seven_mean = round(mean(the previous seven daily means), 12)"
+        in question
+    )
+    assert (
+        "shock_score = round(abs(shock_day_daily_mean - previous_seven_mean), 12)"
+        in question
+    )
+    assert "Rank shock_score DESC, shock_date ASC" in question
+    assert "to 12 decimals before gates and ranking" in question
+    assert "absolute load_deviation_ratio DESC" in question
+    assert "does not establish a causal response" in question
+    assert "Return only one JSON object" in question
+
+    DATASET_REGISTRY.clear()
+    OPERATOR_REGISTRY.clear()
+    adapter = BDG2Adapter(bdg2_source)
+    register_bdg2(adapter)
+    assert DATASET_REGISTRY == {"bdg2": adapter}
+    assert OPERATOR_REGISTRY == {BDG2_POST_SHOCK_DEVIATION: BDG2_POST_SHOCK_METADATA}
+
+
+def _materialize_lag_fixture(
+    source: Path, output_dir: Path,
+):
+    from public_mtts_generator.v2.static.datasets.bdg2 import BDG2Adapter
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_POST_SHOCK_DEVIATION,
+    )
+
+    adapter = BDG2Adapter(source)
+    context = next(
+        row
+        for row in adapter.contexts(BDG2_POST_SHOCK_DEVIATION)
+        if row["site_id"] == "Fox" and row["start"] == "2017-09-11"
+    )
+    return adapter.materialize(BDG2_POST_SHOCK_DEVIATION, context, output_dir)
+
+
+def test_bdg2_post_shock_pandas_covers_quality_and_temporal_gates(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_POST_SHOCK_DEVIATION,
+        BDG2_POST_SHOCK_METADATA,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import execute_bdg2_pandas
+
+    bundle = _materialize_lag_fixture(bdg2_source, tmp_path / "lag-bundle")
+    primary = execute_bdg2_pandas(BDG2_POST_SHOCK_DEVIATION, bundle)
+
+    assert primary.candidate_count == 87
+    assert primary.winner_key == ("Fox_meter_00", 0)
+    assert primary.runner_up_key == ("Fox_meter_00", 24)
+    assert primary.winner_margin == 0.05
+    assert primary.full_answer["building_id"] == "Fox_meter_00"
+    assert primary.full_answer["shock_date"] == "2017-10-21"
+    assert primary.full_answer["lag_hours"] == 0
+    assert primary.full_answer["load_deviation_ratio"] == -0.95
+    assert primary.full_answer["raw_meter_count"] == 33
+    assert primary.full_answer["cohort_size"] == 30
+    assert primary.full_answer["meter_retention"] == 0.909090909091
+    assert primary.full_answer["sqm_retention"] == 0.909090909091
+    assert primary.full_answer["shock_score"] == 20.0
+    assert primary.full_answer["shock_tie_count"] == 2
+    assert primary.full_answer["lag_support"] == {"0": 29, "24": 29, "48": 29}
+    assert primary.full_answer["cohort_exclusion_counts"] == {
+        "finite_count": 1,
+        "zero_share": 1,
+        "identical_run": 1,
+        "primaryspaceusage": 1,
+    }
+    assert primary.full_answer["candidate_exclusion_counts"] == {
+        "post_completeness": 1,
+        "baseline_completeness": 0,
+        "baseline_median_floor": 1,
+        "baseline_cv": 1,
+    }
+    assert len(primary.candidate_relation_sha256) == 64
+    assert all(
+        checkpoint in primary.full_answer
+        for checkpoint in BDG2_POST_SHOCK_METADATA.checkpoint_names
+    )
+
+
+def test_bdg2_post_shock_dual_oracles_agree(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_POST_SHOCK_DEVIATION,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _materialize_lag_fixture(bdg2_source, tmp_path / "dual-bundle")
+    primary = execute_bdg2_pandas(BDG2_POST_SHOCK_DEVIATION, bundle)
+    oracle = execute_bdg2_duckdb(BDG2_POST_SHOCK_DEVIATION, bundle)
+    assert_oracle_runs_match(primary, oracle)
+
+
+def test_bdg2_post_shock_rejects_retention_below_ninety_percent(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_POST_SHOCK_DEVIATION,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+
+    bundle = _materialize_lag_fixture(bdg2_source, tmp_path / "retention-bundle")
+    path = bundle.bundle_dir / bundle.table_roles["electricity"]
+    electricity = pd.read_csv(path)
+    electricity["Fox_meter_05"] = float("nan")
+    electricity.to_csv(path, index=False)
+    for execute in (execute_bdg2_pandas, execute_bdg2_duckdb):
+        with pytest.raises(ValueError, match="retention below 0.9"):
+            execute(BDG2_POST_SHOCK_DEVIATION, bundle)
+
+
+def test_bdg2_post_shock_relation_hash_is_shuffle_invariant_and_loser_sensitive(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_POST_SHOCK_DEVIATION,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _materialize_lag_fixture(bdg2_source, tmp_path / "hash-bundle")
+    original = execute_bdg2_pandas(BDG2_POST_SHOCK_DEVIATION, bundle)
+
+    electricity_path = bundle.bundle_dir / bundle.table_roles["electricity"]
+    weather_path = bundle.bundle_dir / bundle.table_roles["weather"]
+    electricity = pd.read_csv(electricity_path).sample(frac=1, random_state=7)
+    weather = pd.read_csv(weather_path).sample(frac=1, random_state=11)
+    electricity.to_csv(electricity_path, index=False)
+    weather.to_csv(weather_path, index=False)
+    shuffled_primary = execute_bdg2_pandas(BDG2_POST_SHOCK_DEVIATION, bundle)
+    shuffled_oracle = execute_bdg2_duckdb(BDG2_POST_SHOCK_DEVIATION, bundle)
+    assert_oracle_runs_match(shuffled_primary, shuffled_oracle)
+    assert shuffled_primary == original
+
+    electricity = pd.read_csv(electricity_path)
+    timestamps = pd.to_datetime(electricity["timestamp"])
+    loser_day = timestamps.dt.normalize().eq("2017-10-24")
+    electricity.loc[loser_day, "Fox_meter_05"] *= 1.01
+    electricity.to_csv(electricity_path, index=False)
+    changed_primary = execute_bdg2_pandas(BDG2_POST_SHOCK_DEVIATION, bundle)
+    changed_oracle = execute_bdg2_duckdb(BDG2_POST_SHOCK_DEVIATION, bundle)
+    assert_oracle_runs_match(changed_primary, changed_oracle)
+    assert changed_primary.winner_key == original.winner_key
+    assert changed_primary.candidate_relation_sha256 != original.candidate_relation_sha256
+
+
+def test_bdg2_lag_hash_guard_grid_covers_observed_noise_not_real_change() -> None:
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        _answer_numeric,
+        _lag_relation_sha256,
+    )
+
+    row = {
+        "building_id": "Fox_meter_01",
+        "lag_hours": 24,
+        "post_shock_date": "2017-10-23",
+        "post_shock_mean": 123.456789012345,
+        "post_positive_count": 24,
+        "baseline_mean": 100.123456789012,
+        "baseline_positive_count": 96,
+        "baseline_cv": 0.123456789012,
+        "reference_median": 99.123456789012,
+        "load_deviation_ratio": 0.123456789012,
+    }
+    sub_guard_noise = {
+        **row,
+        "baseline_mean": row["baseline_mean"] + 4e-12,
+        "load_deviation_ratio": row["load_deviation_ratio"] + 4e-12,
+    }
+    meaningful_change = {
+        **row,
+        "load_deviation_ratio": row["load_deviation_ratio"] + 2e-9,
+    }
+
+    assert _lag_relation_sha256([row]) == _lag_relation_sha256([sub_guard_noise])
+    assert _lag_relation_sha256([row]) != _lag_relation_sha256([meaningful_change])
+    assert _answer_numeric(0.537302709342) == _answer_numeric(0.537302709343)

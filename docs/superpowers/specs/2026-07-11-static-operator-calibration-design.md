@@ -72,6 +72,8 @@ Shock candidates 固定为 `[start+27d,end-4d]` inclusive；每个 candidate 要
 
 每个 building/lag candidate 要求 post-shock day `24/24` non-null、至少 `23/24` positive；四个 baseline days 合计 `96/96` non-null、至少 `92/96` positive。Meter 的 84-day reference median 只使用 `24/24` non-null 且 positive-mean 的 complete days；每个 baseline-day mean 至少为该 median 的 50%。四个 baseline-day means 的 `CV = stddev_pop(values) / mean(values)`，要求不超过 `.25`。`baseline_mean` 是四个 complete daily means 的算术均值；`load_deviation_ratio=post_shock_mean/baseline_mean-1` 保留符号，但按 absolute ratio 排名。Identity 为 `(building_id,lag_hours)`，winner margin 为 top-two absolute ratios 之差。每个 lag 至少保留 `max(10, ceil(0.5 × cohort_size))` candidates，总 relation 至少 `ceil(0.6 × 3 × cohort_size)`，winner margin 至少 0.01。该 metric 只描述 temporal deviation，不作 causal-response claim。
 
+Pandas 与 DuckDB 的 source parser/aggregate 在 frozen real losing rows 上观察到最大约 `1e-12` 的 IEEE-754 accumulation noise。为避免这些 anchors 出现 false oracle mismatch，lag gate/rank/winner-margin 仍使用 round-to-12 values；agent-visible `load_deviation_ratio` 与完整 relation digest 使用 frozen `1e-10` guard grid。Relation hash 覆盖 identity、post date、post/baseline means、CV、reference median、ratio 与 support counts；regression 证明选定的 observed-like `4e-12` perturbation hash-invariant，而 `2e-9` 变化会改变 hash。这不是对任意 decimal boundary 附近 perturbation 的 universal tolerance guarantee。该 exception 只适用于 lag relation，不改变 shape operator 的 `ndjson_fixed12_v1`。
+
 Visible answer：`building_id`、`shock_date`、`lag_hours`、`load_deviation_ratio`。
 
 ### 3.4 `bdg2_temperature_matched_load_shape_divergence`
@@ -132,7 +134,7 @@ Visible answer：`selected_month`、`question_id`、`outcome`、`hours_to_outcom
 1. 应用完全相同但分别实现的 data-quality 与 temporal-validity filters；
 2. 枚举完整 Stage-1/Stage-2 candidate relations；
 3. 使用显式 stable tie-breaks；
-4. 所有 derived numerics 先 round 到 12 decimals 再 gate、rank 与 hash；timestamps 使用 ISO strings，relation rows 不含 null/non-finite；
+4. 所有 derived numerics 先 round 到 12 decimals 再 gate 与 rank；timestamps 使用 ISO strings，relation rows 不含 null/non-finite。Hash 默认使用 round-to-12，唯一 exception 是 §3.3 明确冻结的 BDG2 lag `1e-10` guard grid；
 5. Single-stage payload 为 identity-sorted rows；multi-stage payload 固定为 `{"stage1": [...], "stage2_by_stage1": [{"stage1_key": ..., "rows": [...]}]}`，并覆盖每个 Stage-1 candidate 的 Stage-2 relation，而非只覆盖 final winner；
 6. 比较 full answer 中的 visible fields 与 hidden stage counts/winners/runners/margins/support；
 7. 对 top-level `candidate_count`、winner、runner-up、margin 与 relation hash exact agreement。Multi-stage operators 的 top-level fields 明确属于 Stage 1，Stage 2 summaries 全部放入 dual-verified `full_answer`，artifact checkpoints 只能从该 full answer 派生。
