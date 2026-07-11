@@ -267,8 +267,17 @@ def test_successful_authoring_returns_complete_result(tmp_path: Path) -> None:
         "timeout_s",
         "session_id",
         "submission_path",
+        "profile",
+        "agent_timed_out",
+        "submission_salvaged",
+        "submission_created_after_s",
     } == set(authored.to_dict())
     assert authored.session_id == "relbench:driver-position:attempt-2"
+    assert authored.profile == "baseline"
+    assert authored.agent_timed_out is False
+    assert authored.submission_salvaged is False
+    assert authored.submission_created_after_s is not None
+    assert authored.submission_created_after_s >= 0.0
     assert observed["cmd"][:2] == ["nanobot", "agent"]
     assert observed["cwd"] == workspace
     assert observed["text"] is True
@@ -321,6 +330,53 @@ def test_timeout_is_classified_agent_timeout(tmp_path: Path) -> None:
 
     assert timed_out.status == "agent_timeout"
     assert timed_out.returncode == 124
+    assert timed_out.agent_timed_out is True
+    assert timed_out.submission_salvaged is False
+
+
+@pytest.mark.parametrize(
+    ("profile_name", "source", "expected_status", "expected_salvaged"),
+    [
+        ("baseline", "value = 1\n", "agent_timeout", False),
+        ("relbench_stop_submit_v1", None, "agent_timeout", False),
+        ("relbench_stop_submit_v1", "def broken(:\n", "agent_timeout", False),
+        ("relbench_stop_submit_v1", "value = 1\n", "authored", True),
+    ],
+)
+def test_timeout_salvage_is_stop_profile_and_compile_valid_gated(
+    tmp_path: Path,
+    profile_name: str,
+    source: str | None,
+    expected_status: str,
+    expected_salvaged: bool,
+) -> None:
+    workspace = tmp_path / profile_name
+
+    def command_runner(cmd, cwd, env, text, capture_output, timeout):
+        if source is not None:
+            (Path(cwd) / "submission.py").write_text(source, encoding="utf-8")
+        raise subprocess.TimeoutExpired(cmd, timeout, output="partial")
+
+    result = run_nanobot_authoring(
+        prepared=prepared_task(),
+        config_path=write_minimal_config(tmp_path),
+        workspace=workspace,
+        attempt=1,
+        timeout_s=10,
+        profile_name=profile_name,
+        command_runner=command_runner,
+    )
+
+    assert result.status == expected_status
+    assert result.returncode == 124
+    assert result.profile == profile_name
+    assert result.agent_timed_out is True
+    assert result.submission_salvaged is expected_salvaged
+    if source is None:
+        assert result.submission_created_after_s is None
+    else:
+        assert result.submission_created_after_s is not None
+        assert result.submission_created_after_s >= 0.0
 
 
 def test_nonzero_process_is_classified_agent_error(tmp_path: Path) -> None:

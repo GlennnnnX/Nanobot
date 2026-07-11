@@ -49,6 +49,10 @@ class AgentResult:
     timeout_s: int
     session_id: str
     submission_path: str
+    profile: str = "baseline"
+    agent_timed_out: bool = False
+    submission_salvaged: bool = False
+    submission_created_after_s: float | None = None
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -318,7 +322,11 @@ def run_nanobot_authoring(
             "XDG_CACHE_HOME": str(xdg_cache.resolve()),
         }
     )
+    submission = workspace / "submission.py"
+    started_wall = time.time()
     started = time.monotonic()
+    agent_timed_out = False
+    submission_salvaged = False
     try:
         process = command_runner(
             cmd,
@@ -337,9 +345,23 @@ def run_nanobot_authoring(
         stdout = str(exc.stdout or "")
         stderr = str(exc.stderr or f"timeout after {timeout_s}s")
         status = "agent_timeout"
-    submission = workspace / "submission.py"
+        agent_timed_out = True
+        if profile.stop_submit and submission.is_file():
+            try:
+                source = submission.read_text(encoding="utf-8")
+                compile(source, str(submission), "exec")
+            except (OSError, UnicodeError, SyntaxError, ValueError):
+                pass
+            else:
+                status = "authored"
+                submission_salvaged = True
     if status == "authored" and not submission.is_file():
         status = "missing_submission"
+    submission_created_after_s = None
+    if submission.is_file():
+        submission_mtime = submission.stat().st_mtime
+        if submission_mtime >= started_wall:
+            submission_created_after_s = round(submission_mtime - started_wall, 4)
     return AgentResult(
         status=status,
         returncode=returncode,
@@ -349,4 +371,8 @@ def run_nanobot_authoring(
         timeout_s=timeout_s,
         session_id=session_id,
         submission_path=str(submission) if submission.is_file() else "",
+        profile=profile.name,
+        agent_timed_out=agent_timed_out,
+        submission_salvaged=submission_salvaged,
+        submission_created_after_s=submission_created_after_s,
     )

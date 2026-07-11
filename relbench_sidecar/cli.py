@@ -415,6 +415,7 @@ def _run_attempt(
     attempt: int,
     agent_timeout_s: int,
     prediction_timeout_s: int,
+    profile_name: str,
     dependencies: PilotDependencies,
 ) -> tuple[str, dict[str, float], dict[str, str]]:
     if workspace.exists():
@@ -429,6 +430,7 @@ def _run_attempt(
             workspace=workspace,
             attempt=attempt,
             timeout_s=agent_timeout_s,
+            profile_name=profile_name,
         )
     except Exception as exc:
         agent_result = AgentResult(
@@ -440,6 +442,7 @@ def _run_attempt(
             timeout_s=agent_timeout_s,
             session_id=f"relbench:{prepared.definition.task_name}:attempt-{attempt}",
             submission_path="",
+            profile=profile_name,
         )
     write_json(attempt_dir / "agent_result.json", agent_result.to_dict())
 
@@ -788,6 +791,7 @@ def run_pilot(
                     attempt=attempt,
                     agent_timeout_s=args.agent_timeout_s,
                     prediction_timeout_s=args.prediction_timeout_s,
+                    profile_name="baseline",
                     dependencies=dependencies,
                 )
                 task_ledger[str(attempt)] = artifact_hashes

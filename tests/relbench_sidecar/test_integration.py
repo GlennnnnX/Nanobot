@@ -127,6 +127,7 @@ class FakeAuthor:
         self.fail_task = fail_task
         self.events = events
         self.calls: list[tuple[str, int]] = []
+        self.profiles: list[str] = []
 
     def __call__(
         self,
@@ -136,9 +137,11 @@ class FakeAuthor:
         workspace,
         attempt,
         timeout_s,
+        profile_name="baseline",
     ) -> AgentResult:
         task_name = prepared.definition.task_name
         self.calls.append((task_name, attempt))
+        self.profiles.append(profile_name)
         if self.events is not None:
             self.events.append(f"author:{task_name}:{attempt}")
         workspace.mkdir(parents=True, exist_ok=True)
@@ -159,6 +162,7 @@ class FakeAuthor:
             timeout_s=timeout_s,
             session_id=f"relbench:{task_name}:attempt-{attempt}",
             submission_path=submission_path,
+            profile=profile_name,
         )
 
 
@@ -330,6 +334,74 @@ def test_synthetic_regression_writes_exact_artifact_layout(tmp_path: Path) -> No
     assert not any("gold" in path.name.lower() for path in files)
     assert all(b"987654.321" not in path.read_bytes() for path in files)
     assert all(str(args.cache_dir).encode() not in path.read_bytes() for path in files)
+
+
+def test_run_attempt_propagates_profile_and_executes_salvaged_submission(
+    tmp_path: Path,
+) -> None:
+    definition = cli_module.get_task_definition("driver-position")
+    prepared = make_prepared(definition)
+    executor = FakeExecutor()
+    observed_profiles: list[str] = []
+
+    def author(
+        *,
+        prepared,
+        config_path,
+        workspace,
+        attempt,
+        timeout_s,
+        profile_name="baseline",
+    ):
+        observed_profiles.append(profile_name)
+        workspace.mkdir(parents=True)
+        submission = workspace / "submission.py"
+        submission.write_text(VALID_SUBMISSION, encoding="utf-8")
+        return AgentResult(
+            status="authored",
+            returncode=124,
+            duration_s=10.0,
+            stdout="partial",
+            stderr="timeout after 10s",
+            timeout_s=timeout_s,
+            session_id="relbench:driver-position:attempt-1",
+            submission_path=str(submission),
+            profile=profile_name,
+            agent_timed_out=True,
+            submission_salvaged=True,
+            submission_created_after_s=1.25,
+        )
+
+    attempt_dir = tmp_path / "attempt"
+    status, _, _ = cli_module._run_attempt(
+        prepared=prepared,
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        attempt_dir=attempt_dir,
+        attempt=1,
+        agent_timeout_s=10,
+        prediction_timeout_s=5,
+        profile_name="relbench_stop_submit_v1",
+        dependencies=dependencies(FakeLoader(), author, executor),
+    )
+
+    assert status == "scored"
+    assert observed_profiles == ["relbench_stop_submit_v1"]
+    assert executor.calls == ["driver-position"]
+    assert json.loads((attempt_dir / "agent_result.json").read_text()) == {
+        "agent_timed_out": True,
+        "duration_s": 10.0,
+        "profile": "relbench_stop_submit_v1",
+        "returncode": 124,
+        "session_id": "relbench:driver-position:attempt-1",
+        "status": "authored",
+        "stderr": "timeout after 10s",
+        "stdout": "partial",
+        "submission_created_after_s": 1.25,
+        "submission_path": str(tmp_path / "workspace/submission.py"),
+        "submission_salvaged": True,
+        "timeout_s": 10,
+    }
 
 
 def test_resume_skips_only_hash_valid_attempts(tmp_path: Path) -> None:
