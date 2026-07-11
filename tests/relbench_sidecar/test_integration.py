@@ -670,6 +670,62 @@ def test_report_rejects_noncanonical_or_out_of_range_ledger_attempts(
     assert run_report(report_args, load_task=FakeLoader()) == 1
 
 
+@pytest.mark.parametrize(
+    "key",
+    [
+        "git_commit",
+        "git_dirty",
+        "python_version",
+        "sidecar_version",
+        "sidecar_source_hashes",
+    ],
+)
+@pytest.mark.parametrize("mutation", ["drift", "missing"])
+def test_report_rejects_runtime_lineage_drift_before_artifact_rewrite(
+    tmp_path: Path,
+    key: str,
+    mutation: str,
+) -> None:
+    loader = FakeLoader()
+    author = FakeAuthor()
+    executor = FakeExecutor()
+    args = pilot_args(tmp_path)
+
+    assert run_pilot(args, dependencies(loader, author, executor)) == 0
+    run_dir = args.output_root / args.run_id
+    summary_path = run_dir / "summary.md"
+    hard_cases_path = run_dir / "hard_cases.jsonl"
+    report_bytes = {
+        "summary.md": summary_path.read_bytes(),
+        "hard_cases.jsonl": hard_cases_path.read_bytes(),
+    }
+    calls_before = len(author.calls)
+    manifest_path = run_dir / "run_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if mutation == "missing":
+        manifest.pop(key)
+    elif key == "git_dirty":
+        manifest[key] = not manifest[key]
+    elif key == "sidecar_source_hashes":
+        manifest[key] = {"relbench_sidecar/cli.py": "drifted"}
+    else:
+        manifest[key] = "drifted"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    report_args = build_parser().parse_args(
+        ["report", "--run-dir", str(run_dir), "--cache-dir", str(args.cache_dir)]
+    )
+
+    assert run_report(report_args, load_task=FakeLoader()) == 1
+    assert summary_path.read_bytes() == report_bytes["summary.md"]
+    assert hard_cases_path.read_bytes() == report_bytes["hard_cases.jsonl"]
+    assert len(author.calls) == calls_before
+    setup_error = json.loads((run_dir / "setup_error.json").read_text())
+    assert key in setup_error["error"]
+    failed_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert failed_manifest["run_status"] == "setup_error"
+    assert key in failed_manifest["run_error"]
+
+
 def test_report_rebuild_uses_no_agent_and_keeps_point_zero_two_gate(
     tmp_path: Path,
 ) -> None:

@@ -227,7 +227,7 @@ python -m relbench_sidecar.cli pilot \
   --resume
 ```
 
-只重建 report、重新验证 lineage 和 artifact hashes，不运行 Nanobot、不改写 stored scores：
+只重建 report、重新验证当前 git state、Python / Sidecar version、Sidecar source hashes 和其余 lineage / artifact hashes，不运行 Nanobot、不改写 stored scores；旧 manifest 缺少这些字段或任一 drift 都会在 report artifact rewrite 前 fail closed：
 
 ```bash
 python -m relbench_sidecar.cli report \

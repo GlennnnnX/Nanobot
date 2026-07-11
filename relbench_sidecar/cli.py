@@ -826,6 +826,15 @@ def run_report(
     manifest_path = run_dir / "run_manifest.json"
     try:
         manifest = _read_json(manifest_path)
+        git_commit, git_dirty = _git_state()
+        for key, current in (
+            ("git_commit", git_commit),
+            ("git_dirty", git_dirty),
+            ("python_version", sys.version.split()[0]),
+            ("sidecar_version", __version__),
+            ("sidecar_source_hashes", _sidecar_source_hashes()),
+        ):
+            _require_equal(key, manifest.get(key), current)
         _require_equal("dataset", manifest.get("dataset"), "rel-f1")
         _require_equal("split", manifest.get("split"), "val")
         _require_equal(
