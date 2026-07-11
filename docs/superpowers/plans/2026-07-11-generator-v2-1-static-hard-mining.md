@@ -310,11 +310,11 @@ Use the five exact half-open contexts above. After discarding non-after-creation
 
 Both oracles derive event types and ordering from raw event rows. They cannot use final `AnswerCount`, `Score`, `ClosedDate`, user reputation, accepted-answer snapshot fields, text, title, or tags. The normalized relation must include each checkpoint's source `Id`, event type, and canonical ISO-millisecond timestamp, not just the final winner.
 
-- [ ] **Step 5: Write competing-outcome RED test**
+- [x] **Step 5: Write competing-outcome RED test**
 
 Group questions by creation month and include only cohorts with a complete 30-day observation horizon. Derive global first valid answer and global first close strictly inside `(creation,creation+30d)`; later events are absent, ties and neither are excluded, and `hours_to_outcome<720`. Stage 1 relation contains every support-valid adjacent calendar-month pair inside the fixed year when both months contain at least 200 resolved questions. The `.01` absolute share-change gate applies to the winner/context admission, not to deleting losing relation rows; winner margin `.0025` is measured against the full support-valid relation runner-up. Rank by absolute change then later month; `selected_month` is the later month. For every Stage-1 pair, including those whose Stage-2 relation is empty, hash a corresponding Stage-2 group. Stage 2 uses the later month and requires both `>=1` exact left-closed `[creation,creation+48h)` question comment and `>=1` up/down vote (`VoteTypeId in {2,3}`) whose date is creation date or next date. This is a two-calendar-day vote proxy, not exact 48 hours. Require at least 250 Stage-2 candidates for the selected winner, select by `hours_to_outcome DESC,question_id ASC`, and require margin at least eight hours. Return selected month, question ID, outcome, and hours to outcome. Initial years are 2014, 2016, 2017, 2018, and 2021. Top-level `OracleRun` selection fields refer to Stage 1. Hash the fixed nested payload `{"stage1":[...],"stage2_by_stage1":[{"stage1_key":"YYYY-MM","rows":[...]}]}` with every Stage-1 pair represented.
 
-- [ ] **Step 6: Implement, run GREEN, and commit**
+- [x] **Step 6: Implement, run GREEN, and commit**
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest \
@@ -359,6 +359,8 @@ First change `build_static_task_artifacts` so evaluator-only checkpoints are der
 - [ ] **Step 3: Implement generic necessity and metamorphic validation**
 
 For every role, missing-file execution must fail. Apply row-order shuffle to every task. Apply global time shift where the operator declares it; otherwise apply deterministic entity relabeling. Require both oracles and the declared expected relation for each variant. Derive `semantic_episode_key` only after dual-oracle agreement from the verified `OracleRun.winner_key`; enforce at most one representative per semantic episode in the final stable-hard selector, not by hardcoding adapter context IDs.
+
+For `rel_stack_competing_outcome`, the `1461`-day time-shift provider must also shift `bundle.diagnostics.source_snapshot_date` by exactly `1461` days before either oracle runs. Add a dedicated variant regression that requires Pandas/DuckDB agreement. The raw variant must shift every temporal field by `+1461d`, recompute its relation hash, and preserve non-temporal identities, counts, outcomes, durations, and margins; after inverse-shift normalization the relation must exactly match the base relation. Shifting table timestamps without the snapshot diagnostic is invalid because it changes complete-horizon eligibility.
 
 - [ ] **Step 4: Run fixture GREEN**
 

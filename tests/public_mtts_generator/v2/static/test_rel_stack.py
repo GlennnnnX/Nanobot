@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
@@ -574,6 +575,540 @@ def _write_lifecycle_oracle_bundle(root: Path):
     )
 
 
+def _write_competing_oracle_bundle(root: Path):
+    from public_mtts_generator.v2.static.contracts import MaterializedBundle
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_COMPETING_OUTCOME_POLICY,
+    )
+
+    root.mkdir(parents=True)
+    question_ids = (
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        201,
+        202,
+        203,
+        204,
+        301,
+        302,
+        303,
+        304,
+        401,
+        402,
+        403,
+        404,
+        705,
+    )
+    creation_by_question = {
+        question_id: pd.Timestamp(
+            f"2021-{question_id // 100:02d}-{question_id % 100:02d} 12:00"
+        )
+        for question_id in question_ids
+    }
+    creation_by_question.update(
+        {
+            402: pd.Timestamp("2021-04-02 23:30"),
+            403: pd.Timestamp("2021-04-03 00:30"),
+            705: pd.Timestamp("2021-07-15 12:00"),
+        }
+    )
+    posts = [
+        {
+            "Id": question_id,
+            "PostTypeId": 1,
+            "ParentId": None,
+            "CreationDate": creation,
+        }
+        for question_id, creation in creation_by_question.items()
+    ]
+    history: list[dict[str, object]] = []
+    comments: list[dict[str, object]] = []
+    votes: list[dict[str, object]] = []
+
+    def add_answer(
+        question_id: int,
+        hours: float,
+        *,
+        answer_id: int | None = None,
+    ) -> None:
+        posts.append(
+            {
+                "Id": answer_id if answer_id is not None else 10000 + question_id,
+                "PostTypeId": 2,
+                "ParentId": question_id,
+                "CreationDate": creation_by_question[question_id]
+                + pd.Timedelta(hours=hours),
+            }
+        )
+
+    def add_close(
+        question_id: int,
+        hours: float,
+        *,
+        history_id: int | None = None,
+    ) -> None:
+        history.append(
+            {
+                "Id": history_id if history_id is not None else 30000 + question_id,
+                "PostId": question_id,
+                "PostHistoryTypeId": 10,
+                "CreationDate": creation_by_question[question_id]
+                + pd.Timedelta(hours=hours),
+            }
+        )
+
+    outcome_hours = {
+        101: (100, 200),
+        102: (200, 100),
+        103: (210, 110),
+        104: (220, 120),
+        201: (120, 220),
+        202: (130, 230),
+        203: (240, 140),
+        204: (250, 150),
+        301: (160, 260),
+        302: (170, 270),
+        303: (280, 180),
+        304: (290, 190),
+        401: (500, 600),
+        402: (480 + 1801 / 3600, 600),
+        403: (300, 500),
+        404: (20, 200),
+    }
+    for question_id, (answer_hours, close_hours) in outcome_hours.items():
+        add_answer(question_id, answer_hours)
+        add_close(question_id, close_hours)
+    add_answer(105, 100)
+    add_close(105, 100)
+    add_answer(107, 720)
+    add_close(107, 721)
+    add_answer(401, -1, answer_id=8401)
+    add_answer(401, 0, answer_id=8402)
+    add_answer(401, 500, answer_id=19401)
+    add_close(203, -1, history_id=18203)
+    add_close(203, 0, history_id=18204)
+    add_close(203, 140, history_id=39203)
+
+    def add_comment(
+        comment_id: int,
+        post_id: int,
+        question_id: int,
+        hours: float,
+    ) -> None:
+        comments.append(
+            {
+                "Id": comment_id,
+                "PostId": post_id,
+                "CreationDate": creation_by_question[question_id]
+                + pd.Timedelta(hours=hours),
+            }
+        )
+
+    for question_id, hours in (
+        (201, 0),
+        (202, 48),
+        (203, 1),
+        (204, 1),
+        (301, 1),
+        (303, 48),
+        (304, 1),
+        (401, 0),
+        (402, 47 + 59 / 60),
+        (403, 1),
+    ):
+        add_comment(50000 + question_id, question_id, question_id, hours)
+    add_comment(50404, 10404, 404, 21)
+    add_comment(59404, 404, 404, 48)
+
+    def add_vote(
+        vote_id: int,
+        question_id: int,
+        vote_type: int,
+        vote_date: str,
+    ) -> None:
+        votes.append(
+            {
+                "Id": vote_id,
+                "PostId": question_id,
+                "VoteTypeId": vote_type,
+                "CreationDate": pd.Timestamp(vote_date),
+            }
+        )
+
+    add_vote(60201, 201, 2, "2021-02-01")
+    add_vote(60202, 202, 2, "2021-02-02")
+    add_vote(60203, 203, 3, "2021-02-04")
+    add_vote(60204, 204, 1, "2021-02-04")
+    add_vote(69204, 204, 2, "2021-02-06")
+    add_vote(60302, 302, 2, "2021-03-02")
+    add_vote(60303, 303, 2, "2021-03-03")
+    add_vote(60304, 304, 2, "2021-03-06")
+    add_vote(60401, 401, 2, "2021-04-01")
+    add_vote(60402, 402, 3, "2021-04-03")
+    add_vote(60403, 403, 2, "2021-04-04")
+    add_vote(60404, 404, 2, "2021-04-04")
+
+    tables = {
+        "posts": posts,
+        "postHistory": history,
+        "comments": comments,
+        "votes": votes,
+    }
+    filenames: dict[str, str] = {}
+    for role, rows in tables.items():
+        filename = f"{role}.parquet"
+        pq.write_table(_table(rows, PROJECTED_SCHEMAS[role]), root / filename)
+        filenames[role] = filename
+    bundle = MaterializedBundle(
+        context={"year": 2021, "start": "2021-01-01", "end": "2022-01-01"},
+        table_roles=filenames,
+        diagnostics={"source_snapshot_date": "2021-07-31"},
+        bundle_dir=root,
+    )
+    policy = replace(
+        REL_STACK_COMPETING_OUTCOME_POLICY,
+        minimum_resolved_per_month=4,
+        minimum_winner_abs_share_delta=0.30,
+        minimum_selected_stage2_candidates=3,
+    )
+    return bundle, policy
+
+
+def test_rel_stack_competing_pandas_preserves_full_stage1_and_nested_stage2(
+    tmp_path: Path,
+) -> None:
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_COMPETING_OUTCOME,
+    )
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        execute_rel_stack_pandas,
+    )
+
+    bundle, policy = _write_competing_oracle_bundle(tmp_path / "competing-oracle")
+    primary = execute_rel_stack_pandas(
+        REL_STACK_COMPETING_OUTCOME,
+        bundle,
+        competing_policy=policy,
+    )
+
+    assert primary.candidate_count == 3
+    assert primary.winner_key == ("2021-03", "2021-04")
+    assert primary.runner_up_key == ("2021-01", "2021-02")
+    assert primary.winner_margin == 0.25
+    assert primary.full_answer["selected_month"] == "2021-04"
+    assert primary.full_answer["question_id"] == 401
+    assert primary.full_answer["outcome"] == "answer"
+    assert primary.full_answer["hours_to_outcome"] == 500.0
+    assert primary.full_answer["source_question_count"] == 20
+    assert primary.full_answer["resolved_question_count"] == 16
+    assert primary.full_answer["temporal_exclusion_counts"] == {
+        "incomplete_horizon_questions": 1,
+        "answer_strictly_pre_creation": 1,
+        "answer_equal_creation": 1,
+        "answer_at_or_after_30d": 1,
+        "close_strictly_pre_creation": 1,
+        "close_equal_creation": 1,
+        "close_at_or_after_30d": 1,
+    }
+    assert primary.full_answer["outcome_exclusion_counts"] == {
+        "tie": 1,
+        "neither": 1,
+        "outside_30_day_only": 1,
+    }
+    assert primary.full_answer["resolved_month_support"] == {
+        "2021-01": {
+            "resolved_count": 4,
+            "answer_before_close_count": 1,
+            "answer_share": 0.25,
+        },
+        "2021-02": {
+            "resolved_count": 4,
+            "answer_before_close_count": 2,
+            "answer_share": 0.5,
+        },
+        "2021-03": {
+            "resolved_count": 4,
+            "answer_before_close_count": 2,
+            "answer_share": 0.5,
+        },
+        "2021-04": {
+            "resolved_count": 4,
+            "answer_before_close_count": 4,
+            "answer_share": 1.0,
+        },
+    }
+    assert primary.full_answer["stage1_candidate_count"] == 3
+    assert primary.full_answer["stage1_winner_abs_share_delta"] == 0.5
+    assert primary.full_answer["stage2_candidate_counts"] == {
+        "2021-02": 2,
+        "2021-03": 0,
+        "2021-04": 3,
+    }
+    assert primary.full_answer["selected_stage2_candidate_count"] == 3
+    assert primary.full_answer["stage2_winner_key"] == ["2021-04", 401]
+    assert primary.full_answer["stage2_runner_up_key"] == ["2021-04", 402]
+    assert primary.full_answer["stage2_winner_margin"] == 19.499722222222
+    assert primary.full_answer["engagement_exclusion_counts"] == {
+        "missing_question_comment": 4,
+        "missing_two_calendar_day_vote": 3,
+        "missing_both": 0,
+    }
+    assert primary.full_answer["stage1_relation_sha256"] == (
+        "511c8366fb2b04f2314a9b60e1ba0c256cda6d5be92fc434342d8074d102c7b3"
+    )
+    assert primary.full_answer["stage2_relation_sha256"] == (
+        "54de1eb4726a7fb6f2ac9a2b4f6f91389bd3fb8940a8f31ca603089eed94a320"
+    )
+    assert primary.candidate_relation_sha256 == (
+        "5c8d95e3b6838c36f3ab3f185634b24f78e002e57b9f8d0bd5f6c55b2a10173a"
+    )
+    posts = pd.read_parquet(bundle.bundle_dir / bundle.table_roles["posts"])
+    votes = pd.read_parquet(bundle.bundle_dir / bundle.table_roles["votes"])
+    question_clock = posts.loc[posts["Id"].eq(401), "CreationDate"].item()
+    same_day_vote = votes.loc[votes["Id"].eq(60401), "CreationDate"].item()
+    assert same_day_vote < question_clock
+
+
+def test_rel_stack_competing_dual_oracles_agree_on_nested_relation(
+    tmp_path: Path,
+) -> None:
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_COMPETING_OUTCOME,
+        REL_STACK_COMPETING_OUTCOME_METADATA,
+    )
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        execute_rel_stack_duckdb,
+        execute_rel_stack_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle, policy = _write_competing_oracle_bundle(tmp_path / "competing-dual")
+    primary = execute_rel_stack_pandas(
+        REL_STACK_COMPETING_OUTCOME,
+        bundle,
+        competing_policy=policy,
+    )
+    oracle = execute_rel_stack_duckdb(
+        REL_STACK_COMPETING_OUTCOME,
+        bundle,
+        competing_policy=policy,
+    )
+    assert_oracle_runs_match(primary, oracle)
+    assert all(
+        checkpoint in primary.full_answer
+        for checkpoint in REL_STACK_COMPETING_OUTCOME_METADATA.checkpoint_names
+    )
+
+
+def test_rel_stack_competing_serializer_rejects_missing_or_duplicate_groups() -> None:
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        competing_relation_hashes,
+    )
+
+    stage1 = [
+        {
+            "stage": "stage1",
+            "earlier_month": "2021-01",
+            "selected_month": "2021-02",
+            "earlier_resolved_count": 4,
+            "selected_resolved_count": 4,
+            "earlier_answer_before_close_count": 1,
+            "selected_answer_before_close_count": 2,
+            "earlier_answer_share": 0.25,
+            "selected_answer_share": 0.5,
+            "share_delta": 0.25,
+            "abs_share_delta": 0.25,
+        }
+    ]
+    with pytest.raises(ValueError, match="cover every Stage-1 row"):
+        competing_relation_hashes(stage1, [])
+    duplicate = [
+        {"stage1_key": "2021-02", "rows": []},
+        {"stage1_key": "2021-02", "rows": []},
+    ]
+    with pytest.raises(ValueError, match="group key must be unique"):
+        competing_relation_hashes(stage1, duplicate)
+
+
+def test_rel_stack_competing_duckdb_does_not_read_pandas_frames(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_COMPETING_OUTCOME,
+    )
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        execute_rel_stack_duckdb,
+    )
+
+    bundle, policy = _write_competing_oracle_bundle(tmp_path / "competing-duckdb")
+
+    def fail_read(*_args, **_kwargs):
+        raise AssertionError("DuckDB competing oracle must read raw Parquet itself")
+
+    monkeypatch.setattr(pd, "read_parquet", fail_read)
+    oracle = execute_rel_stack_duckdb(
+        REL_STACK_COMPETING_OUTCOME,
+        bundle,
+        competing_policy=policy,
+    )
+    assert oracle.winner_key == ("2021-03", "2021-04")
+
+
+def test_rel_stack_competing_hash_is_shuffle_loser_and_empty_group_sensitive(
+    tmp_path: Path,
+) -> None:
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_COMPETING_OUTCOME,
+    )
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        execute_rel_stack_duckdb,
+        execute_rel_stack_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle, policy = _write_competing_oracle_bundle(tmp_path / "competing-hash")
+    original = execute_rel_stack_pandas(
+        REL_STACK_COMPETING_OUTCOME,
+        bundle,
+        competing_policy=policy,
+    )
+    for seed, role in enumerate(bundle.table_roles, start=71):
+        path = bundle.bundle_dir / bundle.table_roles[role]
+        frame = pd.read_parquet(path).sample(frac=1, random_state=seed)
+        pq.write_table(
+            pa.Table.from_pandas(
+                frame.loc[:, PROJECTED_SCHEMAS[role].names],
+                schema=PROJECTED_SCHEMAS[role],
+                preserve_index=False,
+            ),
+            path,
+        )
+    shuffled_primary = execute_rel_stack_pandas(
+        REL_STACK_COMPETING_OUTCOME,
+        bundle,
+        competing_policy=policy,
+    )
+    shuffled_oracle = execute_rel_stack_duckdb(
+        REL_STACK_COMPETING_OUTCOME,
+        bundle,
+        competing_policy=policy,
+    )
+    assert_oracle_runs_match(shuffled_primary, shuffled_oracle)
+    assert shuffled_primary == original
+
+    comments_path = bundle.bundle_dir / bundle.table_roles["comments"]
+    comments = pd.read_parquet(comments_path)
+    comments.loc[comments["Id"].eq(50203), "Id"] = 59203
+    pq.write_table(
+        pa.Table.from_pandas(
+            comments.loc[:, PROJECTED_SCHEMAS["comments"].names],
+            schema=PROJECTED_SCHEMAS["comments"],
+            preserve_index=False,
+        ),
+        comments_path,
+    )
+    changed_loser = execute_rel_stack_pandas(
+        REL_STACK_COMPETING_OUTCOME,
+        bundle,
+        competing_policy=policy,
+    )
+    changed_loser_duckdb = execute_rel_stack_duckdb(
+        REL_STACK_COMPETING_OUTCOME,
+        bundle,
+        competing_policy=policy,
+    )
+    assert_oracle_runs_match(changed_loser, changed_loser_duckdb)
+    assert changed_loser.winner_key == original.winner_key
+    assert changed_loser.candidate_relation_sha256 != (
+        original.candidate_relation_sha256
+    )
+
+    votes_path = bundle.bundle_dir / bundle.table_roles["votes"]
+    votes = pd.read_parquet(votes_path)
+    votes = pd.concat(
+        [
+            votes,
+            pd.DataFrame(
+                [
+                    {
+                        "Id": 69301,
+                        "PostId": 301,
+                        "VoteTypeId": 2,
+                        "CreationDate": pd.Timestamp("2021-03-01"),
+                    }
+                ]
+            ),
+        ],
+        ignore_index=True,
+    )
+    pq.write_table(
+        pa.Table.from_pandas(
+            votes.loc[:, PROJECTED_SCHEMAS["votes"].names],
+            schema=PROJECTED_SCHEMAS["votes"],
+            preserve_index=False,
+        ),
+        votes_path,
+    )
+    changed_empty = execute_rel_stack_pandas(
+        REL_STACK_COMPETING_OUTCOME,
+        bundle,
+        competing_policy=policy,
+    )
+    changed_empty_duckdb = execute_rel_stack_duckdb(
+        REL_STACK_COMPETING_OUTCOME,
+        bundle,
+        competing_policy=policy,
+    )
+    assert_oracle_runs_match(changed_empty, changed_empty_duckdb)
+    assert changed_empty.winner_key == original.winner_key
+    assert changed_empty.full_answer["stage2_candidate_counts"]["2021-03"] == 1
+    assert changed_empty.candidate_relation_sha256 != (
+        changed_loser.candidate_relation_sha256
+    )
+
+
+@pytest.mark.parametrize(
+    ("policy_changes", "message"),
+    [
+        ({"minimum_resolved_per_month": 5}, "at least two Stage-1 candidates"),
+        ({"minimum_winner_abs_share_delta": 0.51}, "abs_share_delta below gate"),
+        ({"minimum_stage1_winner_margin": 0.26}, "Stage-1 winner margin"),
+        ({"minimum_selected_stage2_candidates": 4}, "Stage-2 support"),
+        ({"minimum_stage2_winner_margin_hours": 21.0}, "Stage-2 winner margin"),
+    ],
+)
+def test_rel_stack_competing_enforces_all_admission_gates(
+    tmp_path: Path,
+    policy_changes: dict[str, object],
+    message: str,
+) -> None:
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_COMPETING_OUTCOME,
+    )
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        execute_rel_stack_duckdb,
+        execute_rel_stack_pandas,
+    )
+
+    bundle, fixture_policy = _write_competing_oracle_bundle(
+        tmp_path / "competing-admission"
+    )
+    policy = replace(fixture_policy, **policy_changes)
+    for execute in (execute_rel_stack_pandas, execute_rel_stack_duckdb):
+        with pytest.raises(ValueError, match=message):
+            execute(
+                REL_STACK_COMPETING_OUTCOME,
+                bundle,
+                competing_policy=policy,
+            )
+
+
 def test_rel_stack_ordered_lifecycle_pandas_selects_global_first_chain(
     tmp_path: Path,
 ) -> None:
@@ -800,6 +1335,8 @@ def test_rel_stack_ordered_lifecycle_metadata_question_and_safe_registration(
 ) -> None:
     from public_mtts_generator.v2.static.datasets.rel_stack import RelStackAdapter
     from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_COMPETING_OUTCOME,
+        REL_STACK_COMPETING_OUTCOME_METADATA,
         REL_STACK_ORDERED_LIFECYCLE,
         REL_STACK_ORDERED_LIFECYCLE_METADATA,
         register_rel_stack,
@@ -851,13 +1388,83 @@ def test_rel_stack_ordered_lifecycle_metadata_question_and_safe_registration(
         register_rel_stack(adapter)
         assert DATASET_REGISTRY == {"rel_stack": adapter}
         assert OPERATOR_REGISTRY == {
-            REL_STACK_ORDERED_LIFECYCLE: REL_STACK_ORDERED_LIFECYCLE_METADATA
+            REL_STACK_ORDERED_LIFECYCLE: REL_STACK_ORDERED_LIFECYCLE_METADATA,
+            REL_STACK_COMPETING_OUTCOME: REL_STACK_COMPETING_OUTCOME_METADATA,
         }
     finally:
         DATASET_REGISTRY.clear()
         DATASET_REGISTRY.update(saved_datasets)
         OPERATOR_REGISTRY.clear()
         OPERATOR_REGISTRY.update(saved_operators)
+
+
+def test_rel_stack_competing_policy_metadata_and_question_contract(
+    rel_stack_source: Path,
+) -> None:
+    from public_mtts_generator.v2.static.datasets.rel_stack import RelStackAdapter
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_COMPETING_OUTCOME,
+        REL_STACK_COMPETING_OUTCOME_METADATA,
+        REL_STACK_COMPETING_OUTCOME_POLICY,
+        CompetingOutcomePolicy,
+        rel_stack_question,
+    )
+
+    assert REL_STACK_COMPETING_OUTCOME_POLICY == CompetingOutcomePolicy(
+        200,
+        0.01,
+        0.0025,
+        250,
+        8.0,
+    )
+    fixture_policy = replace(
+        REL_STACK_COMPETING_OUTCOME_POLICY,
+        minimum_resolved_per_month=4,
+        minimum_selected_stage2_candidates=3,
+        minimum_winner_abs_share_delta=0.30,
+    )
+    assert fixture_policy == CompetingOutcomePolicy(4, 0.30, 0.0025, 3, 8.0)
+    metadata = REL_STACK_COMPETING_OUTCOME_METADATA
+    assert metadata.family == REL_STACK_COMPETING_OUTCOME
+    assert metadata.date_shift_days == 1461
+    assert "temporal_exclusion_counts" in metadata.checkpoint_names
+    assert metadata.required_table_roles == (
+        "posts",
+        "postHistory",
+        "comments",
+        "votes",
+    )
+    assert metadata.output_schema == {
+        "type": "object",
+        "required": [
+            "selected_month",
+            "question_id",
+            "outcome",
+            "hours_to_outcome",
+        ],
+        "properties": {
+            "selected_month": {"type": "string"},
+            "question_id": {"type": "integer"},
+            "outcome": {"type": "string", "enum": ["answer", "close"]},
+            "hours_to_outcome": {"type": "number"},
+        },
+        "additionalProperties": False,
+    }
+    context = RelStackAdapter(rel_stack_source).contexts(REL_STACK_COMPETING_OUTCOME)[0]
+    question = rel_stack_question(REL_STACK_COMPETING_OUTCOME, context)
+    assert "strictly inside (creation, creation + 30 days)" in question
+    assert "full support-valid Stage-1 relation" in question
+    assert "winner-only abs_share_delta" in question
+    assert "at least 200 resolved questions" in question
+    assert "abs_share_delta >= 0.01" in question
+    assert "top-two abs_share_delta margin >= 0.0025" in question
+    assert "left-closed [creation, creation + 48 hours)" in question
+    assert "creation date or the next calendar date" in question
+    assert "do not require vote timestamp" in question
+    assert "at least 250 candidates" in question
+    assert "winner margin >= 8 hours" in question
+    assert "round every derived numeric to 12 decimals" in question
+    assert "Return only one JSON object" in question
 
 
 def test_rel_stack_contexts_are_frozen_half_open_ranges(
@@ -1235,3 +1842,148 @@ def test_rel_stack_real_ordered_lifecycle_golden_anchors(tmp_path: Path) -> None
         assert primary.full_answer["reopened_at"] == row["reopened_at"]
         assert primary.full_answer["elapsed_hours"] == row["elapsed_hours"]
         assert primary.candidate_relation_sha256 == row["candidate_relation_sha256"]
+
+
+@pytest.mark.skipif(
+    not os.environ.get("REL_STACK_REAL_DATA_ROOT"),
+    reason="set REL_STACK_REAL_DATA_ROOT for frozen competing golden regressions",
+)
+def test_rel_stack_real_competing_outcome_golden_anchors(tmp_path: Path) -> None:
+    from public_mtts_generator.v2.static.datasets.rel_stack import RelStackAdapter
+    from public_mtts_generator.v2.static.operators.rel_stack import (
+        REL_STACK_COMPETING_OUTCOME,
+    )
+    from public_mtts_generator.v2.static.oracles.rel_stack import (
+        execute_rel_stack_duckdb,
+        execute_rel_stack_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    expected = [
+        {
+            "context": {"year": 2014, "start": "2014-01-01", "end": "2015-01-01"},
+            "winner_key": ("2014-11", "2014-12"),
+            "runner_up_key": ("2014-04", "2014-05"),
+            "stage1_margin": 0.003023351118,
+            "selected_month": "2014-12",
+            "stage2_count": 381,
+            "question_id": 94328,
+            "outcome": "answer",
+            "hours": 578.594843611111,
+            "stage2_runner": ["2014-12", 93671],
+            "stage2_margin": 62.070214722222,
+            "stage1_hash": "68d72a535f7e1f2c52398dce35acdb61551c4ba82edb491a8cb9c43884e0415b",
+            "stage2_hash": "5a2dcd8401511c279c6c828fc731b777852b83b9fd19e4c15e4f3c5be1a5098e",
+            "combined_hash": "1b52dc2a5826ac232cb027c73e07ee24f059b64019d8de1ecb6cb53399422dd7",
+        },
+        {
+            "context": {"year": 2016, "start": "2016-01-01", "end": "2017-01-01"},
+            "winner_key": ("2016-09", "2016-10"),
+            "runner_up_key": ("2016-02", "2016-03"),
+            "stage1_margin": 0.007389832478,
+            "selected_month": "2016-10",
+            "stage2_count": 439,
+            "question_id": 162946,
+            "outcome": "answer",
+            "hours": 665.253920277778,
+            "stage2_runner": ["2016-10", 164096],
+            "stage2_margin": 8.438832222222,
+            "stage1_hash": "012340b6ba5de9ba13ebb69d34fa15c5b2637627f5b4ccfe64e6dc0f601083b5",
+            "stage2_hash": "9289ecd42360003d118c6cb716def87c4b9ec9a22ca3e177adf6e5107242a183",
+            "combined_hash": "df15cb2e6254ef3e15e9fd44dc9aa50ea37fb151a0c17649f365e1480ac35031",
+        },
+        {
+            "context": {"year": 2017, "start": "2017-01-01", "end": "2018-01-01"},
+            "winner_key": ("2017-09", "2017-10"),
+            "runner_up_key": ("2017-07", "2017-08"),
+            "stage1_margin": 0.002853211801,
+            "selected_month": "2017-10",
+            "stage2_count": 360,
+            "question_id": 208741,
+            "outcome": "answer",
+            "hours": 621.868440833333,
+            "stage2_runner": ["2017-10", 206490],
+            "stage2_margin": 60.445651944444,
+            "stage1_hash": "c0e4a043864976db4df96a01e27f79a85b9e138afc3637944a05feb327fe7ec4",
+            "stage2_hash": "600bef067949d663b367a368e532193921d4122aa14544f3b97a72b4a3803d45",
+            "combined_hash": "044ce923a21f5f9139c5f841120ba1b08241e9f613e980971b422627e4b00c94",
+        },
+        {
+            "context": {"year": 2018, "start": "2018-01-01", "end": "2019-01-01"},
+            "winner_key": ("2018-10", "2018-11"),
+            "runner_up_key": ("2018-11", "2018-12"),
+            "stage1_margin": 0.007871380039,
+            "selected_month": "2018-11",
+            "stage2_count": 346,
+            "question_id": 249482,
+            "outcome": "close",
+            "hours": 635.357528611111,
+            "stage2_runner": ["2018-11", 250709],
+            "stage2_margin": 37.156203611111,
+            "stage1_hash": "a70fd2dd984a62ddb4465985058123e0b0073e60fe34170a8ac468d310abb424",
+            "stage2_hash": "0cc3d42dace02ba032c11c23c398af59bb8642649fb993bd9206231ceb2db530",
+            "combined_hash": "ff89db014e58a8f6078a13e73daa56d7a05134b8a6185401d19a36eda101f38c",
+        },
+        {
+            "context": {"year": 2021, "start": "2021-01-01", "end": "2022-01-01"},
+            "winner_key": ("2021-11", "2021-12"),
+            "runner_up_key": ("2021-10", "2021-11"),
+            "stage1_margin": 0.01031238996,
+            "selected_month": "2021-12",
+            "stage2_count": 276,
+            "question_id": 364231,
+            "outcome": "answer",
+            "hours": 350.074703888889,
+            "stage2_runner": ["2021-12", 364919],
+            "stage2_margin": 101.404675,
+            "stage1_hash": "89d5b8f3ddea024eabebcee0f36e696149c2886a639aaffefa1e537df57fb6ad",
+            "stage2_hash": "693e71c401c4025e34975373da22ebc9776795386efec701eaff3256f2f103fb",
+            "combined_hash": "f267858d92c80e99de6870e4ca86adf4102296400853a22076621b42c5656475",
+        },
+    ]
+    adapter = RelStackAdapter(Path(os.environ["REL_STACK_REAL_DATA_ROOT"]))
+    assert adapter.contexts(REL_STACK_COMPETING_OUTCOME) == [
+        row["context"] for row in expected
+    ]
+    for index, row in enumerate(expected):
+        bundle = adapter.materialize(
+            REL_STACK_COMPETING_OUTCOME,
+            row["context"],
+            tmp_path / f"real-competing-{index}",
+        )
+        primary = execute_rel_stack_pandas(REL_STACK_COMPETING_OUTCOME, bundle)
+        oracle = execute_rel_stack_duckdb(REL_STACK_COMPETING_OUTCOME, bundle)
+        assert_oracle_runs_match(primary, oracle)
+        assert primary.candidate_count == 11
+        assert primary.winner_key == row["winner_key"]
+        assert primary.runner_up_key == row["runner_up_key"]
+        assert primary.winner_margin == row["stage1_margin"]
+        assert primary.full_answer["selected_month"] == row["selected_month"]
+        assert (
+            primary.full_answer["selected_stage2_candidate_count"]
+            == row["stage2_count"]
+        )
+        assert primary.full_answer["question_id"] == row["question_id"]
+        assert primary.full_answer["outcome"] == row["outcome"]
+        assert primary.full_answer["hours_to_outcome"] == row["hours"]
+        assert primary.full_answer["stage2_runner_up_key"] == row["stage2_runner"]
+        assert primary.full_answer["stage2_winner_margin"] == row["stage2_margin"]
+        assert primary.full_answer["stage1_relation_sha256"] == row["stage1_hash"]
+        assert primary.full_answer["stage2_relation_sha256"] == row["stage2_hash"]
+        assert primary.candidate_relation_sha256 == row["combined_hash"]
+
+        posts = pd.read_parquet(bundle.bundle_dir / bundle.table_roles["posts"])
+        votes = pd.read_parquet(bundle.bundle_dir / bundle.table_roles["votes"])
+        question_clock = posts.loc[
+            posts["Id"].eq(row["question_id"]), "CreationDate"
+        ].item()
+        same_day_votes = votes.loc[
+            votes["PostId"].eq(row["question_id"])
+            & votes["VoteTypeId"].isin((2, 3))
+            & votes["CreationDate"]
+            .dt.normalize()
+            .eq(pd.Timestamp(question_clock).normalize())
+        ]
+        assert not same_day_votes.empty
+        assert same_day_votes["CreationDate"].min() < question_clock
+        assert same_day_votes["CreationDate"].min().hour == 0
