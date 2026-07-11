@@ -106,7 +106,7 @@ question creation
 < creation + 30 days
 ```
 
-所有事件先过滤 pre-creation anomalies。`first edit`、`first valid answer`、`first close`、`first reopen` 都是过滤后相对 question creation 的 global first event；`first question comment after edit` 是严格晚于已选 first edit 的 first comment。各 first event 按 `(CreationDate, Id)` 选取，再检查 strict chain；不能跳过一个顺序不合格的 earlier answer/close/reopen 去选 later event。按 reopen elapsed hours 降序、question ID 升序排名。
+所有事件由两个 oracles 分别过滤为 strictly after question creation；真实 source 中 31 个 strictly-pre-creation answers 与 224 个 equal-creation answers 都必须排除，adapter 仍要按 entity scope 保留它们作为 anomalies。`first edit`、`first valid answer`、`first close`、`first reopen` 都是过滤后相对 question creation 的 global first event；`first question comment after edit` 是严格晚于已选 first edit 的 first comment。各 first event 按 `(CreationDate,Id)` 选取，再检查 strict chain；不能跳过一个顺序不合格的 earlier answer/close/reopen 去选 later event。按 reopen elapsed hours 降序、question ID 升序排名。
 
 五个预先固定且不重叠的 half-open contexts 为 `[2014-01-01,2016-01-01)`、`[2016-01-01,2018-01-01)`、`[2018-01-01,2020-01-01)`、`[2020-01-01,2022-01-01)`、`[2022-01-01,2023-08-04)`；candidate counts 为 12–23，margins 为 11.106–340.467 hours。最后一个 cutoff 保证完整 30-day follow-up。所有 global-first event 必须先按 question creation 做合法性过滤并选择，再检查完整 chain；不能跳过一个 earlier out-of-order event 去使用 later event。
 
