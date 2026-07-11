@@ -44,7 +44,8 @@ def validate_prediction_batch(
     values = np.asarray(predictions)
     contract = definition.contract
     if contract.kind in {"float_vector", "probability_vector"}:
-        values = values.reshape(-1)
+        if values.ndim != 1:
+            raise ValueError("predictions must be one-dimensional")
         if len(values) != rows:
             raise ValueError(
                 f"prediction length mismatch: expected {rows}, got {len(values)}"
@@ -106,6 +107,9 @@ def _worker(
     for name in _SENSITIVE_ENV:
         os.environ.pop(name, None)
     execution_input.agent_cache_dir.mkdir(parents=True, exist_ok=True)
+    if any(execution_input.agent_cache_dir.iterdir()):
+        queue.put(("prediction_contract_error", "agent cache directory must be empty"))
+        return
     os.environ["RELBENCH_CACHE_DIR"] = str(execution_input.agent_cache_dir.resolve())
     try:
         module = _load_submission(submission_path)

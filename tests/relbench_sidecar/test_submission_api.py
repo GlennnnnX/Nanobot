@@ -83,6 +83,17 @@ def test_regression_requires_finite_vector() -> None:
         )
 
 
+def test_regression_requires_one_dimensional_vector() -> None:
+    definition = get_task_definition("driver-position")
+    with pytest.raises(ValueError, match="one-dimensional"):
+        validate_prediction_batch(
+            np.array([[3.5], [4.0]]),
+            definition,
+            rows=2,
+            num_destination_nodes=None,
+        )
+
+
 def test_binary_requires_probabilities() -> None:
     definition = get_task_definition("driver-dnf")
     with pytest.raises(ValueError, match=r"\[0, 1\]"):
@@ -138,6 +149,35 @@ def test_execute_submission_restores_original_row_order(
 
     assert result.status == "prediction_ready"
     assert np.load(predictions).tolist() == [2.0, 1.0]
+
+
+def test_non_empty_agent_cache_is_rejected_before_submission_import(
+    tmp_path: Path,
+) -> None:
+    execution = execution_input(tmp_path)
+    execution.agent_cache_dir.mkdir()
+    (execution.agent_cache_dir / "stale.txt").write_text("stale", encoding="utf-8")
+    import_marker = tmp_path / "submission_imported.txt"
+    submission = tmp_path / "submission.py"
+    submission.write_text(
+        "from pathlib import Path\n"
+        f"Path({str(import_marker)!r}).write_text('imported', encoding='utf-8')\n"
+        "def fit(*args): return None\n"
+        "def predict(model, db_snapshot, query_table, task_spec):\n"
+        "    return query_table['driverId'].astype(float).tolist()\n",
+        encoding="utf-8",
+    )
+
+    result = execute_submission(
+        submission,
+        execution,
+        timeout_s=5,
+        predictions_path=tmp_path / "predictions.npy",
+    )
+
+    assert result.status == "prediction_contract_error"
+    assert result.error == "agent cache directory must be empty"
+    assert not import_marker.exists()
 
 
 def test_missing_predict_is_import_error(tmp_path: Path) -> None:
