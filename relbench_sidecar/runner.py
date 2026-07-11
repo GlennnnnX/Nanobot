@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from relbench_sidecar.catalog import TaskDefinition
+from relbench_sidecar.interventions import get_profile, write_contract_preflight
 from relbench_sidecar.prepare import PreparedTask, write_agent_bundle
 
 
@@ -53,9 +54,13 @@ class AgentResult:
         return asdict(self)
 
 
-def build_agent_prompt(definition: TaskDefinition) -> str:
+def build_agent_prompt(
+    definition: TaskDefinition,
+    profile_name: str = "baseline",
+) -> str:
+    profile = get_profile(profile_name)
     contract = definition.agent_spec()["prediction_contract"]
-    return "\n".join(
+    baseline_prompt = "\n".join(
         [
             "You are implementing a native relational prediction submission.",
             f"Dataset: {definition.dataset_name}",
@@ -82,6 +87,30 @@ def build_agent_prompt(definition: TaskDefinition) -> str:
             "End your response with: Final answer: submission.py created",
         ]
     )
+    guidance: list[str] = []
+    if profile.contract_guard:
+        guidance.extend(
+            [
+                "Intervention contract guidance:",
+                "- `SnapshotProvider` is non-subscriptable; never use `train_db[...]`.",
+                "- Return a NumPy-compatible prediction array directly from `predict`; "
+                "do not return a `DataFrame` with key columns.",
+                "- Run `python submission_preflight.py` before your final response.",
+            ]
+        )
+    if profile.stop_submit:
+        guidance.extend(
+            [
+                "Intervention stop-submit guidance:",
+                "- Write a minimal, contract-shaped, runnable `submission.py` checkpoint "
+                "first.",
+                "- Once a usable submission exists, stop optional improvements and "
+                "submit the final answer.",
+            ]
+        )
+    if not guidance:
+        return baseline_prompt
+    return "\n".join([baseline_prompt, *guidance])
 
 
 def _write_agent_bin(workspace: Path) -> Path:
@@ -204,8 +233,10 @@ def run_nanobot_authoring(
     workspace: Path,
     attempt: int,
     timeout_s: int,
+    profile_name: str = "baseline",
     command_runner=subprocess.run,
 ) -> AgentResult:
+    profile = get_profile(profile_name)
     if workspace.exists() and any(workspace.iterdir()):
         raise ValueError(f"agent workspace is not empty: {workspace}")
     authoring_config_path = _write_authoring_config(config_path, workspace)
@@ -218,6 +249,8 @@ def run_nanobot_authoring(
         validation_cutoff=prepared.validation_cutoff,
         workspace=workspace,
     )
+    if profile.contract_guard:
+        write_contract_preflight(workspace, prepared)
     api_text = (
         "# Submission API\n\n"
         "Read this contract before implementing `submission.py`.\n\n"
@@ -251,7 +284,7 @@ def run_nanobot_authoring(
     uv_cache = xdg_cache / "uv"
     for local_directory in (python_userbase, pip_cache, uv_cache):
         local_directory.mkdir(parents=True, exist_ok=True)
-    prompt = build_agent_prompt(prepared.definition)
+    prompt = build_agent_prompt(prepared.definition, profile_name=profile.name)
     session_id = f"relbench:{prepared.definition.task_name}:attempt-{attempt}"
     cmd = [
         "nanobot",

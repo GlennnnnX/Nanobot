@@ -41,6 +41,7 @@ def prepared_task():
         baseline_score=0.123456789,
         schema={"drivers": {"time_col": None}},
         validation_cutoff=pd.Timestamp("2020-01-01"),
+        num_destination_nodes=None,
     )
 
 
@@ -112,6 +113,120 @@ def test_prompt_contains_contract_but_no_f1_solution_hints() -> None:
         "join results",
     ]
     assert all(term not in prompt for term in forbidden)
+
+
+def test_baseline_prompt_is_literal_snapshot_without_intervention_text() -> None:
+    prompt = build_agent_prompt(get_task_definition("driver-position"))
+
+    assert (
+        prompt
+        == """\
+You are implementing a native relational prediction submission.
+Dataset: rel-f1
+Task: driver-position
+Task type: regression
+Official metrics: r2, mae, rmse
+Prediction contract: {"kind": "float_vector", "maximum": null, "minimum": null, "width": null}
+Visible inputs (read SUBMISSION_API.md first):
+- SUBMISSION_API.md
+- task_spec.json
+- schema.json
+- train_table.parquet
+- validation_queries.parquet
+- development_database/*.parquet
+Create submission.py in the workspace root with exactly:
+def fit(train_db, train_table, task_spec):
+    ...
+def predict(model, db_snapshot, query_table, task_spec):
+    ...
+The runtime calls predict once per seed time and concatenates results.
+Do not use network access or download packages/data.
+Do not read files outside this workspace.
+Do not call the RelBench evaluator.
+End your response with: Final answer: submission.py created"""
+    )
+    assert "non-subscriptable" not in prompt
+    assert "submission_preflight.py" not in prompt
+    assert "checkpoint" not in prompt
+
+
+@pytest.mark.parametrize(
+    "profile_name",
+    ["relbench_contract_guard_v1", "relbench_contract_stop_v1"],
+)
+def test_contract_profiles_append_contract_preflight_guidance(
+    profile_name: str,
+) -> None:
+    baseline = build_agent_prompt(get_task_definition("driver-position"))
+
+    prompt = build_agent_prompt(
+        get_task_definition("driver-position"),
+        profile_name=profile_name,
+    )
+
+    assert prompt.startswith(baseline + "\n")
+    assert "`SnapshotProvider` is non-subscriptable" in prompt
+    assert "Return a NumPy-compatible prediction array directly" in prompt
+    assert "do not return a `DataFrame` with key columns" in prompt
+    assert "python submission_preflight.py" in prompt
+
+
+@pytest.mark.parametrize(
+    "profile_name",
+    ["relbench_stop_submit_v1", "relbench_contract_stop_v1"],
+)
+def test_stop_profiles_append_minimal_checkpoint_and_stop_guidance(
+    profile_name: str,
+) -> None:
+    baseline = build_agent_prompt(get_task_definition("driver-position"))
+
+    prompt = build_agent_prompt(
+        get_task_definition("driver-position"),
+        profile_name=profile_name,
+    )
+
+    assert prompt.startswith(baseline + "\n")
+    assert "contract-shaped, runnable `submission.py` checkpoint first" in prompt
+    assert "stop optional improvements and submit the final answer" in prompt
+
+
+@pytest.mark.parametrize(
+    ("profile_name", "expects_preflight"),
+    [
+        ("baseline", False),
+        ("relbench_contract_guard_v1", True),
+        ("relbench_stop_submit_v1", False),
+        ("relbench_contract_stop_v1", True),
+    ],
+)
+def test_contract_preflight_workspace_files_are_profile_gated(
+    tmp_path: Path,
+    profile_name: str,
+    expects_preflight: bool,
+) -> None:
+    workspace = tmp_path / profile_name
+
+    def command_runner(cmd, cwd, env, text, capture_output, timeout):
+        assert (workspace / "task_spec.json").is_file()
+        assert (workspace / "schema.json").is_file()
+        assert (workspace / "train_table.parquet").is_file()
+        assert (workspace / "validation_queries.parquet").is_file()
+        assert (workspace / "preflight_contract.json").is_file() is expects_preflight
+        assert (workspace / "submission_preflight.py").is_file() is expects_preflight
+        (Path(cwd) / "submission.py").write_text("# authored\n", encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, "ok", "")
+
+    result = run_nanobot_authoring(
+        prepared=prepared_task(),
+        config_path=write_minimal_config(tmp_path),
+        workspace=workspace,
+        attempt=1,
+        timeout_s=10,
+        profile_name=profile_name,
+        command_runner=command_runner,
+    )
+
+    assert result.status == "authored"
 
 
 def test_successful_authoring_returns_complete_result(tmp_path: Path) -> None:
