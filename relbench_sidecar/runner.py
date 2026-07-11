@@ -84,6 +84,12 @@ def run_nanobot_authoring(
     (workspace / "SUBMISSION_API.md").write_text(api_text, encoding="utf-8")
     agent_cache = workspace / "agent_cache"
     agent_cache.mkdir(exist_ok=True)
+    agent_home = workspace / "agent_home"
+    python_userbase = agent_home / ".local"
+    xdg_cache = agent_home / ".cache"
+    uv_cache = xdg_cache / "uv"
+    for local_directory in (python_userbase, uv_cache):
+        local_directory.mkdir(parents=True, exist_ok=True)
     prompt = build_agent_prompt(prepared.definition)
     session_id = f"relbench:{prepared.definition.task_name}:attempt-{attempt}"
     cmd = [
@@ -101,7 +107,22 @@ def run_nanobot_authoring(
         prompt,
     ]
     env = os.environ.copy()
-    env["RELBENCH_CACHE_DIR"] = str(agent_cache.resolve())
+    env.update(
+        {
+            "HOME": str(agent_home.resolve()),
+            "RELBENCH_CACHE_DIR": str(agent_cache.resolve()),
+            "PIP_NO_INDEX": "1",
+            "PIP_REQUIRE_VIRTUALENV": "1",
+            "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+            "PIP_CONFIG_FILE": os.devnull,
+            "PIP_USER": "1",
+            "PYTHONUSERBASE": str(python_userbase.resolve()),
+            "PYTHONNOUSERSITE": "1",
+            "UV_OFFLINE": "1",
+            "UV_CACHE_DIR": str(uv_cache.resolve()),
+            "XDG_CACHE_HOME": str(xdg_cache.resolve()),
+        }
+    )
     started = time.monotonic()
     try:
         process = command_runner(

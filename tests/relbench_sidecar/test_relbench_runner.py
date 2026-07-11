@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -175,11 +176,62 @@ def test_workspace_is_label_safe_and_child_cache_is_empty(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace = tmp_path / "workspace"
-    real_cache = tmp_path / "real-evaluator-cache"
-    monkeypatch.setenv("RELBENCH_CACHE_DIR", str(real_cache))
+    host_paths = {
+        "HOME": tmp_path / "host-home",
+        "PIP_CONFIG_FILE": tmp_path / "host-pip.conf",
+        "PYTHONUSERBASE": tmp_path / "host-python-userbase",
+        "UV_CACHE_DIR": tmp_path / "host-uv-cache",
+        "XDG_CACHE_HOME": tmp_path / "host-xdg-cache",
+        "RELBENCH_CACHE_DIR": tmp_path / "real-evaluator-cache",
+    }
+    for name, path in host_paths.items():
+        monkeypatch.setenv(name, str(path))
+    for name in [
+        "PIP_NO_INDEX",
+        "PIP_REQUIRE_VIRTUALENV",
+        "PIP_DISABLE_PIP_VERSION_CHECK",
+        "PIP_USER",
+        "PYTHONNOUSERSITE",
+        "UV_OFFLINE",
+    ]:
+        monkeypatch.setenv(name, "0")
+    monkeypatch.setenv("OPENAI_API_KEY", "provider-secret")
 
     def command_runner(cmd, cwd, env, text, capture_output, timeout):
+        agent_home = (workspace / "agent_home").resolve()
         child_cache = Path(env["RELBENCH_CACHE_DIR"])
+        assert {
+            "HOME": str(agent_home),
+            "PIP_NO_INDEX": "1",
+            "PIP_REQUIRE_VIRTUALENV": "1",
+            "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+            "PIP_CONFIG_FILE": os.devnull,
+            "PIP_USER": "1",
+            "PYTHONUSERBASE": str(agent_home / ".local"),
+            "PYTHONNOUSERSITE": "1",
+            "UV_OFFLINE": "1",
+            "UV_CACHE_DIR": str(agent_home / ".cache" / "uv"),
+            "XDG_CACHE_HOME": str(agent_home / ".cache"),
+        } == {
+            name: env[name]
+            for name in [
+                "HOME",
+                "PIP_NO_INDEX",
+                "PIP_REQUIRE_VIRTUALENV",
+                "PIP_DISABLE_PIP_VERSION_CHECK",
+                "PIP_CONFIG_FILE",
+                "PIP_USER",
+                "PYTHONUSERBASE",
+                "PYTHONNOUSERSITE",
+                "UV_OFFLINE",
+                "UV_CACHE_DIR",
+                "XDG_CACHE_HOME",
+            ]
+        }
+        assert env["OPENAI_API_KEY"] == "provider-secret"
+        assert agent_home.is_dir()
+        assert (agent_home / ".local").is_dir()
+        assert (agent_home / ".cache" / "uv").is_dir()
         assert child_cache == (workspace / "agent_cache").resolve()
         assert list(child_cache.iterdir()) == []
         (Path(cwd) / "submission.py").write_text("# authored\n", encoding="utf-8")
@@ -203,6 +255,7 @@ def test_workspace_is_label_safe_and_child_cache_is_empty(
     assert "baseline" not in task_spec_text.lower()
     assert "987654.321" not in task_spec_text
     assert "0.123456789" not in task_spec_text
-    cache_bytes = str(real_cache).encode()
-    assert all(cache_bytes not in path.read_bytes() for path in files)
+    for host_path in host_paths.values():
+        host_path_bytes = str(host_path).encode()
+        assert all(host_path_bytes not in path.read_bytes() for path in files)
     assert json.loads(task_spec_text)["task_name"] == "driver-position"
