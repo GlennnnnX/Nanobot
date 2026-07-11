@@ -1,0 +1,505 @@
+# Generator v2.1 Static Hard-Task Mining Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Add three relational-temporal datasets and six distinct temporal operators, generate 30 independently verified candidates, and admit only runner-valid reasoning failures into a 12–20 task stable-hard portfolio.
+
+**Architecture:** Freeze the existing M5/Favorita/Olist v2.1 evidence path. Add a registry-driven `public_mtts_generator.v2.static` stack with typed dataset/operator contracts, source-specific adapters, independent Pandas and DuckDB full-candidate oracles, generic artifact construction, and a benchmark-layer stable-hard selector. Raw datasets remain outside Git and are bound by versioned SHA256 manifests.
+
+**Tech Stack:** Python 3.13+, Pandas 3.0.3, DuckDB 1.5.4, PyArrow 24.0.0, pytest, existing manifest-bound Nanobot runner/evaluator.
+
+## Global Constraints
+
+- Keep `public_mtts_generator/v2/generate_pilot.py`, current family modules, and the v2.1 calibration artifacts behaviorally frozen.
+- Use exactly six initial families and five base tasks per family: 30 base candidates total.
+- Initial datasets are `recruit`, `bdg2`, and `rel_stack`; Home Credit remains a reserve source.
+- Every family requires at least three physical tables and at least two substantive joins.
+- Materialized context horizons are fixed before candidate search and cannot be cropped to the gold winner.
+- Agent-visible answers contain three to five top-level fields and use closed raw-JSON schemas.
+- Full intermediate arithmetic and checkpoints stay evaluator-only.
+- Pandas and DuckDB independently search the complete candidate relation; agreement covers candidate count, winner, runner-up, margin, answer, and normalized candidate-relation SHA256.
+- Every base task passes two metamorphic checks before baseline execution.
+- Baseline and stable-hard admission use `skill_profile=baseline`; no source-specific solving guidance enters the harness.
+- A first-pass repeat candidate must have `run_status == "ok"`, evaluator `status == "fail"`, and a reasoning failure in `selection_mismatch`, `numeric_mismatch`, `temporal_mismatch`, or `causal_mismatch`.
+- Parse, schema, evidence, timeout, provider, and runner failures do not count as hardness.
+- Stable-hard requires at least two reasoning failures across three runner-valid repeats and strict pass count at most one.
+- Final portfolio targets 12–20 tasks, at least three datasets, at least four families, and at least three primary reasoning-failure types.
+- Raw Recruit data is `competition_rules_restricted`; no raw file or generated row subset is committed.
+- Raw BDG2 is pinned to Kaggle dataset version 3, CC BY-SA 4.0.
+- Raw rel-stack is pinned to the official preprocessed snapshot SHA256 `5a97bf65a926529143e96f6413b2b0550ca55c01247f85156bfb999ee903e94e`, CC BY-SA 4.0.
+- Static artifacts set `protocol="static_v1"`; the interactive overlay stays in separate modules and is never headline-eligible.
+
+---
+
+### Task 1: Typed Static Contracts, Registry, Validation, And Artifacts
+
+**Files:**
+- Create: `public_mtts_generator/v2/static/__init__.py`
+- Create: `public_mtts_generator/v2/static/contracts.py`
+- Create: `public_mtts_generator/v2/static/registry.py`
+- Create: `public_mtts_generator/v2/static/validation.py`
+- Create: `public_mtts_generator/v2/static/artifacts.py`
+- Create: `tests/public_mtts_generator/v2/static/test_contracts.py`
+- Create: `tests/public_mtts_generator/v2/static/test_registry.py`
+- Create: `tests/public_mtts_generator/v2/static/test_validation.py`
+- Create: `tests/public_mtts_generator/v2/static/test_artifacts.py`
+
+**Interfaces:**
+
+```python
+@dataclass(frozen=True)
+class JoinEdge:
+    left_role: str
+    right_role: str
+    keys: tuple[str, ...]
+    substantive: bool = True
+
+@dataclass(frozen=True)
+class TemporalAxis:
+    role: str
+    column: str
+    grain: str
+    timezone: str
+
+@dataclass(frozen=True)
+class DifficultyPolicy:
+    minimum_candidate_count: int
+    minimum_winner_margin: float
+    minimum_entities: int
+    minimum_windows: int
+
+@dataclass(frozen=True)
+class OperatorMetadata:
+    family: str
+    dataset: str
+    version: str
+    required_table_roles: tuple[str, ...]
+    join_edges: tuple[JoinEdge, ...]
+    temporal_axes: tuple[TemporalAxis, ...]
+    operator_dag: tuple[str, ...]
+    checkpoint_names: tuple[str, ...]
+    output_schema: dict[str, Any]
+    difficulty_policy: DifficultyPolicy
+    date_shift_days: int
+
+@dataclass(frozen=True)
+class MaterializedBundle:
+    context: dict[str, Any]
+    table_roles: dict[str, str]
+    diagnostics: dict[str, Any]
+    bundle_dir: Path
+
+@dataclass(frozen=True)
+class OracleRun:
+    full_answer: dict[str, Any]
+    candidate_count: int
+    winner_key: tuple[Any, ...]
+    runner_up_key: tuple[Any, ...] | None
+    winner_margin: float | None
+    candidate_relation_sha256: str
+
+def assert_oracle_runs_match(primary: OracleRun, oracle: OracleRun) -> None: ...
+def build_static_task_artifacts(...) -> tuple[dict[str, Any], dict[str, Any]]: ...
+```
+
+- [ ] **Step 1: Write contract and registry RED tests**
+
+Create metadata fixtures asserting registry rejection for duplicate families, unknown datasets, fewer than three roles, fewer than two substantive joins, missing temporal axes/checkpoints, operator DAG depth below six, and output schemas with more than five fields.
+
+- [ ] **Step 2: Run RED**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest \
+  tests/public_mtts_generator/v2/static/test_contracts.py \
+  tests/public_mtts_generator/v2/static/test_registry.py -q
+```
+
+Expected: import failure because `public_mtts_generator.v2.static` does not exist.
+
+- [ ] **Step 3: Implement frozen contracts and fail-fast registry**
+
+Use simple dictionaries plus explicit `register_dataset()` and `register_operator()` functions. Do not add dataset names to old `FAMILY_SPECS`.
+
+- [ ] **Step 4: Write oracle-agreement and artifact RED tests**
+
+Assert that a changed runner-up, margin, candidate count, candidate relation hash, or visible answer fails agreement. Assert a correct task is accepted by `assert_agent_safe_task`, exposes no family/gold/checkpoint literal, and has a three-to-five-field closed schema.
+
+- [ ] **Step 5: Implement generic validation and artifact construction**
+
+Build scoring specs from the visible answer and schema, preserving bool-before-int typing. Put `candidate_count`, winner/runner-up/margin, relation hashes, operator DAG, and checkpoints only in `gold_key.jsonl`. Reuse `to_agent_task()`, `to_gold_key()`, `canonical_sha256()`, `sha256_file()`, and strict JSONL I/O.
+
+- [ ] **Step 6: Run GREEN and commit**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest \
+  tests/public_mtts_generator/v2/static -q
+git add public_mtts_generator/v2/static tests/public_mtts_generator/v2/static
+git commit -m "feat: add typed static MTTS operator stack"
+```
+
+---
+
+### Task 2: Recruit Adapter And Two Cross-Platform Temporal Operators
+
+**Files:**
+- Create: `public_mtts_generator/v2/static/datasets/recruit.py`
+- Create: `public_mtts_generator/v2/static/operators/recruit.py`
+- Create: `public_mtts_generator/v2/static/oracles/recruit.py`
+- Create: `tests/public_mtts_generator/v2/static/test_recruit.py`
+
+**Interfaces:**
+
+```python
+class RecruitAdapter:
+    dataset = "recruit"
+    def source_hashes(self) -> dict[str, str]: ...
+    def contexts(self, operator_family: str) -> list[dict[str, Any]]: ...
+    def materialize(self, operator_family: str, context: dict[str, Any], output_dir: Path) -> MaterializedBundle: ...
+
+RECRUIT_CROSS_PLATFORM = "recruit_cross_platform_disagreement"
+RECRUIT_HOLIDAY_LEADTIME = "recruit_holiday_leadtime_response"
+```
+
+Use seven physical roles: `visits`, `air_reserve`, `hpg_reserve`, `air_store`, `hpg_store`, `store_relation`, and `calendar`. `sample_submission` is excluded.
+
+- [ ] **Step 1: Write source-shaped fixture and adapter RED test**
+
+The fixture must contain mapped and unmapped HPG stores, duplicated reservations, holiday and non-holiday dates, and a distractor genre/area. Assert materialization preserves the entire fixed horizon and the physical `hpg_reserve -> store_relation -> visits` path without flattening it into one table.
+
+- [ ] **Step 2: Run adapter RED and implement minimum adapter**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest \
+  tests/public_mtts_generator/v2/static/test_recruit.py -k adapter -q
+```
+
+Reject invalid timestamps, non-positive reserve visitors, missing mappings needed by a context, and incomplete calendar coverage. Preserve source rows and deterministic SHA-ranked contexts.
+
+- [ ] **Step 3: Write cross-platform disagreement oracle RED test**
+
+For each `air_store_id × visit_date`, aggregate platform reservation visitors after mapping HPG IDs. Compare each platform with the mean of the previous four same weekdays. Require at least three observed matched weekdays per platform and current observations from both. Select opposite-sign changes by maximum absolute platform gap; tie-break by store/date. Stage 2 computes actual-visit change against the same weekday baseline and returns:
+
+```json
+{
+  "air_store_id": "air_1",
+  "event_date": "2017-02-11",
+  "platform_gap": 1.25,
+  "aligned_source": "hpg"
+}
+```
+
+`aligned_source` is `air`, `hpg`, or `neither`, determined by which platform-change sign matches actual-visit change.
+
+- [ ] **Step 4: Implement independent Pandas and DuckDB searches**
+
+Both produce the full sorted candidate relation and its canonical hash. DuckDB cannot receive the Pandas winner.
+
+- [ ] **Step 5: Write holiday lead-time response RED test**
+
+Combine mapped reservations but retain platform as a dimension. For holiday dates, compare median reservation lead time with the previous four same weekdays; require both platforms and at least 20 reservation rows. Select maximum lead-time increase, tie-breaking by store/date. Compute actual visitor uplift against the same matched dates and return store/date/lead-time change/visit uplift.
+
+- [ ] **Step 6: Implement, run GREEN, and commit**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest \
+  tests/public_mtts_generator/v2/static/test_recruit.py -q
+git add public_mtts_generator/v2/static/datasets/recruit.py \
+  public_mtts_generator/v2/static/operators/recruit.py \
+  public_mtts_generator/v2/static/oracles/recruit.py \
+  tests/public_mtts_generator/v2/static/test_recruit.py
+git commit -m "feat: add Recruit temporal operators"
+```
+
+---
+
+### Task 3: BDG2 Adapter, Lag Propagation, And Hierarchical Reversal
+
+**Files:**
+- Create: `public_mtts_generator/v2/static/datasets/bdg2.py`
+- Create: `public_mtts_generator/v2/static/operators/bdg2.py`
+- Create: `public_mtts_generator/v2/static/oracles/bdg2.py`
+- Create: `tests/public_mtts_generator/v2/static/test_bdg2.py`
+
+**Interfaces:**
+
+```python
+BDG2_WEATHER_LAG = "bdg2_weather_lagged_response"
+BDG2_RANK_REVERSAL = "bdg2_primary_use_rank_reversal"
+```
+
+Use `electricity.csv`, `metadata.csv`, and `weather.csv`. Initial implementation uses raw electricity, one `site_id` per context, and no interpolation.
+
+- [ ] **Step 1: Write wide-meter adapter RED test**
+
+Assert the adapter validates 24 hourly rows per complete day, materializes only buildings belonging to the selected site, preserves wide electricity columns, and retains fixed-horizon weather plus building metadata. Reject mixed site/timezone contexts and insufficient coverage.
+
+- [ ] **Step 2: Implement adapter and run adapter GREEN**
+
+Use `timestamp` as timezone-naive local site time, record that interpretation in the manifest, and never compare simultaneous wall-clock hours across sites.
+
+- [ ] **Step 3: Write lagged-response oracle RED test**
+
+Within an 84-day context, select a weather shock day by maximum absolute difference between daily mean air temperature and the previous seven-day mean, requiring complete hourly weather. For every building and lag in `{0, 6, 12, 24, 48}`, compare the following 24-hour electricity mean with the mean of the previous four same-weekday/hour windows. Require all baseline observations and positive baseline load. Select maximum absolute response ratio, tie-breaking by building and lag. Return building, shock date, lag hours, and response ratio.
+
+- [ ] **Step 4: Implement independent Pandas and DuckDB searches**
+
+Pandas may melt the selected wide columns. DuckDB must independently unpivot the selected context and derive shock, baselines, all lags, winner, and candidate relation.
+
+- [ ] **Step 5: Write hierarchical reversal oracle RED test**
+
+Aggregate adjacent seven-day load per square meter at site and `primaryspaceusage` levels. Candidate week pairs require complete meter coverage and absolute mean-temperature difference at most 1 degree. Select the pair with largest absolute site change that has an opposite-sign primary-use change; then choose the strongest opposite-sign group. Return site, current-week start, site change, primary use, and group change.
+
+- [ ] **Step 6: Implement, run GREEN, and commit**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest \
+  tests/public_mtts_generator/v2/static/test_bdg2.py -q
+git add public_mtts_generator/v2/static/datasets/bdg2.py \
+  public_mtts_generator/v2/static/operators/bdg2.py \
+  public_mtts_generator/v2/static/oracles/bdg2.py \
+  tests/public_mtts_generator/v2/static/test_bdg2.py
+git commit -m "feat: add BDG2 temporal operators"
+```
+
+---
+
+### Task 4: rel-stack Adapter, Ordered Lifecycle, And Competing Outcome
+
+**Files:**
+- Create: `public_mtts_generator/v2/static/datasets/rel_stack.py`
+- Create: `public_mtts_generator/v2/static/operators/rel_stack.py`
+- Create: `public_mtts_generator/v2/static/oracles/rel_stack.py`
+- Create: `tests/public_mtts_generator/v2/static/test_rel_stack.py`
+
+**Interfaces:**
+
+```python
+REL_STACK_ORDERED_LIFECYCLE = "rel_stack_ordered_lifecycle"
+REL_STACK_COMPETING_OUTCOME = "rel_stack_competing_outcome"
+```
+
+Read the seven official Parquet tables, but materialize source-shaped CSV subsets for agent tasks. Do not use RelBench prediction labels or final snapshot fields as historical features.
+
+- [ ] **Step 1: Write adapter RED test**
+
+Use fixture Parquet for `users`, `posts`, `comments`, `votes`, `badges`, `postHistory`, and `postLinks`. Assert manifest/hash/schema validation, fixed cutoffs, FK preservation, and removal of post/user fields whose values summarize future events.
+
+- [ ] **Step 2: Implement adapter and run adapter GREEN**
+
+Use the official `2023-09-12` snapshot, record package/source timestamps, and build deterministic monthly contexts from event-time columns.
+
+- [ ] **Step 3: Write ordered lifecycle RED test**
+
+Reconstruct question events from creation, edits, answers, close, reopen, comments, and votes. Select the question with the longest valid ordered chain containing creation before edit, edit before first answer, close before reopen, all inside a fixed 30-day follow-up horizon. Tie-break by question ID. Return question ID, first-answer timestamp, reopen timestamp, and elapsed hours.
+
+- [ ] **Step 4: Implement independent Pandas and DuckDB searches**
+
+Both oracles derive event types and ordering from raw event rows. They cannot use final `AnswerCount`, `Score`, `ClosedDate`, user reputation, or accepted-answer snapshot fields.
+
+- [ ] **Step 5: Write competing-outcome RED test**
+
+For questions with complete 30-day follow-up, derive first answer from answer-post creation and first close from history. Freeze early engagement to comments and votes in the first 48 hours. Select the calendar month with largest adjacent change in the share `answer_before_close`; inside it select the question with the longest resolution time among questions with at least two early engagement events. Return month, question ID, winning outcome, and hours to outcome.
+
+- [ ] **Step 6: Implement, run GREEN, and commit**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest \
+  tests/public_mtts_generator/v2/static/test_rel_stack.py -q
+git add public_mtts_generator/v2/static/datasets/rel_stack.py \
+  public_mtts_generator/v2/static/operators/rel_stack.py \
+  public_mtts_generator/v2/static/oracles/rel_stack.py \
+  tests/public_mtts_generator/v2/static/test_rel_stack.py
+git commit -m "feat: add rel-stack temporal operators"
+```
+
+---
+
+### Task 5: Generic 30-Candidate Pipeline And Real-Data Validity Gate
+
+**Files:**
+- Create: `public_mtts_generator/v2/static/pipeline.py`
+- Create: `public_mtts_generator/v2/static/generate_candidates.py`
+- Create: `tests/public_mtts_generator/v2/static/test_pipeline.py`
+- Modify: `public_mtts_generator/v2/README.md`
+- Modify: `README.md`
+
+**Interfaces:**
+
+```bash
+.venv/bin/python -m public_mtts_generator.v2.static.generate_candidates \
+  --dataset-root recruit=/private/tmp/nanobot-benchmark-data/recruit/raw \
+  --dataset-root bdg2=/private/tmp/nanobot-benchmark-data/bdg2/raw \
+  --dataset-root rel_stack=/private/tmp/nanobot-benchmark-data/rel_stack/db \
+  --per-operator 5 \
+  --output-root /private/tmp/public_mtts_static30_<timestamp>
+```
+
+- [ ] **Step 1: Write pipeline RED test**
+
+Register two fixture adapters/operators and assert deterministic context scanning, rejection recording, quota selection after scanning all contexts, no gold-cropped materialization, exactly two metamorphic variants, and compatible artifact names.
+
+- [ ] **Step 2: Implement base generation**
+
+Write `agent_tasks.jsonl`, `gold_key.jsonl`, `candidate_inventory.jsonl`, `validation_report.json`, `generation_manifest.json`, `human_audit_checklist.csv`, and `task_data/`. Include source, task, input, operator, oracle, dependency, and artifact hashes.
+
+- [ ] **Step 3: Implement generic necessity and metamorphic validation**
+
+For every role, missing-file execution must fail. Apply row-order shuffle to every task. Apply global time shift where the operator declares it; otherwise apply deterministic entity relabeling. Require both oracles and the declared expected relation for each variant.
+
+- [ ] **Step 4: Run fixture GREEN**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest \
+  tests/public_mtts_generator/v2/static \
+  tests/public_mtts_generator/v2 -q
+```
+
+- [ ] **Step 5: Generate the real 30 candidates**
+
+Expected automated acceptance:
+
+- 30 base tasks, five per family;
+- 60 metamorphic variants;
+- all base and variant dual-oracle checks pass;
+- all required-table removal checks reject;
+- zero agent artifact leakage;
+- all source/archive hashes recorded;
+- human audit remains `pending`.
+
+- [ ] **Step 6: Update README and commit**
+
+Document source preparation, CLI, six operator semantics, generated artifacts, and the difference between gold reliability and hardness.
+
+---
+
+### Task 6: Benchmark-Layer First-Pass And Stable-Hard Selection
+
+**Files:**
+- Create: `hybrid_benchmark/stable_hard.py`
+- Create: `hybrid_benchmark/scripts/select_stable_hard.py`
+- Create: `tests/hybrid_benchmark/test_stable_hard.py`
+- Modify: `hybrid_benchmark/README.md`
+- Modify: `README.md`
+
+**Interfaces:**
+
+```python
+REASONING_FAILURES = {
+    "selection_mismatch",
+    "numeric_mismatch",
+    "temporal_mismatch",
+    "temporal_window_mismatch",
+    "causal_mismatch",
+}
+
+def build_repeat_queue(results: list[dict], scores: list[dict]) -> list[dict]: ...
+def select_stable_hard(runs: list[RunEvidence], *, minimum_reasoning_failures: int = 2, maximum_passes: int = 1) -> list[dict]: ...
+```
+
+- [ ] **Step 1: Write first-pass RED tests**
+
+Assert pass, timeout, provider error, parse-only, schema-only, evidence-only, and missing result rows are excluded. Assert runner-valid numeric/selection/temporal failures enter the repeat queue.
+
+- [ ] **Step 2: Write three-repeat RED tests**
+
+Assert manifest, evaluator, task/input, model/config, prompt, and skill-profile drift reject the group. Assert `0/3` and `1/3` pass with at least two reasoning failures qualify, while `2/3` pass does not.
+
+- [ ] **Step 3: Implement selector and portfolio constraints**
+
+Select deterministically while enforcing at least three datasets and four families, at most four tasks per family, and no primary failure component above 50% when the available pool permits it.
+
+- [ ] **Step 4: Run GREEN and commit**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest \
+  tests/hybrid_benchmark/test_stable_hard.py \
+  tests/hybrid_benchmark/test_runner.py \
+  tests/hybrid_benchmark/test_evaluator.py -q
+git add hybrid_benchmark/stable_hard.py \
+  hybrid_benchmark/scripts/select_stable_hard.py \
+  tests/hybrid_benchmark/test_stable_hard.py \
+  hybrid_benchmark/README.md README.md
+git commit -m "feat: select runner-valid stable-hard tasks"
+```
+
+---
+
+### Task 7: Run Baseline Mining And Three-Repeat Admission
+
+**Files:**
+- Output only: `/private/tmp/public_mtts_static30_baseline_r1/`
+- Output only: `/private/tmp/public_mtts_static_repeat_r{1,2,3}/`
+- Output only: `/private/tmp/public_mtts_static_stable_hard/`
+- Modify after evidence: `docs/superpowers/specs/2026-07-10-verifier-guided-mtts-pilot-calibration.md`
+
+- [ ] **Step 1: Run one no-skill baseline for all 30 candidates**
+
+Use the resolved existing model/provider config, isolated workspaces/sessions, manifest-bound evaluation, 600-second timeout, and no skill profile.
+
+- [ ] **Step 2: Build the repeat queue**
+
+Only runner-valid reasoning failures proceed. Record exclusions by `pass`, `contract_failure`, `runner_failure`, and `provider_failure`.
+
+- [ ] **Step 3: Run three fresh repeats for the queue**
+
+If a provider failure occurs, replace that attempt with a fresh run ID; never count it as a reasoning failure.
+
+- [ ] **Step 4: Select and audit the 12–20 task portfolio**
+
+Require dataset/operator/failure diversity and inspect each hidden checkpoint against the model trace. Keep human audit status `pending` until a collaborator signs it.
+
+- [ ] **Step 5: Record the evidence honestly**
+
+If fewer than 12 qualify, report the exact shortfall and add Home Credit only after identifying which missing operator/failure type it is expected to supply. Do not weaken the stable-hard rule.
+
+---
+
+### Task 8: Secondary Interactive Overlay After Shared Contracts Stabilize
+
+**Files:**
+- Create: `public_mtts_generator/v2/interactive/`
+- Create: `hybrid_benchmark/interactive/`
+- Create: corresponding focused tests
+
+- [ ] **Step 1: Reuse immutable static operators for four paired tasks**
+
+Use two existing Favorita static-hard diagnostics and two Olist static-easy controls. Stage 2 data must be physically absent until the Stage 1 selector is submitted.
+
+- [ ] **Step 2: Implement same-session progressive materialization**
+
+The transition catalog is runner-only and contains no gold values. Every reachable branch has independently verified Stage 2 gold.
+
+- [ ] **Step 3: Score protocol and reasoning separately**
+
+Emit `protocol_complete`, `strict_end_to_end_pass`, `stage_scores`, and `conditional_downstream_pass`. Set `headline_eligible=false` and keep all artifacts/run IDs separate from static mining.
+
+---
+
+### Task 9: Full Verification, Review, And PR Update
+
+**Files:**
+- All changed code, tests, plans, and user-visible README sections.
+
+- [ ] **Step 1: Run focused and full suites**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest \
+  tests/public_mtts_generator/v2/static \
+  tests/hybrid_benchmark/test_stable_hard.py -q
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q
+```
+
+- [ ] **Step 2: Run integrity checks**
+
+```bash
+git diff --check
+git status --short
+```
+
+- [ ] **Step 3: Complete whole-branch review**
+
+Review all changes against the global constraints, fix every Critical/Important finding, rerun covering tests, and re-review.
+
+- [ ] **Step 4: Push and update the draft PR**
+
+Do not claim the 12–20 stable-hard target until the actual three-repeat evidence satisfies it.
