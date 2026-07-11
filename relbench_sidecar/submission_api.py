@@ -3,6 +3,8 @@ from __future__ import annotations
 import importlib.util
 import multiprocessing
 import os
+import site
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -76,13 +78,42 @@ def validate_prediction_batch(
     raise ValueError(f"unsupported prediction contract: {contract.kind}")
 
 
-_SENSITIVE_ENV = {
-    "VOLCENGINE_API_KEY",
-    "OPENAI_API_KEY",
-    "HTTP_PROXY",
-    "HTTPS_PROXY",
-    "ALL_PROXY",
-}
+_RUNTIME_ENV_KEYS = ("LANG", "LC_ALL", "TZ", "TMPDIR", "TMP", "TEMP", "PATH")
+
+
+def _user_site_roots() -> tuple[Path, ...]:
+    value = site.getusersitepackages()
+    paths = (value,) if isinstance(value, str) else tuple(value)
+    return tuple(Path(path).resolve() for path in paths)
+
+
+def _is_user_site_entry(entry: str, roots: tuple[Path, ...]) -> bool:
+    if not entry:
+        return False
+    try:
+        path = Path(entry).resolve()
+    except (OSError, RuntimeError):
+        return False
+    return any(path == root or path.is_relative_to(root) for root in roots)
+
+
+def _prepare_execution_directories(agent_cache_dir: Path) -> Path:
+    execution_root = agent_cache_dir.parent.resolve()
+    execution_home = agent_cache_dir.parent / "execution_home"
+    directories = (
+        (agent_cache_dir, "agent cache"),
+        (execution_home, "execution home"),
+    )
+    for path, label in directories:
+        if path.is_symlink():
+            raise ValueError(f"{label} directory must not be a symlink")
+    for path, label in directories:
+        path.mkdir(parents=True, exist_ok=True)
+        if path.resolve().parent != execution_root:
+            raise ValueError(f"{label} directory escapes execution root")
+        if any(path.iterdir()):
+            raise ValueError(f"{label} directory must be empty")
+    return execution_home
 
 
 def _load_submission(path: Path):
@@ -104,21 +135,40 @@ def _worker(
     predictions_path: Path,
     queue,
 ) -> None:
-    for name in _SENSITIVE_ENV:
-        os.environ.pop(name, None)
-    execution_input.agent_cache_dir.mkdir(parents=True, exist_ok=True)
-    if any(execution_input.agent_cache_dir.iterdir()):
-        queue.put(("prediction_contract_error", "agent cache directory must be empty"))
+    user_site_roots = _user_site_roots()
+    runtime_env = {
+        name: os.environ[name] for name in _RUNTIME_ENV_KEYS if name in os.environ
+    }
+    try:
+        execution_home = _prepare_execution_directories(execution_input.agent_cache_dir)
+    except (OSError, ValueError) as exc:
+        queue.put(("prediction_contract_error", str(exc)))
         return
-    os.environ["RELBENCH_CACHE_DIR"] = str(execution_input.agent_cache_dir.resolve())
+    runtime_env.update(
+        {
+            "HOME": str(execution_home.resolve()),
+            "RELBENCH_CACHE_DIR": str(execution_input.agent_cache_dir.resolve()),
+            "PYTHONNOUSERSITE": "1",
+            "PIP_NO_INDEX": "1",
+            "UV_OFFLINE": "1",
+        }
+    )
+    os.environ.clear()
+    os.environ.update(runtime_env)
+    sys.path[:] = [
+        entry for entry in sys.path if not _is_user_site_entry(entry, user_site_roots)
+    ]
     try:
         module = _load_submission(submission_path)
     except Exception as exc:
         queue.put(("submission_import_error", f"{type(exc).__name__}: {exc}"))
         return
     try:
+        training_seed = execution_input.train_table[
+            execution_input.definition.time_col
+        ].max()
         model = module.fit(
-            execution_input.provider,
+            execution_input.provider.bounded(training_seed),
             execution_input.train_table.copy(),
             execution_input.definition.agent_spec(),
         )

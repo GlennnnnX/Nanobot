@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 import numpy as np
 
+from relbench_sidecar import __version__
 from relbench_sidecar.baselines import build_baseline_predictions
 from relbench_sidecar.catalog import TASKS, get_task_definition
 from relbench_sidecar.evaluator import evaluate_baseline, evaluate_predictions
@@ -41,6 +42,10 @@ _DEFAULT_CACHE_DIR = Path("data/relbench_sidecar/cache")
 _DEFAULT_OUTPUT_ROOT = Path("outputs/relbench_sidecar")
 _DEFAULT_WORKSPACE_ROOT = Path("outputs/relbench_sidecar_workspaces")
 _DEFAULT_TASKS = ",".join(TASKS)
+_EVALUATION_ERROR_MESSAGE = (
+    "evaluation_error is terminal; correct the Sidecar or environment "
+    "and use a new run id"
+)
 
 
 @dataclass(frozen=True)
@@ -157,6 +162,15 @@ def _relbench_source_hashes() -> dict[str, str]:
         if path.is_file():
             hashes[f"relbench/{relative}"] = sha256_file(path)
     return hashes
+
+
+def _sidecar_source_hashes() -> dict[str, str]:
+    package_root = Path(__file__).resolve().parent
+    paths = [*package_root.glob("*.py"), package_root / "requirements.txt"]
+    return {
+        f"relbench_sidecar/{path.name}": sha256_file(path)
+        for path in sorted(paths, key=lambda candidate: candidate.name)
+    }
 
 
 def _row_order_hash(prepared: PreparedTask) -> str:
@@ -314,6 +328,35 @@ def _attempt_is_hash_valid(
         )
     except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError):
         return False
+
+
+def _terminal_evaluation_error(
+    manifest: dict[str, Any],
+    run_dir: Path,
+) -> tuple[str, int] | None:
+    ledger = manifest["attempt_artifact_hashes"]
+    for task_name, attempts in ledger.items():
+        for attempt_text in sorted(attempts, key=int):
+            attempt = int(attempt_text)
+            attempt_dir = _attempt_dir(run_dir, task_name, attempt)
+            if not _attempt_is_hash_valid(
+                manifest,
+                task_name=task_name,
+                attempt=attempt,
+                attempt_dir=attempt_dir,
+            ):
+                continue
+            scores = _read_json(_contained_path(attempt_dir, "scores.json"))
+            if scores.get("status") == "evaluation_error":
+                return task_name, attempt
+    return None
+
+
+def _report_terminal_evaluation_error(task_name: str, attempt: int) -> None:
+    print(
+        f"{_EVALUATION_ERROR_MESSAGE}: {task_name} attempt_{attempt}",
+        file=sys.stderr,
+    )
 
 
 def _validate_attempt_ledger(manifest: dict[str, Any], run_dir: Path) -> None:
@@ -637,6 +680,8 @@ def run_pilot(
             git_commit=git_commit,
             git_dirty=git_dirty,
             python_version=sys.version.split()[0],
+            sidecar_version=__version__,
+            sidecar_source_hashes=_sidecar_source_hashes(),
             relbench_version=_relbench_version(),
             relbench_source_hashes=_relbench_source_hashes(),
             cache_hashes=_hash_tree(args.cache_dir),
@@ -670,6 +715,10 @@ def run_pilot(
             if not isinstance(manifest.get("attempt_artifact_hashes"), dict):
                 raise ValueError("run manifest drift: attempt_artifact_hashes")
             _validate_ledger_keys(manifest, run_dir)
+            terminal_error = _terminal_evaluation_error(manifest, run_dir)
+            if terminal_error is not None:
+                _report_terminal_evaluation_error(*terminal_error)
+                return 1
         else:
             run_dir.mkdir(parents=True, exist_ok=True)
             manifest = expected
@@ -731,7 +780,7 @@ def run_pilot(
                     task_name,
                     f"attempt_{attempt}",
                 )
-                _, _, artifact_hashes = _run_attempt(
+                status, _, artifact_hashes = _run_attempt(
                     prepared=prepared,
                     config_path=config_path,
                     workspace=workspace,
@@ -750,6 +799,9 @@ def run_pilot(
                     baseline_predictions=baseline_predictions,
                     baseline_scores=baseline_scores,
                 )
+                if status == "evaluation_error":
+                    _report_terminal_evaluation_error(task_name, attempt)
+                    return 1
         _regenerate_report(
             run_dir=run_dir,
             manifest=manifest,

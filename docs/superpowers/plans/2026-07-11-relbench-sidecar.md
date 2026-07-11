@@ -2102,10 +2102,10 @@ Expected: all commands pass.
 
 - [ ] **Step 3: Run the full repository baseline**
 
-Use the existing read-only openpyxl overlay:
+Run only the tracked root test tree so ignored `outputs/` artifacts are not recursively collected:
 
 ~~~bash
-python3 -c "import sys, pytest; sys.path.append('/Users/glenxin/Desktop/Nanobot/nanobot/.venv/lib/python3.11/site-packages'); raise SystemExit(pytest.main(['-q']))"
+python -m pytest tests -q
 ~~~
 
 Expected: the original 179 tests plus all new Sidecar tests pass.

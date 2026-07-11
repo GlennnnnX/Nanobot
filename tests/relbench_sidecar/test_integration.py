@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import relbench_sidecar.cli as cli_module
 from relbench_sidecar.catalog import TaskDefinition
 from relbench_sidecar.cli import (
     PilotDependencies,
@@ -420,6 +421,110 @@ def test_resume_rejects_config_and_derived_lineage_drift(tmp_path: Path) -> None
     assert "run_error" not in recovered_manifest
     assert not (run_dir / "setup_error.json").exists()
     assert len(author.calls) == calls_before
+
+
+@pytest.mark.parametrize(
+    ("key", "drifted_value"),
+    [
+        ("git_commit", "different-commit"),
+        ("git_dirty", "different-dirty-state"),
+        ("python_version", "0.0.0"),
+        ("sidecar_version", "different-sidecar-version"),
+        ("sidecar_source_hashes", {"relbench_sidecar/cli.py": "different"}),
+    ],
+)
+def test_resume_rejects_runtime_lineage_drift_before_agent(
+    tmp_path: Path,
+    key: str,
+    drifted_value: object,
+) -> None:
+    loader = FakeLoader()
+    author = FakeAuthor()
+    executor = FakeExecutor()
+    deps = dependencies(loader, author, executor)
+    args = pilot_args(tmp_path)
+
+    assert run_pilot(args, deps) == 0
+    run_dir = args.output_root / args.run_id
+    manifest_path = run_dir / "run_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest[key] = drifted_value
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    calls_before = (len(author.calls), len(executor.calls))
+
+    assert run_pilot(pilot_args(tmp_path, resume=True), deps) == 1
+    assert (len(author.calls), len(executor.calls)) == calls_before
+    error = json.loads((run_dir / "setup_error.json").read_text(encoding="utf-8"))
+    assert key in error["error"]
+
+
+def test_evaluation_error_is_terminal_for_new_and_resumed_run(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    loader = FakeLoader()
+    author = FakeAuthor()
+    executor = FakeExecutor()
+    deps = dependencies(loader, author, executor)
+    args = pilot_args(
+        tmp_path,
+        tasks="driver-position,driver-dnf",
+        attempts=2,
+    )
+
+    def fail_evaluation(*args, **kwargs):
+        raise RuntimeError("synthetic evaluator failure")
+
+    monkeypatch.setattr(cli_module, "evaluate_predictions", fail_evaluation)
+
+    assert run_pilot(args, deps) == 1
+    first_error = capsys.readouterr().err
+    assert "evaluation_error" in first_error
+    assert "new run id" in first_error
+    assert author.calls == [("driver-position", 1)]
+    assert executor.calls == ["driver-position"]
+
+    run_dir = args.output_root / args.run_id
+    attempt_dir = run_dir / "attempts/driver-position/attempt_1"
+    assert json.loads((attempt_dir / "scores.json").read_text()) == {
+        "scores": {},
+        "status": "evaluation_error",
+    }
+    assert (attempt_dir / "predictions.npy").exists()
+    manifest_path = run_dir / "run_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["run_status"] == "ready"
+    assert "run_error" not in manifest
+    assert set(manifest["attempt_artifact_hashes"]) == {"driver-position"}
+    assert set(manifest["attempt_artifact_hashes"]["driver-position"]) == {"1"}
+    assert (run_dir / "summary.md").exists()
+    assert "status=evaluation_error" in (run_dir / "summary.md").read_text()
+    assert not (run_dir / "attempts/driver-position/attempt_2").exists()
+    assert not (run_dir / "attempts/driver-dnf").exists()
+    assert not (run_dir / "setup_error.json").exists()
+
+    calls_before = (len(author.calls), len(executor.calls))
+    assert (
+        run_pilot(
+            pilot_args(
+                tmp_path,
+                tasks="driver-position,driver-dnf",
+                attempts=2,
+                resume=True,
+            ),
+            deps,
+        )
+        == 1
+    )
+    resume_error = capsys.readouterr().err
+    assert "evaluation_error" in resume_error
+    assert "new run id" in resume_error
+    assert (len(author.calls), len(executor.calls)) == calls_before
+    resumed_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert resumed_manifest["run_status"] == "ready"
+    assert "run_error" not in resumed_manifest
+    assert not (run_dir / "setup_error.json").exists()
 
 
 def test_later_missing_submission_preserves_scored_sibling(tmp_path: Path) -> None:

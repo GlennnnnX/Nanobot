@@ -48,6 +48,18 @@ def test_prepare_and_report_subcommands_parse_paths() -> None:
     assert report.cache_dir == Path("cache")
 
 
+def test_sidecar_source_hashes_cover_runtime_inputs_deterministically() -> None:
+    package_root = Path(cli_module.__file__).resolve().parent
+    expected = {f"relbench_sidecar/{path.name}" for path in package_root.glob("*.py")}
+    expected.add("relbench_sidecar/requirements.txt")
+
+    hashes = cli_module._sidecar_source_hashes()
+
+    assert set(hashes) == expected
+    assert list(hashes) == sorted(hashes)
+    assert all(len(digest) == 64 for digest in hashes.values())
+
+
 @pytest.mark.parametrize(
     "argv",
     [

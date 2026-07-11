@@ -1,3 +1,5 @@
+import site
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -15,23 +17,56 @@ from relbench_sidecar.submission_api import (
 
 VALID_SUBMISSION = """
 import os
+from datetime import timedelta
 from pathlib import Path
+
+for name in (
+    "VOLCENGINE_API_KEY",
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "DASHSCOPE_API_KEY",
+    "AZURE_OPENAI_API_KEY",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "UNRELATED_SECRET",
+):
+    assert name not in os.environ
+assert os.environ["LANG"] == "C"
+assert os.environ["LC_ALL"] == "C"
+assert os.environ["TZ"] == "UTC"
+assert Path(os.environ["TMPDIR"]).name == "runtime_tmp"
+assert Path(os.environ["TMP"]).name == "runtime_tmp"
+assert Path(os.environ["TEMP"]).name == "runtime_tmp"
+assert os.environ["PATH"]
+assert Path(os.environ["HOME"]).name == "execution_home"
+assert Path(os.environ["RELBENCH_CACHE_DIR"]).name == "agent_cache"
+assert os.environ["PYTHONNOUSERSITE"] == "1"
+assert os.environ["PIP_NO_INDEX"] == "1"
+assert os.environ["UV_OFFLINE"] == "1"
 
 def fit(train_db, train_table, task_spec):
     assert Path(os.environ["RELBENCH_CACHE_DIR"]).name == "agent_cache"
+    assert list(Path(os.environ["RELBENCH_CACHE_DIR"]).iterdir()) == []
     assert not isinstance(train_db, dict)
     assert train_db.table_names == ("events",)
-    training_snapshot = train_db.at(train_table["date"].max())
+    training_seed = train_table[task_spec["time_col"]].max()
+    assert train_db.max_seed_time == training_seed
+    training_snapshot = train_db.at(training_seed)
     assert isinstance(training_snapshot, dict)
     assert training_snapshot["events"].empty
-    for name in (
-        "VOLCENGINE_API_KEY",
-        "OPENAI_API_KEY",
-        "HTTP_PROXY",
-        "HTTPS_PROXY",
-        "ALL_PROXY",
-    ):
-        assert name not in os.environ
+    try:
+        train_db.at(training_seed + timedelta(days=1))
+    except ValueError as exc:
+        assert "max_seed_time" in str(exc)
+    else:
+        raise AssertionError("post-training SnapshotProvider access must fail closed")
     return None
 
 def predict(model, db_snapshot, query_table, task_spec):
@@ -39,6 +74,14 @@ def predict(model, db_snapshot, query_table, task_spec):
     assert set(db_snapshot) == {"events"}
     assert (db_snapshot["events"]["date"] <= query_table["date"].iloc[0]).all()
     return query_table["driverId"].astype(float).tolist()
+"""
+
+MINIMAL_SUBMISSION = """
+def fit(train_db, train_table, task_spec):
+    return None
+
+def predict(model, db_snapshot, query_table, task_spec):
+    return query_table[task_spec["entity_col"]].astype(float).tolist()
 """
 
 
@@ -136,14 +179,36 @@ def test_link_requires_unique_in_range_top_ten() -> None:
 def test_execute_submission_restores_original_row_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for name in (
+    secret_names = (
         "VOLCENGINE_API_KEY",
         "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "DASHSCOPE_API_KEY",
+        "AZURE_OPENAI_API_KEY",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_SESSION_TOKEN",
         "HTTP_PROXY",
         "HTTPS_PROXY",
         "ALL_PROXY",
-    ):
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+        "UNRELATED_SECRET",
+    )
+    for name in secret_names:
         monkeypatch.setenv(name, "must-not-reach-submission")
+    runtime_tmp = tmp_path / "runtime_tmp"
+    runtime_tmp.mkdir()
+    for name, value in {
+        "LANG": "C",
+        "LC_ALL": "C",
+        "TZ": "UTC",
+        "TMPDIR": str(runtime_tmp),
+        "TMP": str(runtime_tmp),
+        "TEMP": str(runtime_tmp),
+    }.items():
+        monkeypatch.setenv(name, value)
     submission = tmp_path / "submission.py"
     submission.write_text(VALID_SUBMISSION, encoding="utf-8")
     predictions = tmp_path / "predictions.npy"
@@ -186,6 +251,74 @@ def test_non_empty_agent_cache_is_rejected_before_submission_import(
     assert result.status == "prediction_contract_error"
     assert result.error == "agent cache directory must be empty"
     assert not import_marker.exists()
+
+
+@pytest.mark.parametrize("local_name", ["agent_cache", "execution_home"])
+def test_execution_directories_reject_external_symlinks_before_import(
+    tmp_path: Path,
+    local_name: str,
+) -> None:
+    external_target = tmp_path / "external" / local_name
+    external_target.mkdir(parents=True)
+    (tmp_path / local_name).symlink_to(external_target, target_is_directory=True)
+    import_marker = tmp_path / "submission_imported.txt"
+    submission = tmp_path / "submission.py"
+    submission.write_text(
+        "from pathlib import Path\n"
+        f"Path({str(import_marker)!r}).write_text('imported', encoding='utf-8')\n"
+        + MINIMAL_SUBMISSION,
+        encoding="utf-8",
+    )
+
+    result = execute_submission(
+        submission,
+        execution_input(tmp_path),
+        timeout_s=5,
+        predictions_path=tmp_path / "predictions.npy",
+    )
+
+    assert result.status == "prediction_contract_error"
+    assert "symlink" in result.error
+    assert not import_marker.exists()
+
+
+def test_submission_cannot_import_inherited_user_site(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_base = tmp_path / "user_base"
+    monkeypatch.setenv("PYTHONUSERBASE", str(user_base))
+    monkeypatch.delenv("PYTHONNOUSERSITE", raising=False)
+    monkeypatch.setattr(site, "USER_BASE", None)
+    monkeypatch.setattr(site, "USER_SITE", None)
+    user_site = Path(site.getusersitepackages())
+    user_site.mkdir(parents=True)
+    (user_site / "inherited_user_module.py").write_text(
+        "VISIBLE = True\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(user_site))
+    submission = tmp_path / "submission.py"
+    submission.write_text(
+        "try:\n"
+        "    import inherited_user_module\n"
+        "except ModuleNotFoundError:\n"
+        "    pass\n"
+        "else:\n"
+        "    raise RuntimeError('inherited user site is visible')\n"
+        + MINIMAL_SUBMISSION,
+        encoding="utf-8",
+    )
+
+    result = execute_submission(
+        submission,
+        execution_input(tmp_path),
+        timeout_s=5,
+        predictions_path=tmp_path / "predictions.npy",
+    )
+
+    assert result.status == "prediction_ready"
+    assert str(user_site) in sys.path
 
 
 def test_missing_predict_is_import_error(tmp_path: Path) -> None:

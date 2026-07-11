@@ -121,14 +121,14 @@ def predict(model, db_snapshot, query_table, task_spec):
 
 Contract semantics：
 
-- `train_db` 是 Sidecar 提供的 point-in-time snapshot provider。Submission 可按 training row 的 seed time 请求 database view，不能直接取得未截断 database object。
+- `train_db` 是 Sidecar 提供的 bounded point-in-time snapshot provider。`train_db.max_seed_time` 明示最大 training seed；Submission 可按不晚于该 bound 的 seed time 请求 database view，任何更晚的 `train_db.at(seed_time)` 都会 fail closed，且不能直接取得未截断 database object。
 - `train_table` 包含 official training rows 和 labels。
 - `task_spec` 只包含 agent-visible task metadata，例如 task type、time/entity columns、target column name、metric names、prediction horizon、`eval_k` 和 prediction contract；不包含 validation labels、gold statistics 或 baseline outputs。
 - `fit()` 返回任意 in-memory model/state。
 - Sidecar 按 validation seed time 分组，每次只向 `predict()` 传入截至该 seed time 的 `db_snapshot` 和 label-masked `query_table`。
 - `predict()` 返回当前 query batch 的 NumPy-compatible values；Sidecar 按 original validation row index 拼接最终 predictions。
 - Submission 不负责读取 evaluator gold、不负责调用 `task.evaluate()`、不负责写 score。
-- Submission execution environment 清除 provider credentials、proxy variables 和真实 `RELBENCH_CACHE_DIR`，并将 `RELBENCH_CACHE_DIR` 指向 workspace 内的空目录。缺少 package 时应失败并进入 taxonomy，而不是运行时下载 dependency。
+- Submission execution child 先清空 inherited environment，再只恢复 `LANG`、`LC_ALL`、`TZ`、`TMPDIR`、`TMP`、`TEMP`、`PATH` runtime allowlist；同时强制使用 workspace-local `HOME`、空 `RELBENCH_CACHE_DIR`、`PYTHONNOUSERSITE=1`、`PIP_NO_INDEX=1` 和 `UV_OFFLINE=1`。Workspace-local execution directories 必须是 empty、non-symlink 且 resolved containment 有效，inherited user-site paths 也会在 submission import 前从 `sys.path` 清除。缺少 package 时应失败并进入 taxonomy，而不是运行时下载 dependency。
 
 Nanobot prompt 可以说明 API 和文件位置，但不能给出 F1 feature suggestions、join plan、historical aggregation recipe、model choice 或 task-specific shortcut。
 
@@ -298,7 +298,7 @@ Run-level setup 和每个 task attempt 都必须有且仅有一个 top-level sta
 | `evaluation_error` | valid-looking predictions could not be evaluated by the official task evaluator |
 | `scored` | evaluator returned all expected metrics |
 
-Sidecar never converts an invalid attempt into a synthetic numeric score。`summary.md` displays failure counts separately from scored-task metrics。
+Sidecar never converts an invalid attempt into a synthetic numeric score。`evaluation_error` 会先持久化 attempt artifacts、hash ledger 和 report，再立即以 non-zero 结束；resume 检测到该 terminal status 后要求修复并使用新的 run id，不运行 later attempt 或 sibling task。`summary.md` displays failure counts separately from scored-task metrics。
 
 ## Run Manifest and Lineage
 
@@ -306,7 +306,8 @@ Each run writes `run_manifest.json` before the first agent call。Required field
 
 - `run_id` and creation timestamp；
 - git commit / dirty flag for Sidecar code；
-- Python and RelBench versions；
+- Sidecar、Python and RelBench versions；
+- deterministic SHA256 map for `relbench_sidecar/*.py` and `relbench_sidecar/requirements.txt`；
 - SHA256 hashes for installed `relbench/tasks/f1.py`、`relbench/base/task_entity.py`、`relbench/base/task_recommendation.py` and `relbench/metrics.py`；
 - dataset name、task allowlist、split and validation row counts；
 - RelBench cache artifact hashes；
@@ -317,7 +318,7 @@ Each run writes `run_manifest.json` before the first agent call。Required field
 - attempts requested；
 - output/workspace roots。
 
-Resume verifies the immutable fields before reusing a run id。Any mismatch fails fast instead of appending incomparable attempts。
+Resume verifies git state、Python / Sidecar versions、Sidecar source hashes 和其余 immutable fields before reusing a run id。Dirty runs are allowed because exact source hashes are recorded；any later mismatch fails before agent authoring instead of appending incomparable attempts。
 
 ## Output Layout
 
@@ -426,7 +427,12 @@ All automated tests are offline and use tiny synthetic fixtures；unit tests nev
 ### Repository verification
 
 - Run focused `tests/relbench_sidecar` suite first。
-- Run the full repository test suite with the existing dependency overlay where required。
+- Run the full tracked repository test tree without recursively collecting ignored outputs：
+
+```bash
+python -m pytest tests -q
+```
+
 - Run formatter/linter used by the repository and `git diff --check`。
 
 ### Real pilot verification

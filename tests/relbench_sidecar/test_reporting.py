@@ -9,6 +9,7 @@ from relbench_sidecar.catalog import get_task_definition
 from relbench_sidecar.reporting import (
     ATTEMPT_STATUSES,
     FRAMEWORK_FAILURES,
+    IMMUTABLE_MANIFEST_KEYS,
     RUN_STATUSES,
     classify_task,
     create_run_manifest,
@@ -120,6 +121,11 @@ def test_sha256_file_and_manifest_capture_sorted_lineage(tmp_path: Path) -> None
         git_commit="abc123",
         git_dirty=False,
         python_version="3.14.6",
+        sidecar_version="0.1.0",
+        sidecar_source_hashes={
+            "relbench_sidecar/z.py": "z",
+            "relbench_sidecar/a.py": "a",
+        },
         relbench_version="1.1.0",
         relbench_source_hashes={"z.py": "z", "a.py": "a"},
         cache_hashes={"z.parquet": "z", "a.parquet": "a"},
@@ -136,6 +142,10 @@ def test_sha256_file_and_manifest_capture_sorted_lineage(tmp_path: Path) -> None
     assert sha256_file(config) == manifest["nanobot_config_hash"]
     assert manifest["tasks"] == ["driver-dnf", "driver-position"]
     assert list(manifest["relbench_source_hashes"]) == ["a.py", "z.py"]
+    assert list(manifest["sidecar_source_hashes"]) == [
+        "relbench_sidecar/a.py",
+        "relbench_sidecar/z.py",
+    ]
     assert list(manifest["cache_hashes"]) == ["a.parquet", "z.parquet"]
     assert manifest["dataset"] == "rel-f1"
     assert manifest["split"] == "val"
@@ -150,6 +160,25 @@ def test_resume_rejects_immutable_manifest_drift() -> None:
     expected = {"dataset": "rel-f1", "split": "val", "nanobot_config_hash": "b"}
 
     with pytest.raises(ValueError, match="nanobot_config_hash"):
+        validate_resume_manifest(existing, expected)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "git_commit",
+        "git_dirty",
+        "python_version",
+        "sidecar_version",
+        "sidecar_source_hashes",
+    ],
+)
+def test_resume_rejects_runtime_lineage_drift(key: str) -> None:
+    assert key in IMMUTABLE_MANIFEST_KEYS
+    existing = {key: "old"}
+    expected = {key: "new"}
+
+    with pytest.raises(ValueError, match=key):
         validate_resume_manifest(existing, expected)
 
 

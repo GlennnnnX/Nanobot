@@ -18,16 +18,36 @@ class SnapshotProvider:
         *,
         tables: Mapping[str, pd.DataFrame],
         time_columns: Mapping[str, str | None],
+        max_seed_time: object | None = None,
     ) -> None:
         self._tables = {name: frame.copy() for name, frame in tables.items()}
         self._time_columns = dict(time_columns)
+        self._max_seed_time = (
+            None if max_seed_time is None else pd.Timestamp(max_seed_time)
+        )
 
     @property
     def table_names(self) -> tuple[str, ...]:
         return tuple(sorted(self._tables))
 
+    @property
+    def max_seed_time(self) -> pd.Timestamp | None:
+        return self._max_seed_time
+
+    def bounded(self, max_seed_time: object) -> SnapshotProvider:
+        bound = pd.Timestamp(max_seed_time)
+        if self._max_seed_time is not None and bound > self._max_seed_time:
+            raise ValueError("cannot widen SnapshotProvider max_seed_time")
+        return SnapshotProvider(
+            tables=self.at(bound),
+            time_columns=self._time_columns,
+            max_seed_time=bound,
+        )
+
     def at(self, seed_time: object) -> dict[str, pd.DataFrame]:
         timestamp = pd.Timestamp(seed_time)
+        if self._max_seed_time is not None and timestamp > self._max_seed_time:
+            raise ValueError("seed_time exceeds SnapshotProvider max_seed_time")
         snapshot: dict[str, pd.DataFrame] = {}
         for name, frame in self._tables.items():
             time_col = self._time_columns.get(name)

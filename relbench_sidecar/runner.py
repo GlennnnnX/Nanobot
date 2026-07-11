@@ -229,6 +229,8 @@ def run_nanobot_authoring(
         "- Inspect available relations with `train_db.table_names`.\n"
         "- For relational training data, call `train_db.at(seed_time)` at each "
         "relevant training seed time; it returns `dict[str, pandas.DataFrame]`.\n\n"
+        "- Training access is bounded by `train_db.max_seed_time`; later "
+        "`seed_time` requests fail closed.\n\n"
         "## `predict`\n\n"
         "```python\n"
         "def predict(model, db_snapshot, query_table, task_spec)\n"

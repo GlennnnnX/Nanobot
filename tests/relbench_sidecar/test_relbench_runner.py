@@ -166,6 +166,7 @@ def test_successful_authoring_returns_complete_result(tmp_path: Path) -> None:
         "`train_db.at(seed_time)`",
         "each relevant training seed time",
         "returns `dict[str, pandas.DataFrame]`",
+        "bounded by `train_db.max_seed_time`",
         "`db_snapshot` is already truncated to the current prediction seed time",
         "`db_snapshot` is a `dict[str, pandas.DataFrame]`",
         "`development_database/*.parquet` is an inspection snapshot only",

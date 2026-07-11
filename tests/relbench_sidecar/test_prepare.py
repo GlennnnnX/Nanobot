@@ -3,6 +3,7 @@ import sys
 from types import ModuleType, SimpleNamespace
 
 import pandas as pd
+import pytest
 
 from relbench_sidecar.catalog import get_task_definition
 from relbench_sidecar.prepare import (
@@ -45,6 +46,33 @@ def test_snapshot_provider_excludes_future_rows_and_keeps_static_rows() -> None:
 
     assert snapshot["events"]["value"].tolist() == [1]
     assert snapshot["drivers"]["driverId"].tolist() == [1, 2]
+
+
+def test_bounded_snapshot_provider_rejects_post_training_seed() -> None:
+    provider = SnapshotProvider(
+        tables={
+            "events": pd.DataFrame(
+                {
+                    "date": pd.to_datetime(["2019-01-01", "2020-01-01"]),
+                    "value": [1, 999],
+                }
+            )
+        },
+        time_columns={"events": "date"},
+    )
+    training_seed = pd.Timestamp("2019-01-01")
+
+    bounded = provider.bounded(training_seed)
+
+    assert bounded.max_seed_time == training_seed
+    assert bounded.at(training_seed)["events"]["value"].tolist() == [1]
+    with pytest.raises(ValueError, match="max_seed_time"):
+        bounded.at(pd.Timestamp("2020-01-01"))
+    assert provider.max_seed_time is None
+    assert provider.at(pd.Timestamp("2020-01-01"))["events"]["value"].tolist() == [
+        1,
+        999,
+    ]
 
 
 def test_label_masked_view_keeps_only_time_and_entity_columns() -> None:

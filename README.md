@@ -188,6 +188,8 @@ relbench==2.1.2
 | `driver-dnf` | binary classification | `roc_auc` | 1D probability vector in `[0, 1]` |
 | `driver-circuit-compete` | link prediction | `link_prediction_map` | `(rows, 10)` unique in-range integer ids |
 
+Submission 的 `fit()` 收到 bounded `SnapshotProvider`：可读取的最大 training seed 由 `train_db.max_seed_time` 明示，任何更晚的 `train_db.at(seed_time)` 都会 fail closed。Submission child 启动时清空 inherited environment，只恢复 `LANG` / `LC_ALL` / `TZ` / `TMPDIR` / `TMP` / `TEMP` / `PATH` 等 runtime allowlist，并强制使用 workspace-local `HOME`、空 `RELBENCH_CACHE_DIR` 与 offline package guards；execution directories 不接受 symlink，inherited user-site paths 也会在 import 前从 `sys.path` 清除。
+
 ### Operator workflow
 
 先准备并 hash-verify `rel-f1` cache：
@@ -253,7 +255,7 @@ outputs/relbench_sidecar/<run_id>/
 └── summary.md
 ```
 
-`run_manifest.json` 在第一次 agent call 前写入，并记录 Sidecar git state、Python / RelBench version、installed evaluator source hashes、cache hashes、row-order hashes、validation rows、Nanobot config hash、timeouts、attempt count 与 output/workspace roots。失败 attempt 只保留该 status 所要求的 artifacts；partial `predictions.npy` 会被删除，`scores.json` 写入空 `scores`，不会生成 synthetic numeric score。Run-level setup failure 使用 `setup_error`，不会创建 synthetic attempt directory。
+`run_manifest.json` 在第一次 agent call 前写入，并记录 Sidecar git state、Sidecar / Python / RelBench version、`relbench_sidecar/*.py` 与 `requirements.txt` 的 exact source hashes、installed evaluator source hashes、cache hashes、row-order hashes、validation rows、Nanobot config hash、timeouts、attempt count 与 output/workspace roots。Dirty worktree 可以开始新 run，但 resume 必须精确匹配这些 immutable lineage fields，任何 source drift 都会在 agent call 前 fail closed。失败 attempt 只保留该 status 所要求的 artifacts；partial `predictions.npy` 会被删除，`scores.json` 写入空 `scores`，不会生成 synthetic numeric score。Run-level setup failure 使用 `setup_error`，不会创建 synthetic attempt directory。
 
 ### Failure taxonomy
 
@@ -271,7 +273,7 @@ outputs/relbench_sidecar/<run_id>/
 | `evaluation_error` | attempt | contract-valid predictions 无法由 official evaluator 评分 |
 | `scored` | attempt | official evaluator 返回全部 expected metrics |
 
-单个 attempt failure 不让整个 pilot 返回 non-zero，也不会删除 sibling task 已完成的 artifacts；run-level lineage drift 或 setup failure 才返回 non-zero。`summary.md` 分开展示 framework failures 与 scored metrics，不能把 `agent_timeout`、`missing_submission`、`prediction_contract_error` 等 framework failures 解释成 reasoning hardness。
+`evaluation_error` 是 terminal attempt status：Sidecar 会先持久化该 attempt、artifact hashes 和 report，再立即返回 non-zero；修复 Sidecar/environment 后必须使用新的 `run_id`，resume 不会继续 sibling task 或 later attempt。其余单个 attempt failure 不让整个 pilot 返回 non-zero，也不会删除 sibling task 已完成的 artifacts；run-level lineage drift 或 setup failure 同样返回 non-zero。`summary.md` 分开展示 framework failures 与 scored metrics，不能把 `agent_timeout`、`missing_submission`、`prediction_contract_error` 等 framework failures 解释成 reasoning hardness。
 
 ### Baseline / intervention boundary
 
@@ -841,7 +843,7 @@ python -m pytest tests/test_integration_smoke.py -q
 完整测试：
 
 ```bash
-python -m pytest -q
+python -m pytest tests -q
 ```
 
 ## 常见问题
