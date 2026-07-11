@@ -11,6 +11,7 @@ from public_mtts_generator.v2.models import (
     FAVORITA_CASCADE_FAMILY,
     GENERATOR_SEED,
     M5_CASCADE_FAMILY,
+    OLIST_CASCADE_FAMILY,
 )
 
 
@@ -187,6 +188,123 @@ class M5Source:
             "calendar": "calendar.csv",
             "prices": "sell_prices.csv",
         }
+
+
+@dataclass
+class OlistSource:
+    root: Path
+    customers: pd.DataFrame
+    orders: pd.DataFrame
+
+    FILES = {
+        "customers": "olist_customers_dataset.csv",
+        "orders": "olist_orders_dataset.csv",
+        "items": "olist_order_items_dataset.csv",
+        "payments": "olist_order_payments_dataset.csv",
+        "reviews": "olist_order_reviews_dataset.csv",
+        "products": "olist_products_dataset.csv",
+        "sellers": "olist_sellers_dataset.csv",
+        "translation": "product_category_name_translation.csv",
+    }
+
+    @classmethod
+    def load(cls, root: Path) -> "OlistSource":
+        root = root.resolve()
+        missing = [name for name in cls.FILES.values() if not (root / name).is_file()]
+        if missing:
+            raise FileNotFoundError("missing Olist source files: " + ", ".join(missing))
+        customers = pd.read_csv(root / cls.FILES["customers"], dtype=str)
+        orders = pd.read_csv(
+            root / cls.FILES["orders"],
+            parse_dates=["order_purchase_timestamp"],
+        )
+        return cls(root=root, customers=customers, orders=orders)
+
+    def cascade_contexts(self) -> list[dict[str, Any]]:
+        counts = (
+            self.customers.groupby("customer_state", as_index=False)
+            .agg(candidate_customers=("customer_id", "size"))
+            .sort_values(
+                ["candidate_customers", "customer_state"],
+                ascending=[False, True],
+                kind="mergesort",
+            )
+            .head(4)
+        )
+        contexts = [
+            {
+                "customer_state": str(row.customer_state),
+                "candidate_customers": int(row.candidate_customers),
+            }
+            for row in counts.itertuples(index=False)
+            if int(row.candidate_customers) >= 5_000
+        ]
+        return rank_contexts(
+            OLIST_CASCADE_FAMILY,
+            contexts,
+            key_fields=("customer_state",),
+        )
+
+    def materialize(
+        self,
+        *,
+        context: dict[str, Any],
+        output_dir: Path,
+    ) -> dict[str, str]:
+        customers = self.customers[
+            self.customers["customer_state"].astype(str).eq(
+                str(context["customer_state"])
+            )
+        ].copy()
+        customer_ids = set(customers["customer_id"].astype(str))
+        start = pd.Timestamp(context.get("start_date", "2017-01-01"))
+        end = pd.Timestamp(context.get("end_date", "2018-08-31"))
+        orders = self.orders[
+            self.orders["customer_id"].astype(str).isin(customer_ids)
+            & self.orders["order_purchase_timestamp"].between(
+                start, end + pd.Timedelta(days=1), inclusive="left"
+            )
+        ].copy()
+        if orders.empty:
+            raise ValueError(f"Olist context has no orders: {context}")
+        order_ids = set(orders["order_id"].astype(str))
+        items = pd.read_csv(self.root / self.FILES["items"])
+        items = items[items["order_id"].astype(str).isin(order_ids)].copy()
+        product_ids = set(items["product_id"].astype(str))
+        seller_ids = set(items["seller_id"].astype(str))
+        products = pd.read_csv(self.root / self.FILES["products"])
+        products = products[
+            products["product_id"].astype(str).isin(product_ids)
+        ].copy()
+        sellers = pd.read_csv(self.root / self.FILES["sellers"])
+        sellers = sellers[sellers["seller_id"].astype(str).isin(seller_ids)].copy()
+        categories = set(products["product_category_name"].dropna().astype(str))
+        translation = pd.read_csv(self.root / self.FILES["translation"])
+        translation = translation[
+            translation["product_category_name"].astype(str).isin(categories)
+        ].copy()
+        payments = pd.read_csv(self.root / self.FILES["payments"])
+        payments = payments[payments["order_id"].astype(str).isin(order_ids)].copy()
+        reviews = pd.read_csv(self.root / self.FILES["reviews"])
+        reviews = reviews[reviews["order_id"].astype(str).isin(order_ids)].copy()
+
+        frames = {
+            "customers": (customers, ["customer_id"]),
+            "orders": (orders, ["order_purchase_timestamp", "order_id"]),
+            "items": (items, ["order_id", "order_item_id"]),
+            "payments": (payments, ["order_id", "payment_sequential"]),
+            "reviews": (reviews, ["order_id", "review_id"]),
+            "products": (products, ["product_id"]),
+            "sellers": (sellers, ["seller_id"]),
+            "translation": (translation, ["product_category_name"]),
+        }
+        for role, (frame, sort_columns) in frames.items():
+            _write_frame(
+                frame,
+                output_dir / self.FILES[role],
+                sort_columns=sort_columns,
+            )
+        return dict(self.FILES)
 
 
 def _duckdb():

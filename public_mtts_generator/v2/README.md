@@ -23,12 +23,14 @@ candidate search。DuckDB 不读取 Pandas winner 或 answer。Generator 还执�
 
 - 每张 required table 的 missing-file rejection；
 - role-exclusive value counterfactual dependence 与 join-key presence；
-- row-order invariance 与 +364-day temporal equivariance；
+- logical-CSV-record row-order invariance；Favorita 使用 +364-day，Olist 使用
+  +365-day temporal equivariance；
 - wrong selection / numeric / window / schema / non-finite scorer mutations；
 - agent artifact leakage scan；
 - non-empty table / join / operator-depth gate；
 - physical bundle 上 `scanned entities >= 5`、`scanned windows >= 3`、
-  `eligible candidates >= 3`。
+  `eligible candidates >= 3`；Olist 的 Stage 2 floor 为 2，并额外要求至少 2 个
+  Stage 1 candidates。
 
 Favorita promotion context 只从 `GROCERY I` / `BEVERAGES` 中选择；context 按
 `SHA256(seed|family|context)` 排序并取前 5 个通过 gate 的结果。每题固定
@@ -71,9 +73,10 @@ P2 locked test，也不运行 P3 headline skill ablation。
 
 v2.1 额外提供两个 data-dependent cascade families：
 
-- `m5_dept_price_cascade`：先跨 candidate stores 按 4 个 14-day revenue blocks
-  选择 `store × department`，再在该 scope 内寻找 price event、first rolling
-  recovery crossing 和 dynamic cumulative control effect；
+- `olist_delivery_payment_review_cascade`：在 8 张 Olist tables 上先按六个
+  2-month blocks 选择 seller-state/category scope，再只在该 scope 内按 month
+  分配 payment、判断 late delivery 并计算 review gap；payment/review 在 join 前
+  回到 order grain，避免 many-to-many amplification；
 - `favorita_promotion_transaction_cascade`：先按 lag-7/14/21/28 的 worst-case
   uplift 选择 promotion campaign，再只对 selected store × family 做 14-day
   transaction decomposition。
@@ -81,15 +84,16 @@ v2.1 额外提供两个 data-dependent cascade families：
 ```bash
 python -m public_mtts_generator.v2.generate_v21_pilot \
   --output-root outputs/public_mtts_v21_probe \
-  --m5-root data/raw/m5 \
+  --olist-root data/raw/olist \
   --favorita-root data/raw/favorita \
   --favorita-train-cache /path/to/favorita_2017-04-24_2017-08-13.parquet
 ```
 
 该 CLI 固定生成 2 families × 4 base tasks 和 16 variants。Automated validity
 pass 不等于 stable-hard pass；必须另跑 manifest-bound no-skill repeats。当前
-2026-07-11 calibration 只有 Favorita 的 4 条达到形式 stable-hard，M5 contexts
-大多被正确求解，因此 global `6/8` gate 仍是 `NO-GO`。详见
+2026-07-11 calibration 只有 Favorita 的 4 条达到 formal stable-hard。消除 Olist
+percentage-point ambiguity 后，Olist two-stage tasks 为 `3/4 pass`，唯一 failure
+又是 exact-tie selection，因此 global `6/8` gate 仍是 `NO-GO`。详见
 `docs/superpowers/specs/2026-07-10-verifier-guided-mtts-pilot-calibration.md`。
 
 Determinism 不由单次 `validation_report.json` 宣称；release gate 必须对相同

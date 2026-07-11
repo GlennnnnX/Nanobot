@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import importlib.metadata
 import shutil
 from copy import deepcopy
@@ -36,9 +37,12 @@ from public_mtts_generator.v2.models import (
     GENERATOR_SEED,
     GENERATOR_VERSION,
     M5_CASCADE_FAMILY,
+    OLIST_CASCADE_FAMILY,
+    OLIST_DATE_SHIFT_DAYS,
     V2_PILOT_FAMILIES,
 )
-from public_mtts_generator.v2.sources import FavoritaSource, M5Source
+from public_mtts_generator.v2.olist_families import olist_candidate_search_metrics
+from public_mtts_generator.v2.sources import FavoritaSource, M5Source, OlistSource
 from public_mtts_generator.v2.validation import (
     NoEligibleCandidatesError,
     assert_agent_artifacts_safe,
@@ -78,20 +82,37 @@ def _write_json(path: Path, value: Any) -> None:
 
 def _source_hashes(
     *,
-    m5: M5Source,
-    favorita: FavoritaSource,
+    m5: M5Source | None,
+    favorita: FavoritaSource | None,
+    olist: OlistSource | None,
 ) -> dict[str, str]:
-    paths = {
-        "m5_sales": m5.sales_path,
-        "m5_calendar": m5.root / "calendar.csv",
-        "m5_sell_prices": m5.root / "sell_prices.csv",
-        "favorita_train": favorita.root / "train.csv",
-        "favorita_items": favorita.root / "items.csv",
-        "favorita_stores": favorita.root / "stores.csv",
-        "favorita_transactions": favorita.root / "transactions.csv",
-    }
-    if favorita.train_source != paths["favorita_train"]:
-        paths["favorita_filtered_cache"] = favorita.train_source
+    paths: dict[str, Path] = {}
+    if m5 is not None:
+        paths.update(
+            {
+                "m5_sales": m5.sales_path,
+                "m5_calendar": m5.root / "calendar.csv",
+                "m5_sell_prices": m5.root / "sell_prices.csv",
+            }
+        )
+    if favorita is not None:
+        paths.update(
+            {
+                "favorita_train": favorita.root / "train.csv",
+                "favorita_items": favorita.root / "items.csv",
+                "favorita_stores": favorita.root / "stores.csv",
+                "favorita_transactions": favorita.root / "transactions.csv",
+            }
+        )
+        if favorita.train_source != paths["favorita_train"]:
+            paths["favorita_filtered_cache"] = favorita.train_source
+    if olist is not None:
+        paths.update(
+            {
+                f"olist_{role}": olist.root / filename
+                for role, filename in OlistSource.FILES.items()
+            }
+        )
     return {name: sha256_file(path) for name, path in sorted(paths.items())}
 
 
@@ -113,15 +134,15 @@ def _base_context(
     source_diagnostics = {
         f"source_{key}": value
         for key, value in context.items()
-        if key in {"candidate_entities", "candidate_windows"}
+        if key in {"candidate_customers", "candidate_entities", "candidate_windows"}
     }
     visible = {
         key: value
         for key, value in context.items()
-        if key not in {"candidate_entities", "candidate_windows"}
+        if key not in {"candidate_customers", "candidate_entities", "candidate_windows"}
     }
     family_spec = FAMILY_SPECS[family]
-    if family_spec.dataset == "favorita":
+    if family_spec.dataset in {"favorita", "olist"}:
         visible.update(
             {
                 "start_date": family_spec.horizon_start,
@@ -136,7 +157,9 @@ def _bundle_candidate_metrics(
     spec: dict[str, Any],
     bundle_dir: Path,
 ) -> dict[str, int]:
-    if family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
+    if family == OLIST_CASCADE_FAMILY:
+        metrics = olist_candidate_search_metrics(spec, bundle_dir)
+    elif family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
         metrics = cascade_candidate_search_metrics(spec, bundle_dir)
     elif family.startswith("m5_"):
         metrics = m5_candidate_search_metrics(spec, bundle_dir)
@@ -150,7 +173,8 @@ def _bundle_candidate_metrics(
         raise ContextRejectedError(
             f"insufficient scanned windows: {metrics['scanned_window_count']}"
         )
-    if metrics["eligible_candidate_count"] < 3:
+    minimum_eligible_candidates = 2 if family == OLIST_CASCADE_FAMILY else 3
+    if metrics["eligible_candidate_count"] < minimum_eligible_candidates:
         raise ContextRejectedError(
             f"insufficient eligible candidates: {metrics['eligible_candidate_count']}"
         )
@@ -203,6 +227,25 @@ def _executor_spec(
             "minimum_controls": 5,
             "recovery_rolling_days": 7,
             "maximum_recovery_days": 28,
+        }
+    if family == OLIST_CASCADE_FAMILY:
+        cascade_start = pd.Timestamp(context["start_date"])
+        stage2_start = cascade_start + pd.DateOffset(years=1)
+        stage1_end = stage2_start - pd.Timedelta(days=1)
+        return {
+            "family": family,
+            "tables": table_roles,
+            "customer_state": context["customer_state"],
+            "start_date": cascade_start.date().isoformat(),
+            "stage1_end_date": stage1_end.date().isoformat(),
+            "stage2_start_date": stage2_start.date().isoformat(),
+            "end_date": context["end_date"],
+            "minimum_stage1_orders": 8,
+            "minimum_stage1_value": 500.0,
+            "minimum_stage2_orders": 10,
+            "minimum_stage2_allocated_payment": 500.0,
+            "minimum_late_reviewed_orders": 2,
+            "minimum_ontime_reviewed_orders": 5,
         }
     common = {
         "family": family,
@@ -329,8 +372,9 @@ def _generate_base_family(
     *,
     family: str,
     contexts: list[dict[str, Any]],
-    m5: M5Source,
-    favorita: FavoritaSource,
+    m5: M5Source | None,
+    favorita: FavoritaSource | None,
+    olist: OlistSource | None,
     staging_root: Path,
     task_data_root: Path,
     source_hashes: dict[str, str],
@@ -347,6 +391,8 @@ def _generate_base_family(
         staging.mkdir()
         try:
             if family_spec.dataset == "m5":
+                if m5 is None:  # pragma: no cover - guarded by generate_pilot
+                    raise ValueError("M5 source is required")
                 day_end = 1883 if family == "m5_revenue_window_extrema" else 1911
                 table_roles = m5.materialize(
                     context=context,
@@ -354,13 +400,22 @@ def _generate_base_family(
                     day_end=day_end,
                     output_dir=staging,
                 )
-            else:
+            elif family_spec.dataset == "favorita":
+                if favorita is None:  # pragma: no cover - guarded by generate_pilot
+                    raise ValueError("Favorita source is required")
                 table_roles, stores = favorita.materialize(
                     family=family,
                     context=context,
                     output_dir=staging,
                 )
                 diagnostics["materialized_store_count"] = len(stores)
+            else:
+                if olist is None:  # pragma: no cover - guarded by generate_pilot
+                    raise ValueError("Olist source is required")
+                table_roles = olist.materialize(
+                    context=context,
+                    output_dir=staging,
+                )
             spec = _executor_spec(family, context, table_roles)
             primary, oracle = execute_dual_oracle(family, spec, staging)
             diagnostics.update(_bundle_candidate_metrics(family, spec, staging))
@@ -439,15 +494,20 @@ def _generate_variants(
             spec = deepcopy(base.spec)
             date_shift_days = 0
         else:
+            shift_days = (
+                OLIST_DATE_SHIFT_DAYS
+                if base.family == OLIST_CASCADE_FAMILY
+                else DATE_SHIFT_DAYS
+            )
             date_shift_bundle(
                 base.bundle_dir,
                 staging,
                 dataset=base.dataset,
-                days=DATE_SHIFT_DAYS,
+                days=shift_days,
             )
-            context = _shifted_context(base.context, DATE_SHIFT_DAYS)
+            context = _shifted_context(base.context, shift_days)
             spec = _executor_spec(base.family, context, base.spec["tables"])
-            date_shift_days = DATE_SHIFT_DAYS
+            date_shift_days = shift_days
         variant_answer, variant_oracle = execute_dual_oracle(base.family, spec, staging)
         assert_metamorphic_relation(
             base.family,
@@ -497,12 +557,14 @@ def _artifact_hashes(output_root: Path) -> dict[str, str]:
 
 def _difficulty_metrics(base: GeneratedTask) -> dict[str, Any]:
     required_tables = list(dict.fromkeys(base.spec["tables"].values()))
-    table_rows = {
-        name: max(
-            sum(1 for _ in (base.bundle_dir / name).open(encoding="utf-8")) - 1, 0
-        )
-        for name in required_tables
-    }
+    table_rows: dict[str, int] = {}
+    for name in required_tables:
+        with (base.bundle_dir / name).open(
+            encoding="utf-8", newline=""
+        ) as handle:
+            reader = csv.reader(handle)
+            next(reader, None)
+            table_rows[name] = sum(1 for _ in reader)
     metrics = {
         "task_id": base.agent_task["task_id"],
         "family": base.family,
@@ -537,13 +599,29 @@ def _difficulty_metrics(base: GeneratedTask) -> dict[str, Any]:
 def generate_pilot(
     *,
     output_root: Path,
-    m5_root: Path,
-    favorita_root: Path,
+    m5_root: Path | None,
+    favorita_root: Path | None,
+    olist_root: Path | None = None,
     favorita_train_cache: Path | None = None,
     family_names: tuple[str, ...] = V2_PILOT_FAMILIES,
     tasks_per_family: int = 5,
     pilot_label: str = "v2.0",
 ) -> dict[str, Any]:
+    requested_datasets = {FAMILY_SPECS[family].dataset for family in family_names}
+    required_roots = {
+        "m5": m5_root,
+        "favorita": favorita_root,
+        "olist": olist_root,
+    }
+    missing_roots = sorted(
+        dataset
+        for dataset in requested_datasets
+        if required_roots[dataset] is None
+    )
+    if missing_roots:
+        raise ValueError(
+            "missing dataset roots for requested families: " + ", ".join(missing_roots)
+        )
     if output_root.exists():
         raise FileExistsError(f"pilot output already exists: {output_root}")
     output_root.mkdir(parents=True)
@@ -552,25 +630,43 @@ def generate_pilot(
     task_data_root.mkdir()
     staging_root.mkdir()
 
-    m5 = M5Source.load(m5_root)
-    favorita = FavoritaSource.load(
-        favorita_root,
-        train_cache=favorita_train_cache,
+    m5 = M5Source.load(m5_root) if "m5" in requested_datasets else None
+    favorita = (
+        FavoritaSource.load(
+            favorita_root,
+            train_cache=favorita_train_cache,
+        )
+        if "favorita" in requested_datasets
+        else None
     )
-    source_hashes = _source_hashes(m5=m5, favorita=favorita)
-    promotion_contexts = [
-        context
-        for context in favorita.promotion_contexts()
-        if context["target_family"] in {"GROCERY I", "BEVERAGES"}
-    ]
-    context_sets = {
-        "m5_revenue_window_extrema": m5.revenue_contexts(),
-        "m5_same_store_price_adjusted": m5.price_contexts(),
-        M5_CASCADE_FAMILY: m5.cascade_contexts(),
-        "favorita_contiguous_promotion_lift": promotion_contexts,
-        "favorita_transaction_shapley_decomposition": (favorita.transaction_contexts()),
-        FAVORITA_CASCADE_FAMILY: favorita.cascade_contexts(),
-    }
+    olist = OlistSource.load(olist_root) if "olist" in requested_datasets else None
+    source_hashes = _source_hashes(m5=m5, favorita=favorita, olist=olist)
+    context_sets: dict[str, list[dict[str, Any]]] = {}
+    if m5 is not None:
+        context_sets.update(
+            {
+                "m5_revenue_window_extrema": m5.revenue_contexts(),
+                "m5_same_store_price_adjusted": m5.price_contexts(),
+                M5_CASCADE_FAMILY: m5.cascade_contexts(),
+            }
+        )
+    if favorita is not None:
+        promotion_contexts = [
+            context
+            for context in favorita.promotion_contexts()
+            if context["target_family"] in {"GROCERY I", "BEVERAGES"}
+        ]
+        context_sets.update(
+            {
+                "favorita_contiguous_promotion_lift": promotion_contexts,
+                "favorita_transaction_shapley_decomposition": (
+                    favorita.transaction_contexts()
+                ),
+                FAVORITA_CASCADE_FAMILY: favorita.cascade_contexts(),
+            }
+        )
+    if olist is not None:
+        context_sets[OLIST_CASCADE_FAMILY] = olist.cascade_contexts()
 
     bases: list[GeneratedTask] = []
     context_rejections: dict[str, list[str]] = {}
@@ -580,6 +676,7 @@ def generate_pilot(
             contexts=context_sets[family],
             m5=m5,
             favorita=favorita,
+            olist=olist,
             staging_root=staging_root,
             task_data_root=task_data_root,
             source_hashes=source_hashes,
@@ -692,14 +789,22 @@ full-candidate implementation；两者共享 physical bundle 与 `oracle_spec`�
     _write_json(output_root / "validation_report.json", validation_report)
     artifact_hashes = _artifact_hashes(output_root)
     generation_manifest = {
-        "manifest_schema_version": "public_mtts_v2_generation_manifest_v1",
+        "manifest_schema_version": "public_mtts_v2_generation_manifest_v2",
         "pilot_label": pilot_label,
         "generator_version": GENERATOR_VERSION,
         "generator_code_tree_sha256": _generator_code_tree_hash(),
-        "source_version": "m5-and-favorita-frozen-sha256",
+        "source_version": "-and-".join(sorted(requested_datasets))
+        + "-frozen-sha256",
         "oracle_version": "duckdb-1.5.4",
         "seed": GENERATOR_SEED,
-        "date_shift_days": DATE_SHIFT_DAYS,
+        "date_shift_days_by_family": {
+            family: (
+                OLIST_DATE_SHIFT_DAYS
+                if family == OLIST_CASCADE_FAMILY
+                else DATE_SHIFT_DAYS
+            )
+            for family in family_names
+        },
         "dependencies": {
             name: importlib.metadata.version(name)
             for name in ("duckdb", "pandas", "numpy", "pyarrow")
@@ -725,6 +830,7 @@ full-candidate implementation；两者共享 physical bundle 与 `oracle_spec`�
             "ranking": "sha256(seed|family|canonical_context_key)",
             "fixed_horizon": True,
             "gold_cropped_context": False,
+            "olist_context_pool": "top_4_customer_states_by_customer_count",
             "promotion_target_families": ["BEVERAGES", "GROCERY I"],
             "favorita_store_pool_size": 6,
         },
@@ -734,13 +840,19 @@ full-candidate implementation；两者共享 physical bundle 与 `oracle_spec`�
             "minimum_rows_per_required_table": 1,
             "minimum_scanned_entities": 5,
             "minimum_scanned_windows": 3,
-            "minimum_eligible_candidates": 3,
+            "minimum_stage1_candidates": 2,
+            "minimum_eligible_candidates_by_family": {
+                family: 2 if family == OLIST_CASCADE_FAMILY else 3
+                for family in family_names
+            },
             "minimum_operator_dag_depth": 6,
         },
         "materialization_policy": {
             "favorita_store_pool_size": 6,
             "favorita_max_target_stores": 4,
             "promotion_distractor_family_count": 2,
+            "olist_customer_context_count": 4,
+            "olist_payment_allocation_grain": "order_id_x_seller_state_x_category",
             "fixed_context_horizons": True,
         },
         "output_contract": "compact_raw_json_with_hidden_gold_checkpoints",

@@ -7,12 +7,15 @@ import pytest
 from public_mtts_generator.v2.artifacts import question_for
 from public_mtts_generator.v2.generate_pilot import (
     ContextRejectedError,
+    _base_context,
     _bundle_candidate_metrics,
     _executor_spec,
 )
 from public_mtts_generator.v2.models import (
     FAVORITA_CASCADE_FAMILY,
     M5_CASCADE_FAMILY,
+    OLIST_CASCADE_FAMILY,
+    OLIST_DATE_SHIFT_DAYS,
     V21_PILOT_FAMILIES,
 )
 
@@ -73,6 +76,75 @@ def test_v21_executor_specs_preserve_both_stage_boundaries() -> None:
     assert "2018-05-21..2018-06-17" in shifted_question
     assert "2018-06-18 through 2018-08-12" in shifted_question
 
+    olist_context = {
+        "customer_state": "SP",
+        "start_date": "2017-01-01",
+        "end_date": "2018-08-31",
+    }
+    olist_tables = {
+        role: f"{role}.csv"
+        for role in (
+            "customers",
+            "orders",
+            "items",
+            "payments",
+            "reviews",
+            "products",
+            "sellers",
+            "translation",
+        )
+    }
+    olist = _executor_spec(OLIST_CASCADE_FAMILY, olist_context, olist_tables)
+    assert olist["stage1_end_date"] == "2017-12-31"
+    assert olist["stage2_start_date"] == "2018-01-01"
+    assert olist["end_date"] == "2018-08-31"
+    assert olist["minimum_stage1_orders"] == 8
+
+    shifted_olist_context = {
+        "customer_state": "SP",
+        "start_date": "2018-01-01",
+        "end_date": "2019-08-31",
+    }
+    shifted_olist = _executor_spec(
+        OLIST_CASCADE_FAMILY,
+        shifted_olist_context,
+        olist_tables,
+    )
+    assert OLIST_DATE_SHIFT_DAYS == 365
+    assert shifted_olist["stage1_end_date"] == "2018-12-31"
+    assert shifted_olist["stage2_start_date"] == "2019-01-01"
+    shifted_olist_question = question_for(
+        OLIST_CASCADE_FAMILY,
+        shifted_olist_context,
+    )
+    assert "at least 8 distinct orders" in shifted_olist_question
+    assert "100 * late_scope_item_value / total_scope_item_value" in (
+        shifted_olist_question
+    )
+    assert "100 * late_allocated_payment / total_allocated_payment" in (
+        shifted_olist_question
+    )
+    assert "positive total item value and positive total payment value" in (
+        shifted_olist_question
+    )
+    assert "2018-01-01 through 2019-08-31" in shifted_olist_question
+    assert "2018-01-01 through 2018-12-31" in shifted_olist_question
+    assert "2019-01 through 2019-08" in shifted_olist_question
+
+
+def test_olist_context_exposes_fixed_horizon_without_gold_cropping() -> None:
+    visible, diagnostics = _base_context(
+        {"customer_state": "SP", "candidate_customers": 41_746},
+        OLIST_CASCADE_FAMILY,
+    )
+
+    assert visible == {
+        "customer_state": "SP",
+        "start_date": "2017-01-01",
+        "end_date": "2018-08-31",
+    }
+    assert diagnostics == {"source_candidate_customers": 41_746}
+
 
 def test_v21_wrapper_requests_two_families_by_four_tasks(
     monkeypatch, tmp_path: Path
@@ -88,15 +160,24 @@ def test_v21_wrapper_requests_two_families_by_four_tasks(
     monkeypatch.setattr(module, "_generate_pilot", fake_generate)
     result = module.generate_v21_pilot(
         output_root=tmp_path / "out",
-        m5_root=tmp_path / "m5",
+        olist_root=tmp_path / "olist",
         favorita_root=tmp_path / "favorita",
         favorita_train_cache=tmp_path / "cache.parquet",
     )
 
     assert result == {"output_tree_sha256": "tree"}
     assert observed["family_names"] == V21_PILOT_FAMILIES
+    assert observed["olist_root"] == tmp_path / "olist"
+    assert observed["m5_root"] is None
     assert observed["tasks_per_family"] == 4
     assert observed["pilot_label"] == "v2.1"
+
+
+def test_v21_families_replace_easy_m5_with_olist() -> None:
+    assert V21_PILOT_FAMILIES == (
+        OLIST_CASCADE_FAMILY,
+        FAVORITA_CASCADE_FAMILY,
+    )
 
 
 def test_v21_difficulty_gate_rejects_single_stage1_candidate(

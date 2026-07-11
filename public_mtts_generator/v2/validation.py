@@ -32,6 +32,12 @@ from public_mtts_generator.v2.m5_families import (
 from public_mtts_generator.v2.models import (
     FAVORITA_CASCADE_FAMILY,
     M5_CASCADE_FAMILY,
+    OLIST_CASCADE_FAMILY,
+)
+from public_mtts_generator.v2.olist_families import (
+    assert_olist_answers_match,
+    execute_olist_duckdb,
+    execute_olist_pandas,
 )
 
 
@@ -44,7 +50,10 @@ def execute_dual_oracle(
     spec: dict[str, Any],
     bundle_dir: Path,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    if family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
+    if family == OLIST_CASCADE_FAMILY:
+        executors = (execute_olist_pandas, execute_olist_duckdb)
+        matcher = assert_olist_answers_match
+    elif family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
         executors = (execute_cascade_pandas, execute_cascade_duckdb)
         matcher = assert_cascade_answers_match
     elif family.startswith("m5_"):
@@ -92,7 +101,9 @@ def assert_leave_one_table_rejected(
             target = Path(raw_tmp) / "bundle"
             shutil.copytree(bundle_dir, target)
             (target / filename).unlink()
-            if family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
+            if family == OLIST_CASCADE_FAMILY:
+                executors = (execute_olist_pandas, execute_olist_duckdb)
+            elif family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
                 executors = (execute_cascade_pandas, execute_cascade_duckdb)
             elif family.startswith("m5_"):
                 executors = (execute_m5_pandas, execute_m5_duckdb)
@@ -116,63 +127,114 @@ def assert_semantic_table_necessity(
     bundle_dir: Path,
 ) -> int:
     """Verify role contracts and value-level dependence for both executors."""
-    exclusive_by_role = {
-        "m5_revenue_window_extrema": {
-            "sales": {"dept_id", "d_1800"},
-            "calendar": {"date"},
-            "prices": {"sell_price"},
-        },
-        "m5_same_store_price_adjusted": {
-            "sales": {"dept_id", "d_1800"},
-            "calendar": {"date"},
-            "prices": {"sell_price"},
-        },
-        M5_CASCADE_FAMILY: {
-            "sales": {"dept_id", "d_1800"},
-            "calendar": {"date"},
-            "prices": {"sell_price"},
-        },
-        "favorita_contiguous_promotion_lift": {
-            "train": {"unit_sales", "onpromotion"},
-            "items": {"family"},
-            "stores": {"state", "type"},
-        },
-        "favorita_transaction_shapley_decomposition": {
-            "train": {"unit_sales"},
-            "items": {"family"},
-            "stores": {"state", "type"},
-            "transactions": {"transactions"},
-        },
-        FAVORITA_CASCADE_FAMILY: {
-            "train": {"unit_sales", "onpromotion"},
-            "items": {"family"},
-            "stores": {"state", "type"},
-            "transactions": {"transactions"},
-        },
-    }[family]
-    if family.startswith("m5_"):
-        exclusive_by_role["sales"] = {
-            "dept_id",
-            str(spec.get("day_start", "d_1800")),
-        }
     headers: dict[str, set[str]] = {}
     for role, filename in spec["tables"].items():
         with (bundle_dir / filename).open(encoding="utf-8", newline="") as handle:
             headers[role] = set(next(csv.reader(handle), []))
-    for role, exclusive_columns in exclusive_by_role.items():
-        if not exclusive_columns <= headers[role]:
-            raise AssertionError(
-                f"{family}: role {role} lacks unique semantic columns "
-                f"{sorted(exclusive_columns - headers[role])}"
-            )
-        other_columns = set().union(
-            *(columns for other, columns in headers.items() if other != role)
+    if family == OLIST_CASCADE_FAMILY:
+        required_by_role = {
+            "customers": {"customer_id", "customer_state"},
+            "orders": {
+                "order_id",
+                "customer_id",
+                "order_status",
+                "order_purchase_timestamp",
+                "order_delivered_customer_date",
+                "order_estimated_delivery_date",
+            },
+            "items": {
+                "order_id",
+                "order_item_id",
+                "product_id",
+                "seller_id",
+                "price",
+                "freight_value",
+            },
+            "payments": {"order_id", "payment_sequential", "payment_value"},
+            "reviews": {"order_id", "review_id", "review_score"},
+            "products": {"product_id", "product_category_name"},
+            "sellers": {"seller_id", "seller_state"},
+            "translation": {
+                "product_category_name",
+                "product_category_name_english",
+            },
+        }
+        for role, required_columns in required_by_role.items():
+            if not required_columns <= headers[role]:
+                raise AssertionError(
+                    f"{family}: role {role} lacks required semantic columns "
+                    f"{sorted(required_columns - headers[role])}"
+                )
+        join_contracts = (
+            ("customers", "orders", {"customer_id"}),
+            ("orders", "items", {"order_id"}),
+            ("orders", "payments", {"order_id"}),
+            ("orders", "reviews", {"order_id"}),
+            ("items", "products", {"product_id"}),
+            ("items", "sellers", {"seller_id"}),
+            ("products", "translation", {"product_category_name"}),
         )
-        if exclusive_columns & other_columns:
-            raise AssertionError(
-                f"{family}: role {role} semantic columns duplicated elsewhere: "
-                f"{sorted(exclusive_columns & other_columns)}"
+        for left, right, keys in join_contracts:
+            if not keys <= headers[left] & headers[right]:
+                raise AssertionError(
+                    f"Olist {left}-to-{right} join keys missing: {sorted(keys)}"
+                )
+        role_count = len(required_by_role)
+    else:
+        exclusive_by_role = {
+            "m5_revenue_window_extrema": {
+                "sales": {"dept_id", "d_1800"},
+                "calendar": {"date"},
+                "prices": {"sell_price"},
+            },
+            "m5_same_store_price_adjusted": {
+                "sales": {"dept_id", "d_1800"},
+                "calendar": {"date"},
+                "prices": {"sell_price"},
+            },
+            M5_CASCADE_FAMILY: {
+                "sales": {"dept_id", "d_1800"},
+                "calendar": {"date"},
+                "prices": {"sell_price"},
+            },
+            "favorita_contiguous_promotion_lift": {
+                "train": {"unit_sales", "onpromotion"},
+                "items": {"family"},
+                "stores": {"state", "type"},
+            },
+            "favorita_transaction_shapley_decomposition": {
+                "train": {"unit_sales"},
+                "items": {"family"},
+                "stores": {"state", "type"},
+                "transactions": {"transactions"},
+            },
+            FAVORITA_CASCADE_FAMILY: {
+                "train": {"unit_sales", "onpromotion"},
+                "items": {"family"},
+                "stores": {"state", "type"},
+                "transactions": {"transactions"},
+            },
+        }[family]
+        if family.startswith("m5_"):
+            exclusive_by_role["sales"] = {
+                "dept_id",
+                str(spec.get("day_start", "d_1800")),
+            }
+        for role, exclusive_columns in exclusive_by_role.items():
+            if not exclusive_columns <= headers[role]:
+                raise AssertionError(
+                    f"{family}: role {role} lacks unique semantic columns "
+                    f"{sorted(exclusive_columns - headers[role])}"
+                )
+            other_columns = set().union(
+                *(columns for other, columns in headers.items() if other != role)
             )
+            if exclusive_columns & other_columns:
+                raise AssertionError(
+                    f"{family}: role {role} semantic columns duplicated elsewhere: "
+                    f"{sorted(exclusive_columns & other_columns)}"
+                )
+        role_count = len(exclusive_by_role)
 
     if family.startswith("m5_"):
         if "d" not in headers["calendar"]:
@@ -181,7 +243,7 @@ def assert_semantic_table_necessity(
             raise AssertionError("M5 sales-to-price entity keys missing")
         if "wm_yr_wk" not in headers["calendar"] & headers["prices"]:
             raise AssertionError("M5 calendar-to-price week key missing")
-    else:
+    elif family != OLIST_CASCADE_FAMILY:
         if "item_nbr" not in headers["train"] & headers["items"]:
             raise AssertionError("Favorita train-to-items key missing")
         if "store_nbr" not in headers["train"] & headers["stores"]:
@@ -195,7 +257,10 @@ def assert_semantic_table_necessity(
             <= headers["train"] & headers["transactions"]
         ):
             raise AssertionError("Favorita train-to-transactions keys missing")
-    if family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
+    if family == OLIST_CASCADE_FAMILY:
+        executors = (execute_olist_pandas, execute_olist_duckdb)
+        matcher = assert_olist_answers_match
+    elif family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
         executors = (execute_cascade_pandas, execute_cascade_duckdb)
         matcher = assert_cascade_answers_match
     elif family.startswith("m5_"):
@@ -224,12 +289,34 @@ def assert_semantic_table_necessity(
             elif role == "train":
                 frame["unit_sales"] = 0.0
             elif role == "items":
-                frame["family"] = "__counterfactual_family__"
+                if family == OLIST_CASCADE_FAMILY:
+                    frame["price"] = 0.0
+                    frame["freight_value"] = 0.0
+                else:
+                    frame["family"] = "__counterfactual_family__"
             elif role == "stores":
                 frame["state"] = "__counterfactual_state__"
                 frame["type"] = "__counterfactual_type__"
             elif role == "transactions":
                 frame["transactions"] = 0
+            elif role == "customers":
+                frame["customer_state"] = "__counterfactual_customer_state__"
+            elif role == "orders":
+                frame["order_status"] = "__counterfactual_order_status__"
+            elif role == "payments":
+                frame["payment_value"] = 0.0
+            elif role == "reviews":
+                frame["review_score"] = 999.0
+            elif role == "products":
+                frame["product_category_name"] = (
+                    "__counterfactual_product_category__"
+                )
+            elif role == "sellers":
+                frame["seller_state"] = "__counterfactual_seller_state__"
+            elif role == "translation":
+                frame["product_category_name_english"] = (
+                    "__counterfactual_english_category__"
+                )
             else:  # pragma: no cover - family contracts enumerate all roles
                 raise AssertionError(f"unsupported semantic role: {role}")
             frame.to_csv(path, index=False, lineterminator="\n")
@@ -247,7 +334,7 @@ def assert_semantic_table_necessity(
                     f"{family}: {role} value counterfactual left answer unchanged "
                     f"for {executor.__name__}"
                 )
-    return len(exclusive_by_role)
+    return role_count
 
 
 def _shift_dates(value: Any, *, days: int) -> Any:
@@ -257,11 +344,13 @@ def _shift_dates(value: Any, *, days: int) -> Any:
             if key in {"start", "end", "event_date", "recovery_date"} and isinstance(
                 child, str
             ):
-                import pandas as pd
-
                 shifted[key] = (
                     (pd.Timestamp(child) + pd.Timedelta(days=days)).date().isoformat()
                 )
+            elif key == "selected_month" and isinstance(child, str):
+                shifted[key] = (
+                    pd.Timestamp(f"{child}-01") + pd.Timedelta(days=days)
+                ).strftime("%Y-%m")
             else:
                 shifted[key] = _shift_dates(child, days=days)
         return shifted
@@ -283,7 +372,9 @@ def assert_metamorphic_relation(
         if variant_kind == "row_order_shuffle"
         else _shift_dates(base_answer, days=date_shift_days)
     )
-    if family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
+    if family == OLIST_CASCADE_FAMILY:
+        assert_olist_answers_match(expected, variant_answer)
+    elif family in {M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY}:
         assert_cascade_answers_match(expected, variant_answer)
     elif family.startswith("m5_"):
         assert_m5_answers_match(expected, variant_answer)

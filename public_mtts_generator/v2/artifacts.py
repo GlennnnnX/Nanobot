@@ -14,6 +14,7 @@ from public_mtts_generator.v2.models import (
     FAVORITA_CASCADE_FAMILY,
     GENERATOR_VERSION,
     M5_CASCADE_FAMILY,
+    OLIST_CASCADE_FAMILY,
 )
 
 
@@ -89,6 +90,14 @@ def output_schema(family: str) -> dict[str, Any]:
                 "type": "string",
                 "enum": ["transactions", "sales_per_transaction", "mixed"],
             },
+        }
+    elif family == OLIST_CASCADE_FAMILY:
+        fields = {
+            "selected_seller_state": {"type": "string"},
+            "selected_category": {"type": "string"},
+            "selected_month": {"type": "string", "pattern": r"^\d{4}-\d{2}$"},
+            "late_payment_share_pp": {"type": "number"},
+            "review_score_gap": {"type": "number"},
         }
     else:  # pragma: no cover - caller validates family
         raise ValueError(f"unknown v2 family: {family}")
@@ -263,6 +272,42 @@ absolute contributions differ by at most 1% of max(abs(sales_delta),1), else
 the larger contribution. Return only store_nbr, promotion_window,
 current_window, sales_delta, and dominant_driver.
 """
+    elif family == OLIST_CASCADE_FAMILY:
+        cascade_start = date.fromisoformat(context.get("start_date", "2017-01-01"))
+        cascade_end = date.fromisoformat(context.get("end_date", "2018-08-31"))
+        stage2_start = cascade_start.replace(year=cascade_start.year + 1)
+        stage1_end = stage2_start - timedelta(days=1)
+        body = f"""
+Within Olist customer state `{context["customer_state"]}`, use delivered orders
+purchased from {cascade_start.isoformat()} through {cascade_end.isoformat()} with non-missing actual and
+estimated delivery timestamps. Join orders to customers and item rows to
+products, category translation, and sellers. Use the English category when
+available, otherwise the Portuguese category, otherwise `<missing>`. At
+`order_id × seller_state × category` grain, sum `price + freight_value` as
+scope item value; an order is late only when its actual customer-delivery
+calendar date is after its estimated-delivery calendar date. Stage 1 uses {cascade_start.isoformat()} through
+{stage1_end.isoformat()} split into six fixed consecutive
+2-month blocks. Require every scope-block to have at least 8 distinct orders
+and item value at least 500. Compute each block's item-value-weighted late
+share as `100 * late_scope_item_value / total_scope_item_value`, then the five
+adjacent percentage-point changes. Select the
+seller-state/category scope with the largest median adjacent change,
+tie-breaking by seller state then category. Stage 2 uses
+{stage2_start.strftime("%Y-%m")} through {cascade_end.strftime("%Y-%m")} only
+in that selected scope. Pre-aggregate total item value, total
+payment value, and mean review score separately at order grain before joining;
+allocate each order's payment to the scope by
+`scope_item_value / total_order_item_value`. For Stage 2 retain only orders with
+positive total item value and positive total payment value. For each purchase month require at
+least 10 distinct scope orders, allocated payment at least 500, at least two
+late reviewed orders, and at least five on-time reviewed orders. Compute the
+`late_payment_share_pp` as
+`100 * late_allocated_payment / total_allocated_payment` and select its maximum,
+tie-breaking by month. In that month compute allocated-payment-weighted mean
+review score for late orders minus the corresponding on-time mean. Return only
+selected_seller_state, selected_category, selected_month,
+late_payment_share_pp, and review_score_gap. Format selected_month as YYYY-MM.
+"""
     else:  # pragma: no cover
         raise ValueError(f"unknown v2 family: {family}")
     return " ".join(body.split()) + "\n\n" + OUTPUT_NOTE
@@ -340,6 +385,17 @@ def _operator_dag(family: str) -> list[str]:
             "TRANSACTION_JOIN",
             "SHAPLEY_DECOMPOSITION",
             "ARGMAX_ABS",
+        ],
+        OLIST_CASCADE_FAMILY: [
+            "CUSTOMER_ORDER_JOIN",
+            "ITEM_PRODUCT_CATEGORY_SELLER_JOIN",
+            "ORDER_SCOPE_GRAIN_NORMALIZATION",
+            "SIX_BLOCK_TEMPORAL_ROBUST_SELECTION",
+            "STAGE2_SCOPE_DEPENDENCY",
+            "PAYMENT_REVIEW_PREAGGREGATION",
+            "PROPORTIONAL_PAYMENT_ALLOCATION",
+            "MONTHLY_LATE_SHARE_ARGMAX",
+            "WEIGHTED_REVIEW_GAP",
         ],
     }[family]
 
@@ -439,6 +495,61 @@ def _checkpoint_contract(
             {
                 "checkpoint": "final_driver",
                 "values": {"dominant_driver": answer["dominant_driver"]},
+            },
+        ]
+    if family == OLIST_CASCADE_FAMILY:
+        return [
+            {
+                "checkpoint": "stage1_seller_category_selection",
+                "values": {
+                    "customer_state": answer["customer_state"],
+                    "selected_seller_state": answer["selected_seller_state"],
+                    "selected_category": answer["selected_category"],
+                    "stage1_block_late_shares_pp": answer[
+                        "stage1_block_late_shares_pp"
+                    ],
+                    "stage1_adjacent_changes_pp": answer[
+                        "stage1_adjacent_changes_pp"
+                    ],
+                    "stage1_median_change_pp": answer[
+                        "stage1_median_change_pp"
+                    ],
+                },
+            },
+            {
+                "checkpoint": "stage2_allocated_payment_month",
+                "values": {
+                    "selected_month": answer["selected_month"],
+                    "selected_month_order_count": answer[
+                        "selected_month_order_count"
+                    ],
+                    "allocated_payment_value": answer["allocated_payment_value"],
+                    "late_payment_share_pp": answer["late_payment_share_pp"],
+                },
+            },
+            {
+                "checkpoint": "stage2_review_groups",
+                "values": {
+                    "late_reviewed_order_count": answer[
+                        "late_reviewed_order_count"
+                    ],
+                    "ontime_reviewed_order_count": answer[
+                        "ontime_reviewed_order_count"
+                    ],
+                    "late_weighted_review_score": answer[
+                        "late_weighted_review_score"
+                    ],
+                    "ontime_weighted_review_score": answer[
+                        "ontime_weighted_review_score"
+                    ],
+                },
+            },
+            {
+                "checkpoint": "final_payment_and_review_metrics",
+                "values": {
+                    "late_payment_share_pp": answer["late_payment_share_pp"],
+                    "review_score_gap": answer["review_score_gap"],
+                },
             },
         ]
     if family == "m5_revenue_window_extrema":

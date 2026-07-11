@@ -6,9 +6,11 @@ from dataclasses import dataclass
 GENERATOR_VERSION = "public_mtts_generator_v2.1"
 GENERATOR_SEED = 20260710
 DATE_SHIFT_DAYS = 364
+OLIST_DATE_SHIFT_DAYS = 365
 
 M5_CASCADE_FAMILY = "m5_dept_price_cascade"
 FAVORITA_CASCADE_FAMILY = "favorita_promotion_transaction_cascade"
+OLIST_CASCADE_FAMILY = "olist_delivery_payment_review_cascade"
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,23 @@ FAMILY_SPECS = {
         required_table_roles=("train", "items", "stores", "transactions"),
         required_join_count=3,
     ),
+    OLIST_CASCADE_FAMILY: FamilySpec(
+        family=OLIST_CASCADE_FAMILY,
+        dataset="olist",
+        horizon_start="2017-01-01",
+        horizon_end="2018-08-31",
+        required_table_roles=(
+            "customers",
+            "orders",
+            "items",
+            "payments",
+            "reviews",
+            "products",
+            "sellers",
+            "translation",
+        ),
+        required_join_count=7,
+    ),
 }
 
 V2_PILOT_FAMILIES = (
@@ -80,4 +99,4 @@ V2_PILOT_FAMILIES = (
     "favorita_contiguous_promotion_lift",
     "favorita_transaction_shapley_decomposition",
 )
-V21_PILOT_FAMILIES = (M5_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY)
+V21_PILOT_FAMILIES = (OLIST_CASCADE_FAMILY, FAVORITA_CASCADE_FAMILY)

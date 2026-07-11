@@ -195,3 +195,32 @@ Artifacts:
 ## Evaluator Integration Finding
 
 真实 one-task run 暴露了 official evaluator 的 slice bug：manifest 已绑定单题 slice，但 evaluator 仍拿完整 `agent_tasks` / `gold_key` 与单条 result exact join。修复后 official path 会先按 manifest `selected_task_ids` 投影 agent/gold rows，再执行 exact join；回归测试覆盖 full artifacts + subset manifest 的调用方式。
+
+## Olist pivot and ambiguity-controlled result
+
+M5 multi-store 仍被正确求解后，v2.1 主 probe 改为 Olist + Favorita。Olist family
+使用 8 tables、7 required joins、9-step operator DAG：Stage 1 在 2017 的六个
+2-month blocks 上选择 seller-state/category，Stage 2 只在 selected scope 的
+2018 months 中做 proportional payment allocation、late-share selection 与 weighted
+review gap。Lateness 按 calendar date 判断；payment/review 先回到 order grain。
+
+Candidate `k` 的 automated checks 全过，首轮 official score 是 `0/8`；但其中 3
+条 Olist 轨迹已算对 winner、month 和 review gap，只把 `_pp` 输出成 0–1 fraction。
+因为旧题面没有显式写 `100 × ratio`，这些 failures 被撤销为 contract ambiguity，
+没有用来声称 hardness。
+
+Candidate `l` 显式冻结 Stage 1/2 percentage-point formulas 后再次通过 8 base + 16
+variants 的 automated gate：
+
+- candidate: `/private/tmp/public_mtts_v21_candidate_20260711_l`
+- output tree: `e48a06f6a9cf120191421a65c83970044df51539251b7580be21786c03cb3376`
+- Olist run: `/private/tmp/public_mtts_v21_l_olist_baseline_r1`
+- Olist result: `4/4 runner-valid`, `3/4 strict pass`
+- RS failure: gold `SP/furniture_decor`，observed `SP/health_beauty`；两者 Stage 1
+  median 都为 0，差异来自 lexical tie-break，因此不作 high-quality hard evidence。
+
+Favorita 4 tasks 与旧 candidate 的 task identity/question/gold 完全一致；合并四批
+manifest-bound runs 后，runner-valid strict failures 分别为 `3/4, 4/4, 2/4,
+3/4`，均满足预注册的 `>=2/3 runner-valid`、`pass_count<=1/3` formal gate，但
+共同弱点仍是 failure 过度集中在 temporal window grounding。当前 global 仍为
+`4/8`，所以 P2/P3 继续关闭。

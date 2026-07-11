@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 from copy import deepcopy
 from pathlib import Path
@@ -13,6 +14,7 @@ from public_mtts_generator.v2.artifacts import (
     visible_answer,
     write_human_audit_checklist,
 )
+from public_mtts_generator.v2.models import OLIST_CASCADE_FAMILY
 from public_mtts_generator.v2.metamorphic import (
     date_shift_bundle,
     row_order_shuffle_bundle,
@@ -237,6 +239,17 @@ def test_v21_cascade_contracts_are_compact_and_stage_ordered() -> None:
         "final_driver",
     ]
 
+    olist_schema = output_schema(OLIST_CASCADE_FAMILY)
+    assert olist_schema["required"] == [
+        "selected_seller_state",
+        "selected_category",
+        "selected_month",
+        "late_payment_share_pp",
+        "review_score_gap",
+    ]
+    assert olist_schema["additionalProperties"] is False
+    assert olist_schema["properties"]["selected_month"]["pattern"] == r"^\d{4}-\d{2}$"
+
 
 def test_context_ranking_and_metamorphic_writes_are_deterministic(
     tmp_path: Path,
@@ -271,6 +284,25 @@ def test_context_ranking_and_metamorphic_writes_are_deterministic(
     shifted = tmp_path / "shifted"
     date_shift_bundle(source, shifted, dataset="favorita", days=364)
     assert "2020-12-30" in (shifted / "train.csv").read_text(encoding="utf-8")
+
+
+def test_row_order_shuffle_preserves_multiline_csv_records(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "reviews.csv").write_text(
+        'id,text\n1,"first line\nsecond line"\n2,plain\n',
+        encoding="utf-8",
+    )
+    shifted = tmp_path / "shuffled"
+
+    row_order_shuffle_bundle(source, shifted, seed=7)
+
+    with (source / "reviews.csv").open(encoding="utf-8", newline="") as handle:
+        source_rows = list(csv.reader(handle))
+    with (shifted / "reviews.csv").open(encoding="utf-8", newline="") as handle:
+        shifted_rows = list(csv.reader(handle))
+    assert shifted_rows[0] == source_rows[0]
+    assert sorted(shifted_rows[1:]) == sorted(source_rows[1:])
 
 
 def test_human_audit_checklist_requires_independent_gold_review(tmp_path: Path) -> None:
