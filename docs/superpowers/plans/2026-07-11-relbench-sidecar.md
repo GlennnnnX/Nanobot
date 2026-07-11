@@ -269,7 +269,7 @@ git commit -m "feat: define RelBench sidecar task catalog"
 - Produces: SnapshotProvider.at(seed_time: object) -> dict[str, pandas.DataFrame].
 - Produces: PreparedTask dataclass.
 - Produces: load_prepared_task(definition: TaskDefinition, cache_dir: Path, download: bool = True) -> PreparedTask.
-- Produces: write_agent_bundle(prepared: PreparedTask, workspace: Path) -> None.
+- Produces: write_agent_bundle(*, definition: TaskDefinition, provider: SnapshotProvider, train_table: pandas.DataFrame, validation_input: pandas.DataFrame, schema: dict[str, dict[str, object]], validation_cutoff: pandas.Timestamp, workspace: Path) -> None. The explicit gold-free arguments prevent the writer from receiving PreparedTask.validation_target_table.
 
 - [ ] **Step 1: Write failing snapshot and masking tests**
 
