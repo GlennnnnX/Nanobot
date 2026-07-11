@@ -769,9 +769,17 @@ def test_bdg2_recovery_metadata_question_and_registration(
         "group_impact_score DESC, impacted_count DESC, primaryspaceusage ASC"
         in question
     )
-    assert "recovery_threshold = 0.5 * acute_ratio" in question
+    assert (
+        "Among impacted buildings in the frozen Stage-1 winning group, use "
+        "the building-specific recovery_threshold = 0.5 * acute_ratio"
+        in question
+    )
     assert "earliest k in {3,4,5,6,7}" in question
     assert "both day k and day k+1" in question
+    assert (
+        "Retain impacted buildings without such a sustained recovery in the "
+        "full relation, but exclude them from final ranking" in question
+    )
     assert (
         "recovery_lag_days DESC, recovery_burden DESC, acute_ratio DESC, "
         "building_id ASC" in question
