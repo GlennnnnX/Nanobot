@@ -58,8 +58,8 @@ _REQUIRED_COLUMNS = {
     ),
     "stores": ("Store", "Type", "Size"),
 }
-_POSITIVE_INTEGER = re.compile(r"[1-9]\d*\Z")
-_MONEY = re.compile(r"-?\d+(?:\.\d{1,2})?\Z")
+_POSITIVE_INTEGER = re.compile(r"[1-9][0-9]*\Z")
+_MONEY = re.compile(r"-?[0-9]+(?:\.[0-9]{1,2})?\Z")
 _MARKDOWN_COLUMNS = tuple(f"MarkDown{index}" for index in range(1, 6))
 
 

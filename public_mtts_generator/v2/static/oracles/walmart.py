@@ -36,9 +36,9 @@ _REQUIRED_COLUMNS = {
 }
 _CONTEXT_KEYS = ("window_start", "window_end", "horizon_start", "horizon_end")
 _MARKDOWN_COLUMNS = tuple(f"MarkDown{index}" for index in range(1, 6))
-_POSITIVE_INTEGER = re.compile(r"[1-9]\d*\Z")
+_POSITIVE_INTEGER = re.compile(r"[1-9][0-9]*\Z")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
-_MONEY = re.compile(r"-?\d+(?:\.\d{1,2})?\Z")
+_MONEY = re.compile(r"-?[0-9]+(?:\.[0-9]{1,2})?\Z")
 _MAX_MONEY_CENTS = 999_999_999_999_999_999
 _MAX_HUGEINT = 2**127 - 1
 _STAGE1_GATE_SCALED = 10 * 10**12

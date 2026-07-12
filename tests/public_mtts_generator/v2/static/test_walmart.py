@@ -419,6 +419,115 @@ def _mutate_csv(raw: Path, role: str, mutate) -> None:
     (frame if mutated is None else mutated).to_csv(path, index=False)
 
 
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("money", "MarkDown1"),
+        ("store", "Store"),
+        ("dept", "Dept"),
+        ("size", "Size"),
+    ],
+)
+def test_walmart_adapter_rejects_unicode_numeric_text(
+    walmart_source: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    case: str,
+    message: str,
+) -> None:
+    from public_mtts_generator.v2.static.datasets.walmart import WalmartAdapter
+
+    if case == "money":
+        _mutate_csv(
+            walmart_source,
+            "features",
+            lambda frame: frame.assign(
+                MarkDown1=frame["MarkDown1"].mask(frame.index == 0, "١.٢٣")
+            ),
+        )
+    elif case == "store":
+        for role in ("stores", "features", "train"):
+            _mutate_csv(
+                walmart_source,
+                role,
+                lambda frame: frame.assign(
+                    Store=frame["Store"].mask(frame["Store"].eq("1"), "1١")
+                ),
+            )
+    elif case == "dept":
+        _mutate_csv(
+            walmart_source,
+            "train",
+            lambda frame: frame.assign(Dept=frame["Dept"].mask(frame.index == 0, "1١")),
+        )
+    elif case == "size":
+        _mutate_csv(
+            walmart_source,
+            "stores",
+            lambda frame: frame.assign(Size=frame["Size"].mask(frame.index == 0, "1١")),
+        )
+    else:  # pragma: no cover
+        raise AssertionError(case)
+    _trust_fixture(monkeypatch, walmart_source)
+
+    adapter = WalmartAdapter(walmart_source)
+    with pytest.raises(ValueError, match=message):
+        adapter.materialize(
+            WALMART_FAMILY,
+            adapter.contexts(WALMART_FAMILY)[0],
+            tmp_path / f"unicode-{case}",
+        )
+
+
+def test_walmart_adapter_accepts_ascii_numeric_leading_zero_money(
+    walmart_source: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from public_mtts_generator.v2.static.datasets.walmart import WalmartAdapter
+
+    _mutate_csv(
+        walmart_source,
+        "features",
+        lambda frame: frame.assign(
+            MarkDown1=frame["MarkDown1"].mask(
+                frame.index == 0, "000000000000000000001.20"
+            )
+        ),
+    )
+    _mutate_csv(
+        walmart_source,
+        "train",
+        lambda frame: frame.assign(
+            Weekly_Sales=frame["Weekly_Sales"].mask(
+                frame.index == 0, "0000000000001.20"
+            )
+        ),
+    )
+    _trust_fixture(monkeypatch, walmart_source)
+
+    adapter = WalmartAdapter(walmart_source)
+    bundle = adapter.materialize(
+        WALMART_FAMILY,
+        adapter.contexts(WALMART_FAMILY)[0],
+        tmp_path / "ascii-leading-zero",
+    )
+    features = pd.read_csv(
+        bundle.bundle_dir / bundle.table_roles["features"],
+        dtype=str,
+        keep_default_na=False,
+    )
+    train = pd.read_csv(
+        bundle.bundle_dir / bundle.table_roles["train"],
+        dtype=str,
+        keep_default_na=False,
+    )
+    assert features.loc[features.index == 0, "MarkDown1"].item() == (
+        "000000000000000000001.20"
+    )
+    assert train.loc[train.index == 0, "Weekly_Sales"].item() == ("0000000000001.20")
+
+
 def test_walmart_adapter_rejects_stores_without_type(
     walmart_source: Path,
     tmp_path: Path,
@@ -1867,3 +1976,62 @@ def test_walmart_pandas_bounds_store_sizes_to_signed_hugeint(tmp_path: Path) -> 
     )
     with pytest.raises(ValueError, match="HUGEINT"):
         execute_walmart_pandas(WALMART_FAMILY, rejected)
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("money", "money"),
+        ("store", "positive integer"),
+        ("dept", "positive integer"),
+        ("size", "positive integer"),
+    ],
+)
+def test_walmart_pandas_rejects_unicode_numeric_text(
+    tmp_path: Path,
+    case: str,
+    message: str,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / f"unicode-{case}")
+    if case == "money":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                MarkDown3=frame["MarkDown3"].mask(frame.index == 0, "١.٢٣")
+            ),
+        )
+    elif case == "store":
+        for role in ("stores", "features", "train"):
+            bundle = _rewrite_walmart_oracle_csv(
+                bundle,
+                role,
+                lambda frame: frame.assign(
+                    Store=frame["Store"].mask(frame["Store"].eq("22"), "1١")
+                ),
+            )
+    elif case == "dept":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "train",
+            lambda frame: frame.assign(
+                Dept=frame["Dept"].mask(frame["Dept"].eq("20"), "9١")
+            ),
+        )
+    elif case == "size":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "stores",
+            lambda frame: frame.assign(
+                Size=frame["Size"].mask(frame["Store"].eq("1"), "1١")
+            ),
+        )
+    else:  # pragma: no cover
+        raise AssertionError(case)
+
+    with pytest.raises(ValueError, match=message):
+        execute_walmart_pandas(WALMART_FAMILY, bundle)
