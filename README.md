@@ -16,7 +16,7 @@
 
 - Public benchmark bootstrap：支持 TS-Skill、TimeSeriesExam、TableBench、BIRD-INTERACT Lite、Exathlon、PetShop 的本地下载、规范化、pool build 和 stratified baseline plan。
 - Public MTTS generator：支持从本地 M5 / Favorita / Olist CSV 生成 program-first multi-table temporal tasks，并作为 `public_mtts` 接入 hybrid pool；是否够难由独立 no-skill calibration 决定，不由 generator 自称。
-- Public MTTS Generator v2/v2.1：保留 M5/Favorita/Olist pilots；当前 static 主线从 Recruit、BDG2、rel-stack 的 6 个 temporal families 生成 30 条 base + 60 variants，以 Pandas + DuckDB dual oracle、metamorphic roundtrip 和 table-necessity checks 保证 gold validity；ordered checkpoints 只进入 evaluator-only gold。
+- Public MTTS Generator v2/v2.1：保留 M5/Favorita/Olist pilots；当前 static 主线从 Recruit、BDG2、rel-stack 的 7 个 temporal families 生成 35 条 base + 70 variants，以 Pandas + DuckDB dual oracle、metamorphic roundtrip 和 table-necessity checks 保证 gold validity；ordered checkpoints 只进入 evaluator-only gold。
 - Hybrid benchmark pool：把 public source 和后续生成的 `private_telecom` benchmark 合并到统一 schema。
 - Baseline runner：可用 `nanobot agent` 跑固定 task slice，使用 manifest-bound lineage 和每题独立 workspace/session，也支持按 `source`、`track`、`ids`、`limit` 过滤。
 - Deterministic evaluator：提供 `numeric`、`raw_json`、`ranked_list`、`interval`、`sql`、`free_form` 等 contract-level scoring 或 `needs_review` 标记。
@@ -281,18 +281,36 @@ proof；完整结果见
 `docs/superpowers/specs/2026-07-10-verifier-guided-mtts-pilot-calibration.md`。
 
 Generator v2.1 的当前主线是新的 static hard-task miner：Recruit、BDG2、
-rel-stack 三个 datasets，各两个 temporal operator，共六个 families。它完整扫描
-48 个 contexts 后统一排名，目标生成 30 个 base tasks（每 family 5 条）和 60 个
-metamorphic variants：
+rel-stack 三个 datasets，共七个 families。BDG2 新增
+`bdg2_weather_shock_recovery_cascade`，因此它有三个 temporal operators；pipeline
+完整扫描 54 个 contexts 后统一排名，目标生成 35 个 base tasks（每 family 5 条）
+和 70 个 metamorphic variants。
+
+Recovery family 在五个 frozen 84-day anchors 上先选 weather shock 和 impacted
+`primaryspaceusage`，再以真正的 first-hitting time 查找首次连续两天回到
+building-specific half-acute threshold 的 `recovery_lag_days`。五个 anchors 是
+`Panther 2016-11-14`、`Panther 2017-08-07`、`Fox 2017-09-11`、
+`Peacock 2017-10-02`、`Fox 2017-04-24`。Agent 只返回 compact 五字段 JSON：
+`shock_date`、`primaryspaceusage`、`building_id`、`recovery_lag_days`、
+`recovery_burden`；完整 trajectory 和 selection evidence 留在 evaluator-only gold。
+
+从 clean commit 生成 formal static35：
 
 ```bash
-python -m public_mtts_generator.v2.static.generate_candidates \
+if test -n "$(git status --porcelain)"; then
+  echo "working tree must be clean" >&2
+  exit 1
+fi
+COMMIT=$(git rev-parse --short=8 HEAD)
+RUN_DATE=$(date +%Y%m%d)
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python \
+  -m public_mtts_generator.v2.static.generate_candidates \
   --dataset-root recruit=/private/tmp/nanobot-benchmark-data/recruit/raw \
   --dataset-root bdg2=/private/tmp/nanobot-benchmark-data/bdg2/raw \
   --dataset-root rel_stack=/private/tmp/nanobot-benchmark-data/rel_stack/db \
   --per-operator 5 \
   --context-timeout-seconds 600 \
-  --output-root /private/tmp/public_mtts_static30_<timestamp>
+  --output-root "/private/tmp/public_mtts_static35_${COMMIT}_${RUN_DATE}"
 ```
 
 该 pipeline 使用 per-context subprocess timeout、Pandas/DuckDB independent
