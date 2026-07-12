@@ -63,6 +63,7 @@ def build_agent_prompt(
     profile_name: str = "baseline",
 ) -> str:
     profile = get_profile(profile_name)
+    profile.require_task(definition.task_name)
     contract = definition.agent_spec()["prediction_contract"]
     baseline_prompt = "\n".join(
         [
@@ -110,6 +111,35 @@ def build_agent_prompt(
                 "first.",
                 "- Once a usable submission exists, stop optional improvements and "
                 "submit the final answer.",
+            ]
+        )
+    if profile.reasoning_guidance:
+        guidance.extend(
+            [
+                "Intervention relational-temporal candidate guidance:",
+                "- Audit point-in-time candidate sources before writing final "
+                "scoring logic: own history, cutoff-bounded era-local active "
+                "destinations, relational-neighbor destinations from schema-valid "
+                "joins, and a cold-start fallback.",
+                "- Use only bounded `SnapshotProvider` / `db_snapshot` tables; "
+                "never use future rows or validation labels.",
+                "- Separate high-recall candidate generation from candidate "
+                "ranking. Tag candidates as own_history, era_local, "
+                "relational_neighbor, and global_fallback when those sources are "
+                "available.",
+                "- Reserve explicit top-k capacity for non-history candidate "
+                "sources before filling remaining positions by score; do not let "
+                "own history or global popularity occupy every slot by "
+                "construction.",
+                "- Rank the candidate union with interpretable signals such as "
+                "frequency, query-relative recency, activity-gap or career-era "
+                "compatibility, time-local destination activity, and "
+                "relational-neighbor support. Treat global popularity only as one "
+                "fallback signal.",
+                "- Run label-free coverage checks for history-rich and "
+                "history-sparse entities, source monopolies, deterministic output, "
+                "and the required shape/dtype/range/uniqueness; then run `python "
+                "submission_preflight.py`.",
             ]
         )
     if not guidance:
@@ -241,6 +271,7 @@ def run_nanobot_authoring(
     command_runner=subprocess.run,
 ) -> AgentResult:
     profile = get_profile(profile_name)
+    profile.require_task(prepared.definition.task_name)
     if workspace.exists() and any(workspace.iterdir()):
         raise ValueError(f"agent workspace is not empty: {workspace}")
     authoring_config_path = _write_authoring_config(config_path, workspace)

@@ -48,6 +48,25 @@ def test_pilot_profile_choices_are_exact() -> None:
     assert tuple(profile_action.choices) == PROFILE_NAMES
 
 
+def test_pilot_accepts_temporal_reasoning_profile_for_circuit_task() -> None:
+    args = build_parser().parse_args(
+        [
+            "pilot",
+            "--tasks",
+            "driver-circuit-compete",
+            "--profile",
+            "relbench_circuit_temporal_reasoning_v1",
+            "--nanobot-config",
+            "config.json",
+            "--run-id",
+            "pilot",
+        ]
+    )
+
+    assert args.tasks == "driver-circuit-compete"
+    assert args.profile == "relbench_circuit_temporal_reasoning_v1"
+
+
 def test_prepare_and_report_subcommands_parse_paths() -> None:
     parser = build_parser()
 

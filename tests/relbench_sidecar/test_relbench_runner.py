@@ -9,13 +9,27 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+import relbench_sidecar.runner as runner_module
 from relbench_sidecar.catalog import get_task_definition
 from relbench_sidecar.prepare import SnapshotProvider
 from relbench_sidecar.runner import build_agent_prompt, run_nanobot_authoring
 
 
-def prepared_task():
-    definition = get_task_definition("driver-position")
+def test_temporal_reasoning_guidance_source_has_no_case_specific_leakage() -> None:
+    source = Path(runner_module.__file__).read_text(encoding="utf-8")
+    forbidden = [
+        "driverId=18",
+        "driverId=24",
+        "driverId=36",
+        "driverId=40",
+        "EVALUATOR_ONLY_case_diagnostics.jsonl",
+    ]
+    assert all(term not in source for term in forbidden)
+
+
+def prepared_task(task_name: str = "driver-position"):
+    definition = get_task_definition(task_name)
+    target_values = [[0, 1]] if definition.task_type == "link_prediction" else [4.0]
     return SimpleNamespace(
         definition=definition,
         provider=SnapshotProvider(
@@ -26,22 +40,24 @@ def prepared_task():
             {
                 "date": [pd.Timestamp("2019-01-01")],
                 "driverId": [1],
-                "position": [4.0],
+                definition.target_col: target_values,
             }
         ),
         validation_input=pd.DataFrame(
             {
                 "date": [pd.Timestamp("2020-01-01")],
-                "driverId": [2],
+                definition.entity_col: [2],
             }
         ),
         validation_target_table=SimpleNamespace(
-            df=pd.DataFrame({"position": [987654.321]})
+            df=pd.DataFrame({definition.target_col: target_values})
         ),
         baseline_score=0.123456789,
         schema={"drivers": {"time_col": None}},
         validation_cutoff=pd.Timestamp("2020-01-01"),
-        num_destination_nodes=None,
+        num_destination_nodes=(
+            12 if definition.task_type == "link_prediction" else None
+        ),
     )
 
 
@@ -190,6 +206,51 @@ def test_stop_profiles_append_minimal_checkpoint_and_stop_guidance(
     assert "stop optional improvements and submit the final answer" in prompt
 
 
+def test_temporal_reasoning_profile_adds_agent_safe_candidate_workflow() -> None:
+    definition = get_task_definition("driver-circuit-compete")
+    baseline = build_agent_prompt(definition)
+    prompt = build_agent_prompt(
+        definition,
+        profile_name="relbench_circuit_temporal_reasoning_v1",
+    )
+    assert prompt.startswith(baseline + "\n")
+    assert "Intervention relational-temporal candidate guidance:" in prompt
+    assert (
+        "Audit point-in-time candidate sources before writing final scoring logic"
+        in prompt
+    )
+    assert "own_history, era_local, relational_neighbor, and global_fallback" in prompt
+    assert "Separate high-recall candidate generation from candidate ranking" in prompt
+    assert "Reserve explicit top-k capacity for non-history candidate sources" in prompt
+    assert "Run label-free coverage checks" in prompt
+    assert "python submission_preflight.py" in prompt
+    forbidden = [
+        "driverId=18",
+        "driverId=24",
+        "driverId=36",
+        "driverId=40",
+        "EVALUATOR_ONLY_case_diagnostics.jsonl",
+        "target circuit",
+        "baseline predictions",
+    ]
+    assert all(term not in prompt for term in forbidden)
+
+
+@pytest.mark.parametrize("task_name", ["driver-position", "driver-dnf"])
+def test_temporal_reasoning_profile_rejects_other_tasks(task_name: str) -> None:
+    with pytest.raises(
+        ValueError,
+        match=(
+            "^RelBench profile relbench_circuit_temporal_reasoning_v1 "
+            f"does not support task {task_name}$"
+        ),
+    ):
+        build_agent_prompt(
+            get_task_definition(task_name),
+            profile_name="relbench_circuit_temporal_reasoning_v1",
+        )
+
+
 @pytest.mark.parametrize(
     ("profile_name", "expects_preflight"),
     [
@@ -197,6 +258,7 @@ def test_stop_profiles_append_minimal_checkpoint_and_stop_guidance(
         ("relbench_contract_guard_v1", True),
         ("relbench_stop_submit_v1", False),
         ("relbench_contract_stop_v1", True),
+        ("relbench_circuit_temporal_reasoning_v1", True),
     ],
 )
 def test_contract_preflight_workspace_files_are_profile_gated(
@@ -217,7 +279,11 @@ def test_contract_preflight_workspace_files_are_profile_gated(
         return subprocess.CompletedProcess(cmd, 0, "ok", "")
 
     result = run_nanobot_authoring(
-        prepared=prepared_task(),
+        prepared=prepared_task(
+            "driver-circuit-compete"
+            if profile_name == "relbench_circuit_temporal_reasoning_v1"
+            else "driver-position"
+        ),
         config_path=write_minimal_config(tmp_path),
         workspace=workspace,
         attempt=1,

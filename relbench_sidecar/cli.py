@@ -669,6 +669,13 @@ def run_pilot(
         run_dir = _contained_path(args.output_root, run_id)
     except (argparse.ArgumentTypeError, ValueError):
         return 1
+    try:
+        profile = get_profile(args.profile)
+        task_names = args.tasks.split(",")
+        for task_name in task_names:
+            profile.require_task(task_name)
+    except ValueError:
+        return 1
     manifest_path = run_dir / "run_manifest.json"
     try:
         config_path = args.nanobot_config.resolve()
@@ -681,9 +688,6 @@ def run_pilot(
             raise FileNotFoundError("Nanobot executable not found")
         if run_dir.exists() and any(run_dir.iterdir()) and not args.resume:
             raise ValueError(f"run directory is not empty: {run_dir}")
-        profile = get_profile(args.profile)
-
-        task_names = args.tasks.split(",")
         prepared_by_task: dict[str, PreparedTask] = {}
         for task_name in task_names:
             definition = get_task_definition(task_name)

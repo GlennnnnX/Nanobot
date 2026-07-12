@@ -299,6 +299,25 @@ def dependencies(loader, author, executor) -> PilotDependencies:
     )
 
 
+def test_temporal_reasoning_profile_rejects_other_task_before_setup(
+    tmp_path: Path,
+) -> None:
+    loader = FakeLoader()
+    author = FakeAuthor()
+    executor = FakeExecutor()
+    args = pilot_args(
+        tmp_path,
+        tasks="driver-dnf",
+        profile="relbench_circuit_temporal_reasoning_v1",
+    )
+
+    assert run_pilot(args, dependencies(loader, author, executor)) == 1
+    assert loader.calls == []
+    assert author.calls == []
+    assert executor.calls == []
+    assert not (args.output_root / args.run_id).exists()
+
+
 def test_prepare_writes_hash_manifest_without_live_relbench(
     tmp_path: Path, capsys
 ) -> None:

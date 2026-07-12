@@ -23,6 +23,7 @@ def test_profile_registry_has_exact_stable_profiles() -> None:
         "relbench_contract_guard_v1",
         "relbench_stop_submit_v1",
         "relbench_contract_stop_v1",
+        "relbench_circuit_temporal_reasoning_v1",
     )
 
     baseline = get_profile("baseline")
@@ -48,6 +49,35 @@ def test_profile_registry_has_exact_stable_profiles() -> None:
     )
     assert combined.contract_guard is True
     assert combined.stop_submit is True
+
+    for profile in (baseline, contract, stop, combined):
+        assert profile.reasoning_guidance is False
+        assert profile.allowed_tasks is None
+        for task_name in (
+            "driver-position",
+            "driver-dnf",
+            "driver-circuit-compete",
+        ):
+            profile.require_task(task_name)
+
+    reasoning = get_profile("relbench_circuit_temporal_reasoning_v1")
+    assert reasoning.skill_cards == (
+        "relbench_contract_guard_v1",
+        "relbench_circuit_temporal_reasoning_v1",
+    )
+    assert reasoning.contract_guard is True
+    assert reasoning.stop_submit is False
+    assert reasoning.reasoning_guidance is True
+    assert reasoning.allowed_tasks == ("driver-circuit-compete",)
+    reasoning.require_task("driver-circuit-compete")
+    with pytest.raises(
+        ValueError,
+        match=(
+            "^RelBench profile relbench_circuit_temporal_reasoning_v1 "
+            "does not support task driver-dnf$"
+        ),
+    ):
+        reasoning.require_task("driver-dnf")
 
 
 def test_profile_is_frozen() -> None:

@@ -12,6 +12,7 @@ PROFILE_NAMES: tuple[str, ...] = (
     "relbench_contract_guard_v1",
     "relbench_stop_submit_v1",
     "relbench_contract_stop_v1",
+    "relbench_circuit_temporal_reasoning_v1",
 )
 
 
@@ -21,6 +22,14 @@ class InterventionProfile:
     skill_cards: tuple[str, ...]
     contract_guard: bool
     stop_submit: bool
+    reasoning_guidance: bool = False
+    allowed_tasks: tuple[str, ...] | None = None
+
+    def require_task(self, task_name: str) -> None:
+        if self.allowed_tasks is not None and task_name not in self.allowed_tasks:
+            raise ValueError(
+                f"RelBench profile {self.name} does not support task {task_name}"
+            )
 
 
 _PROFILES = {
@@ -42,6 +51,17 @@ _PROFILES = {
         ("relbench_contract_guard_v1", "relbench_stop_submit_v1"),
         True,
         True,
+    ),
+    "relbench_circuit_temporal_reasoning_v1": InterventionProfile(
+        "relbench_circuit_temporal_reasoning_v1",
+        (
+            "relbench_contract_guard_v1",
+            "relbench_circuit_temporal_reasoning_v1",
+        ),
+        True,
+        False,
+        reasoning_guidance=True,
+        allowed_tasks=("driver-circuit-compete",),
     ),
 }
 
