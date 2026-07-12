@@ -267,17 +267,23 @@ burden.
 
 ### 5.1 Source boundary
 
-Preferred source is the original Kaggle competition archive:
+The frozen internal source is an authenticated Kaggle Download All bundle for:
 
 ```text
 walmart-recruiting-store-sales-forecasting
 ```
 
-Only `train.csv`, `features.csv`, and `stores.csv` are required. The archive and
-each extracted file remain outside git and receive frozen SHA256 values in the
-source manifest and code trust constants. Competition license/redistribution terms
-must be recorded; generated benchmark artifacts may contain source-shaped slices,
-but the repository must not publish the raw archive.
+The external source manifest records the exact five downloaded component hashes
+and the exact extracted hashes for `train.csv`, `features.csv`, and `stores.csv`.
+Only those three core tables are read or materialized by the generator. All source
+bytes remain outside git.
+
+The three core raw files are byte-identical to the independently obtained Europe
+PMC supplement; that mirror is corroborating evidence only, not the production
+trust root. Source authenticity is sufficient for internal generation, gold audit,
+and hardness mining. Competition rules/license capture and redistribution review
+remain incomplete, so raw data, materialized task rows, and
+formal/headline/public-release artifacts are not approved for publication.
 
 Natural joins are:
 
