@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -7,8 +8,11 @@ import pytest
 from public_mtts_generator.v2.static.generate_candidates import (
     _assert_scorer_contract,
     _parse_args,
+    _registered_runtimes,
     generate_static_candidates,
 )
+from public_mtts_generator.v2.static.pipeline import build_default_runtimes
+from public_mtts_generator.v2.static.registry import DATASET_REGISTRY
 
 
 def _scorer_fixture() -> tuple[dict[str, object], dict[str, object]]:
@@ -80,6 +84,66 @@ def _missing_roots(tmp_path: Path) -> dict[str, Path]:
         "bdg2": tmp_path / "missing-bdg2",
         "rel_stack": tmp_path / "missing-rel-stack",
     }
+
+
+def _default_runtimes(tmp_path: Path):
+    return build_default_runtimes(
+        {
+            "recruit": tmp_path / "recruit",
+            "bdg2": tmp_path / "bdg2",
+            "rel_stack": tmp_path / "rel-stack",
+        }
+    )
+
+
+def test_registered_runtimes_uses_each_dataset_adapter_identity(
+    tmp_path: Path,
+) -> None:
+    runtimes = _default_runtimes(tmp_path)
+    expected_adapters = {
+        runtime.metadata.dataset: runtime.adapter
+        for runtime in runtimes
+    }
+
+    with _registered_runtimes(runtimes):
+        assert set(DATASET_REGISTRY) == {"recruit", "bdg2", "rel_stack"}
+        for dataset, adapter in expected_adapters.items():
+            assert DATASET_REGISTRY[dataset] is adapter
+
+
+def test_registered_runtimes_rejects_conflicting_dataset_adapters(
+    tmp_path: Path,
+) -> None:
+    runtimes = list(_default_runtimes(tmp_path))
+    runtimes[1] = replace(runtimes[1], adapter=object())
+
+    with pytest.raises(ValueError, match="multiple adapters"):
+        with _registered_runtimes(runtimes):
+            pytest.fail("conflicting runtime adapters were accepted")
+
+
+def test_registered_runtimes_rejects_missing_dataset(tmp_path: Path) -> None:
+    runtimes = tuple(
+        runtime
+        for runtime in _default_runtimes(tmp_path)
+        if runtime.metadata.dataset != "rel_stack"
+    )
+
+    with pytest.raises(ValueError, match="exactly"):
+        with _registered_runtimes(runtimes):
+            pytest.fail("missing runtime dataset was accepted")
+
+
+def test_registered_runtimes_rejects_unknown_dataset(tmp_path: Path) -> None:
+    runtimes = _default_runtimes(tmp_path)
+    unknown = replace(
+        runtimes[0],
+        metadata=replace(runtimes[0].metadata, dataset="unknown"),
+    )
+
+    with pytest.raises(ValueError, match="exactly"):
+        with _registered_runtimes((*runtimes, unknown)):
+            pytest.fail("unknown runtime dataset was accepted")
 
 
 def test_preflight_failure_removes_atomic_staging_directory(

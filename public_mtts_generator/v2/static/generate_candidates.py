@@ -349,9 +349,24 @@ def _registered_runtimes(runtimes: Sequence[FamilyRuntime]):
     DATASET_REGISTRY.clear()
     OPERATOR_REGISTRY.clear()
     try:
-        register_recruit(runtimes[0].adapter)
-        register_bdg2(runtimes[2].adapter)
-        register_rel_stack(runtimes[4].adapter)
+        adapters_by_dataset: dict[str, Any] = {}
+        for runtime in runtimes:
+            dataset = runtime.metadata.dataset
+            if (
+                dataset in adapters_by_dataset
+                and adapters_by_dataset[dataset] is not runtime.adapter
+            ):
+                raise ValueError(f"{dataset}: runtimes use multiple adapters")
+            adapters_by_dataset[dataset] = runtime.adapter
+        expected = {"recruit", "bdg2", "rel_stack"}
+        if set(adapters_by_dataset) != expected:
+            raise ValueError(
+                "runtime datasets must contain exactly: "
+                + ", ".join(sorted(expected))
+            )
+        register_recruit(adapters_by_dataset["recruit"])
+        register_bdg2(adapters_by_dataset["bdg2"])
+        register_rel_stack(adapters_by_dataset["rel_stack"])
         yield
     finally:
         DATASET_REGISTRY.clear()

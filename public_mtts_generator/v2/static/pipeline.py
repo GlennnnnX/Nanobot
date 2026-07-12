@@ -24,6 +24,8 @@ from public_mtts_generator.v2.static.operators.bdg2 import (
     BDG2_LOAD_SHAPE_METADATA,
     BDG2_POST_SHOCK_DEVIATION,
     BDG2_POST_SHOCK_METADATA,
+    BDG2_RECOVERY_METADATA,
+    BDG2_WEATHER_SHOCK_RECOVERY,
     bdg2_question,
 )
 from public_mtts_generator.v2.static.operators.recruit import (
@@ -86,6 +88,10 @@ PRODUCTION_EXECUTORS: dict[str, ExecutorPair] = {
         execute_bdg2_pandas,
         execute_bdg2_duckdb,
     ),
+    BDG2_WEATHER_SHOCK_RECOVERY: ExecutorPair(
+        execute_bdg2_pandas,
+        execute_bdg2_duckdb,
+    ),
     REL_STACK_ORDERED_LIFECYCLE: ExecutorPair(
         execute_rel_stack_pandas,
         execute_rel_stack_duckdb,
@@ -102,6 +108,7 @@ PRODUCTION_METADATA = {
     RECRUIT_HOLIDAY_LEADTIME: RECRUIT_HOLIDAY_LEADTIME_METADATA,
     BDG2_POST_SHOCK_DEVIATION: BDG2_POST_SHOCK_METADATA,
     BDG2_LOAD_SHAPE_DIVERGENCE: BDG2_LOAD_SHAPE_METADATA,
+    BDG2_WEATHER_SHOCK_RECOVERY: BDG2_RECOVERY_METADATA,
     REL_STACK_ORDERED_LIFECYCLE: REL_STACK_ORDERED_LIFECYCLE_METADATA,
     REL_STACK_COMPETING_OUTCOME: REL_STACK_COMPETING_OUTCOME_METADATA,
 }
@@ -149,6 +156,12 @@ def build_default_runtimes(
         ),
         (
             BDG2_LOAD_SHAPE_METADATA,
+            bdg2,
+            bdg2_question,
+            "frozen_calibrated_anchor_pool",
+        ),
+        (
+            BDG2_RECOVERY_METADATA,
             bdg2,
             bdg2_question,
             "frozen_calibrated_anchor_pool",

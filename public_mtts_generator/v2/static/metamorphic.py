@@ -20,6 +20,8 @@ from public_mtts_generator.v2.static.operators.bdg2 import (
     BDG2_LOAD_SHAPE_METADATA,
     BDG2_POST_SHOCK_DEVIATION,
     BDG2_POST_SHOCK_METADATA,
+    BDG2_RECOVERY_METADATA,
+    BDG2_WEATHER_SHOCK_RECOVERY,
 )
 from public_mtts_generator.v2.static.operators.recruit import (
     RECRUIT_CROSS_PLATFORM,
@@ -40,6 +42,7 @@ SHIFT_DAYS_BY_FAMILY = {
     RECRUIT_HOLIDAY_LEADTIME: RECRUIT_HOLIDAY_LEADTIME_METADATA.date_shift_days,
     BDG2_POST_SHOCK_DEVIATION: BDG2_POST_SHOCK_METADATA.date_shift_days,
     BDG2_LOAD_SHAPE_DIVERGENCE: BDG2_LOAD_SHAPE_METADATA.date_shift_days,
+    BDG2_WEATHER_SHOCK_RECOVERY: BDG2_RECOVERY_METADATA.date_shift_days,
     REL_STACK_ORDERED_LIFECYCLE: (
         REL_STACK_ORDERED_LIFECYCLE_METADATA.date_shift_days
     ),
@@ -65,6 +68,10 @@ _TEMPORAL_COLUMNS = {
         "weather": ("timestamp",),
     },
     BDG2_LOAD_SHAPE_DIVERGENCE: {
+        "electricity": ("timestamp",),
+        "weather": ("timestamp",),
+    },
+    BDG2_WEATHER_SHOCK_RECOVERY: {
         "electricity": ("timestamp",),
         "weather": ("timestamp",),
     },
@@ -96,6 +103,7 @@ _CONTEXT_DATE_FIELDS = {
     ),
     BDG2_POST_SHOCK_DEVIATION: ("start", "end"),
     BDG2_LOAD_SHAPE_DIVERGENCE: ("start", "end"),
+    BDG2_WEATHER_SHOCK_RECOVERY: ("start", "end"),
     REL_STACK_ORDERED_LIFECYCLE: ("start", "end"),
     REL_STACK_COMPETING_OUTCOME: ("start", "end"),
 }
@@ -108,6 +116,10 @@ _DIAGNOSTIC_DATE_FIELDS = {
         "horizon_end_exclusive",
     ),
     BDG2_LOAD_SHAPE_DIVERGENCE: (
+        "horizon_start",
+        "horizon_end_exclusive",
+    ),
+    BDG2_WEATHER_SHOCK_RECOVERY: (
         "horizon_start",
         "horizon_end_exclusive",
     ),
@@ -461,6 +473,8 @@ def normalize_shifted_oracle_run(
             runner_up_key, (1,), days=inverse_days
         )
     elif family == BDG2_POST_SHOCK_DEVIATION:
+        _shift_required_fields(answer, ("shock_date",), days=inverse_days)
+    elif family == BDG2_WEATHER_SHOCK_RECOVERY:
         _shift_required_fields(answer, ("shock_date",), days=inverse_days)
     elif family == BDG2_LOAD_SHAPE_DIVERGENCE:
         _shift_required_fields(

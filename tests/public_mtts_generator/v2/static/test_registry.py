@@ -219,3 +219,19 @@ def test_register_operator_rejects_invalid_metadata(
 
     with pytest.raises(ValueError, match=message):
         register_operator(metadata)
+
+
+def test_bdg2_recovery_metadata_is_in_the_closed_production_maps() -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_RECOVERY_METADATA,
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.pipeline import (
+        PRODUCTION_EXECUTORS,
+        PRODUCTION_METADATA,
+    )
+
+    assert PRODUCTION_METADATA[BDG2_WEATHER_SHOCK_RECOVERY] is (
+        BDG2_RECOVERY_METADATA
+    )
+    assert set(PRODUCTION_METADATA) == set(PRODUCTION_EXECUTORS)

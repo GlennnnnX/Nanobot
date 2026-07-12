@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import pyarrow as pa
@@ -17,6 +18,7 @@ from public_mtts_generator.v2.static.metamorphic import (
 from public_mtts_generator.v2.static.operators.bdg2 import (
     BDG2_LOAD_SHAPE_DIVERGENCE,
     BDG2_POST_SHOCK_DEVIATION,
+    BDG2_WEATHER_SHOCK_RECOVERY,
 )
 from public_mtts_generator.v2.static.operators.recruit import (
     RECRUIT_CROSS_PLATFORM,
@@ -25,6 +27,12 @@ from public_mtts_generator.v2.static.operators.recruit import (
 from public_mtts_generator.v2.static.operators.rel_stack import (
     REL_STACK_COMPETING_OUTCOME,
     REL_STACK_ORDERED_LIFECYCLE,
+)
+from public_mtts_generator.v2.static.pipeline import oracle_run_to_payload
+from tests.public_mtts_generator.v2.static.test_bdg2 import (
+    _materialize_recovery_fixture,
+    _trust_fixture,
+    _write_bdg2_fixture,
 )
 
 
@@ -217,7 +225,11 @@ def test_recruit_time_shift_moves_explicit_dates_and_hardlinks_dimensions(
 
 @pytest.mark.parametrize(
     "family",
-    [BDG2_POST_SHOCK_DEVIATION, BDG2_LOAD_SHAPE_DIVERGENCE],
+    [
+        BDG2_POST_SHOCK_DEVIATION,
+        BDG2_LOAD_SHAPE_DIVERGENCE,
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    ],
 )
 def test_bdg2_time_shift_moves_hourly_facts_and_context_only(
     tmp_path: Path,
@@ -426,6 +438,18 @@ def _run(
             },
         ),
         (
+            BDG2_WEATHER_SHOCK_RECOVERY,
+            _run(
+                {
+                    "shock_date": "2018-01-01",
+                    "candidate_relation_sha256": "shifted-relation-hash",
+                },
+                ("Office", "Fox_meter_05"),
+                ("Office", "Fox_meter_06"),
+            ),
+            {"shock_date": "2017-01-02"},
+        ),
+        (
             REL_STACK_ORDERED_LIFECYCLE,
             _run(
                 {
@@ -528,6 +552,174 @@ def test_inverse_oracle_normalization_is_explicit_per_family(
     else:
         assert normalized.winner_key == shifted.winner_key
         assert normalized.runner_up_key == shifted.runner_up_key
+
+
+def _without_hash_fields(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _without_hash_fields(item)
+            for key, item in value.items()
+            if not key.endswith("_sha256")
+        }
+    if isinstance(value, list):
+        return [_without_hash_fields(item) for item in value]
+    return value
+
+
+def test_bdg2_recovery_shuffle_and_date_shift_preserve_semantics(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import public_mtts_generator.v2.static.oracles.bdg2_recovery as recovery_oracle
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    source = _write_bdg2_fixture(tmp_path / "bdg2")
+    _trust_fixture(monkeypatch, source)
+    bundle = _materialize_recovery_fixture(
+        source,
+        tmp_path / "recovery-base",
+    )
+    captured_relations: list[list[dict[str, Any]]] = []
+    serializer = recovery_oracle.recovery_relation_ndjson_fixed12_v1
+
+    def capture_relation(rows: Any) -> tuple[bytes, str]:
+        materialized = [dict(row) for row in rows]
+        captured_relations.append(materialized)
+        return serializer(materialized)
+
+    with monkeypatch.context() as capture_patch:
+        capture_patch.setattr(
+            recovery_oracle,
+            "recovery_relation_ndjson_fixed12_v1",
+            capture_relation,
+        )
+        base = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    base_relation = captured_relations.pop()
+    assert_oracle_runs_match(
+        base,
+        execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle),
+    )
+
+    shuffled_bundle = shuffle_bundle_rows(
+        bundle,
+        tmp_path / "recovery-shuffled",
+        seed=917,
+    )
+    shuffled = execute_bdg2_pandas(
+        BDG2_WEATHER_SHOCK_RECOVERY,
+        shuffled_bundle,
+    )
+    assert_oracle_runs_match(
+        shuffled,
+        execute_bdg2_duckdb(
+            BDG2_WEATHER_SHOCK_RECOVERY,
+            shuffled_bundle,
+        ),
+    )
+    assert shuffled.full_answer == base.full_answer
+    assert shuffled.candidate_relation_sha256 == base.candidate_relation_sha256
+
+    shifted_bundle = shift_bundle_dates(
+        BDG2_WEATHER_SHOCK_RECOVERY,
+        bundle,
+        tmp_path / "recovery-shifted",
+    )
+    shift = pd.Timedelta(days=364)
+    for field in ("start", "end"):
+        assert pd.Timestamp(shifted_bundle.context[field]) == (
+            pd.Timestamp(bundle.context[field]) + shift
+        )
+    for field in ("horizon_start", "horizon_end_exclusive"):
+        assert pd.Timestamp(shifted_bundle.diagnostics[field]) == (
+            pd.Timestamp(bundle.diagnostics[field]) + shift
+        )
+    for role in ("electricity", "weather"):
+        original_timestamps = pd.to_datetime(
+            pd.read_csv(bundle.bundle_dir / bundle.table_roles[role])["timestamp"]
+        )
+        shifted_timestamps = pd.to_datetime(
+            pd.read_csv(
+                shifted_bundle.bundle_dir / shifted_bundle.table_roles[role]
+            )["timestamp"]
+        )
+        assert (shifted_timestamps - original_timestamps).eq(shift).all()
+
+    with monkeypatch.context() as capture_patch:
+        capture_patch.setattr(
+            recovery_oracle,
+            "recovery_relation_ndjson_fixed12_v1",
+            capture_relation,
+        )
+        shifted = execute_bdg2_pandas(
+            BDG2_WEATHER_SHOCK_RECOVERY,
+            shifted_bundle,
+        )
+    shifted_relation = captured_relations.pop()
+    assert_oracle_runs_match(
+        shifted,
+        execute_bdg2_duckdb(
+            BDG2_WEATHER_SHOCK_RECOVERY,
+            shifted_bundle,
+        ),
+    )
+
+    assert pd.Timestamp(shifted.full_answer["shock_date"]) == (
+        pd.Timestamp(base.full_answer["shock_date"]) + shift
+    )
+    for field in (
+        "primaryspaceusage",
+        "building_id",
+        "recovery_lag_days",
+        "recovery_burden",
+        "winner_residuals",
+    ):
+        assert shifted.full_answer[field] == base.full_answer[field]
+
+    base_by_entity = {
+        (row["primaryspaceusage"], row["building_id"]): row
+        for row in base_relation
+    }
+    shifted_by_entity = {
+        (row["primaryspaceusage"], row["building_id"]): row
+        for row in shifted_relation
+    }
+    assert set(shifted_by_entity) == set(base_by_entity)
+    for entity, base_row in base_by_entity.items():
+        shifted_row = shifted_by_entity[entity]
+        assert pd.Timestamp(shifted_row["shock_date"]) == (
+            pd.Timestamp(base_row["shock_date"]) + shift
+        )
+        assert {
+            key: value
+            for key, value in shifted_row.items()
+            if key != "shock_date"
+        } == {
+            key: value
+            for key, value in base_row.items()
+            if key != "shock_date"
+        }
+
+    assert shifted.candidate_relation_sha256 != base.candidate_relation_sha256
+    assert shifted.full_answer["candidate_relation_sha256"] != (
+        base.full_answer["candidate_relation_sha256"]
+    )
+    normalized = normalize_shifted_oracle_run(
+        BDG2_WEATHER_SHOCK_RECOVERY,
+        shifted,
+    )
+    assert normalized.candidate_relation_sha256 == (
+        shifted.candidate_relation_sha256
+    )
+    assert normalized.full_answer["candidate_relation_sha256"] == (
+        shifted.full_answer["candidate_relation_sha256"]
+    )
+    assert _without_hash_fields(oracle_run_to_payload(normalized)) == (
+        _without_hash_fields(oracle_run_to_payload(base))
+    )
 
 
 def test_metamorphic_helpers_reject_unknown_family_and_existing_output(

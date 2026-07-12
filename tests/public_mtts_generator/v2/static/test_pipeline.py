@@ -16,6 +16,8 @@ from public_mtts_generator.v2.static.contracts import MaterializedBundle, Oracle
 from public_mtts_generator.v2.static.operators.bdg2 import (
     BDG2_LOAD_SHAPE_DIVERGENCE,
     BDG2_POST_SHOCK_DEVIATION,
+    BDG2_RECOVERY_METADATA,
+    BDG2_WEATHER_SHOCK_RECOVERY,
 )
 from public_mtts_generator.v2.static.operators.recruit import (
     RECRUIT_CROSS_PLATFORM,
@@ -178,12 +180,13 @@ def test_bundle_wire_roundtrip_preserves_path_and_nested_data(tmp_path: Path) ->
     assert bundle_from_payload(json.loads(json.dumps(payload))) == bundle
 
 
-def test_production_executor_registry_is_closed_to_exactly_six_families() -> None:
+def test_production_executor_registry_is_closed_to_exactly_seven_families() -> None:
     assert set(PRODUCTION_EXECUTORS) == {
         RECRUIT_CROSS_PLATFORM,
         RECRUIT_HOLIDAY_LEADTIME,
         BDG2_POST_SHOCK_DEVIATION,
         BDG2_LOAD_SHAPE_DIVERGENCE,
+        BDG2_WEATHER_SHOCK_RECOVERY,
         REL_STACK_ORDERED_LIFECYCLE,
         REL_STACK_COMPETING_OUTCOME,
     }
@@ -200,13 +203,21 @@ def test_default_runtimes_share_one_adapter_per_dataset_and_label_pools(
         }
     )
 
-    assert len(runtimes) == 6
+    assert len(runtimes) == 7
     assert runtimes[0].adapter is runtimes[1].adapter
-    assert runtimes[2].adapter is runtimes[3].adapter
-    assert runtimes[4].adapter is runtimes[5].adapter
+    assert runtimes[2].adapter is runtimes[3].adapter is runtimes[4].adapter
+    assert runtimes[5].adapter is runtimes[6].adapter
+    recovery_runtimes = [
+        runtime
+        for runtime in runtimes
+        if runtime.family == BDG2_WEATHER_SHOCK_RECOVERY
+    ]
+    assert len(recovery_runtimes) == 1
+    assert recovery_runtimes[0].metadata is BDG2_RECOVERY_METADATA
     assert [runtime.context_pool_policy for runtime in runtimes] == [
         "enumerated_recipe_pool",
         "enumerated_recipe_pool",
+        "frozen_calibrated_anchor_pool",
         "frozen_calibrated_anchor_pool",
         "frozen_calibrated_anchor_pool",
         "frozen_calibrated_anchor_pool",
@@ -256,6 +267,29 @@ def test_validate_worker_job_rejects_unknown_family(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="family"):
         validate_worker_job(job)
+
+
+def test_validate_worker_job_accepts_bdg2_recovery_family(tmp_path: Path) -> None:
+    bundle_dir = tmp_path / "recovery-bundle"
+    bundle_dir.mkdir()
+    bundle = MaterializedBundle(
+        context={
+            "site_id": "Fox",
+            "start": "2017-09-11",
+            "end": "2017-12-04",
+        },
+        table_roles={
+            "electricity": "electricity.csv",
+            "metadata": "metadata.csv",
+            "weather": "weather.csv",
+        },
+        diagnostics={"horizon_start": "2017-09-11"},
+        bundle_dir=bundle_dir,
+    )
+
+    job = build_worker_job(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+    assert validate_worker_job(job) == job
 
 
 def test_validate_worker_job_rejects_missing_required_role(tmp_path: Path) -> None:
