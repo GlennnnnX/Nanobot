@@ -297,6 +297,8 @@ Sidecar 提供五个 immutable profile：
 
 `relbench_circuit_temporal_reasoning_v1` 的 task boundary 是 fail closed：对任何非 `driver-circuit-compete` task，runner 都会在 agent authoring 前拒绝运行。这张 reasoning card 来自对三条真实 trajectory 的人工审阅，只归纳可复用的 candidate workflow；不包含 case answer、evaluator diagnostics 或可执行 prediction helper，也不会修改 official evaluator。每次切换到该 profile 都必须使用新 `run_id`，以便和固定 comparator 保持可追溯的受控对照。
 
+该 profile 的正式 3-attempt 结果是 **experimental negative result**：MAP 为 `0.458730 / 0.293823 / 0.700390`，只有 1/3 超过预注册 hard threshold，median MAP 从 comparator 的 `0.671248` 降至 `0.458730`，四个 recurrent zero-hit cases 也没有减少。它只能作为 negative control 和复现实验保留，**do not promote as an effective skill**。完整指标、trajectory audit、leakage verdict 和失败原因见 [`docs/experiments/2026-07-12-relbench-circuit-temporal-reasoning-v1.md`](docs/experiments/2026-07-12-relbench-circuit-temporal-reasoning-v1.md)。
+
 Contract preflight 只读取 agent workspace 内的 `task_spec.json`、`schema.json`、`train_table.parquet`、`validation_queries.parquet`、`development_database/*.parquet`、`preflight_contract.json` 和 agent-authored `submission.py`。它只在第一个 validation seed-time query 上调用现有 `fit` / `predict` 并验证 shape、dtype、range、width 和 ids；不读取 validation labels、不调用 official evaluator，也不修改 submission。
 
 Timeout salvage 只适用于启用 stop-submit 的 profile：如果 Nanobot 超时，但 workspace root 已有 UTF-8、Python compile-valid 的 `submission.py`，Sidecar 记录 `agent_timed_out=true`、`submission_salvaged=true`，然后把原文件送入既有 isolated execution、prediction contract 和 official evaluator。Sidecar 不补写、不修复、不执行代码来决定 salvage；文件缺失或 syntax-invalid 时仍为 `agent_timeout`。因此 salvaged-and-scored attempt 同时计入 timeout、salvage 和 scored delivery metrics。
