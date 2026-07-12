@@ -122,6 +122,10 @@ source、operator、episode 与 task identity，用它检查 semantic regenerati
 - 每个 required role 缺失时，两个 executors 都拒绝；
 - CSV/Parquet deterministic row shuffle 后完整 `OracleRun` 不变；
 - family-specific global date shift 后 semantic answer inverse-normalize 回 base；
+- CSV date shift 仅对整列严格匹配 `YYYY-MM-DD` 或 `YYYY-MM-DD HH:MM:SS`
+  使用 byte-equivalent vectorized formatting；naive `T`、fractional seconds 与
+  `Z` suffix 保留 scalar fallback，blank 与 numeric timezone offset 显式拒绝，且仍
+  执行 physical forward/inverse roundtrip；
 - 再反向 shift 后完整 answer、winner/runner、margin 与 relation hash 全部恢复。
 
 `per_operator=5` 时输出固定为 40 条 base、80 条 variants，并将两者分开写入四个

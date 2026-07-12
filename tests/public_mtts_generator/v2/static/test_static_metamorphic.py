@@ -349,6 +349,159 @@ def test_recruit_time_shift_moves_explicit_dates_and_hardlinks_dimensions(
     assert os.stat(source_dimension).st_ino == os.stat(shifted_dimension).st_ino
 
 
+def test_shift_csv_vectorizes_production_formats_and_roundtrips_exact_bytes(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.csv"
+    shifted = tmp_path / "shifted.csv"
+    roundtrip = tmp_path / "roundtrip.csv"
+    source.write_text(
+        "date,stamp,value\n"
+        "2017-01-02,2017-01-02 12:30:00,001\n"
+        "2017-01-03,2017-01-03 00:00:00,002\n",
+        encoding="utf-8",
+    )
+
+    def fail_scalar_path(*_args: object) -> object:
+        raise AssertionError("production formats must use the vectorized path")
+
+    monkeypatch.setattr(
+        metamorphic,
+        "_format_shifted_csv_value",
+        fail_scalar_path,
+    )
+
+    metamorphic._shift_csv(
+        source,
+        shifted,
+        columns=("date", "stamp"),
+        days=364,
+    )
+    assert shifted.read_bytes() == (
+        b"date,stamp,value\n"
+        b"2018-01-01,2018-01-01 12:30:00,001\n"
+        b"2018-01-02,2018-01-02 00:00:00,002\n"
+    )
+
+    metamorphic._shift_csv(
+        shifted,
+        roundtrip,
+        columns=("date", "stamp"),
+        days=-364,
+    )
+    assert roundtrip.read_bytes() == source.read_bytes()
+
+
+def test_shift_csv_preserves_scalar_fallback_formats(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.csv"
+    shifted = tmp_path / "shifted.csv"
+    source.write_text(
+        "timestamp_t,timestamp_fraction,timestamp_z\n"
+        "2017-01-02T12:30:00,2017-01-02 12:30:00.123,2017-01-02T12:30:00Z\n",
+        encoding="utf-8",
+    )
+    scalar = metamorphic._format_shifted_csv_value
+    observed: list[str] = []
+
+    def track_scalar_path(raw: object, timestamp: pd.Timestamp) -> object:
+        observed.append(str(raw))
+        return scalar(raw, timestamp)
+
+    monkeypatch.setattr(
+        metamorphic,
+        "_format_shifted_csv_value",
+        track_scalar_path,
+    )
+
+    metamorphic._shift_csv(
+        source,
+        shifted,
+        columns=("timestamp_t", "timestamp_fraction", "timestamp_z"),
+        days=1,
+    )
+
+    assert observed == [
+        "2017-01-02T12:30:00",
+        "2017-01-02 12:30:00.123",
+        "2017-01-02T12:30:00Z",
+    ]
+    assert shifted.read_bytes() == (
+        b"timestamp_t,timestamp_fraction,timestamp_z\n"
+        b"2017-01-03T12:30:00,2017-01-03 12:30:00.123,2017-01-03T12:30:00Z\n"
+    )
+
+
+def test_shift_csv_mixed_naive_column_uses_scalar_path_for_every_row(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.csv"
+    shifted = tmp_path / "shifted.csv"
+    source.write_text(
+        "timestamp\n"
+        "2017-01-02\n"
+        "2017-01-02 12:30:00\n"
+        "2017-01-02T12:30:00.123\n",
+        encoding="utf-8",
+    )
+    scalar = metamorphic._format_shifted_csv_value
+    observed: list[str] = []
+
+    def track_scalar_path(raw: object, timestamp: pd.Timestamp) -> object:
+        observed.append(str(raw))
+        return scalar(raw, timestamp)
+
+    monkeypatch.setattr(
+        metamorphic,
+        "_format_shifted_csv_value",
+        track_scalar_path,
+    )
+
+    metamorphic._shift_csv(source, shifted, columns=("timestamp",), days=1)
+
+    assert observed == [
+        "2017-01-02",
+        "2017-01-02 12:30:00",
+        "2017-01-02T12:30:00.123",
+    ]
+    assert shifted.read_bytes() == (
+        b"timestamp\n"
+        b"2017-01-03\n"
+        b"2017-01-03 12:30:00\n"
+        b"2017-01-03T12:30:00.123\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("raw", "error"),
+    [
+        ("", "blank timestamp"),
+        ("2017-01-02 12:30:00+08:00", "numeric timezone offset"),
+        ("2017-01-02 12:30:00+0800", "numeric timezone offset"),
+        ("2017-01-02T12:30:00+08", "numeric timezone offset"),
+    ],
+)
+def test_shift_csv_rejects_unsupported_temporal_text(
+    tmp_path: Path,
+    raw: str,
+    error: str,
+) -> None:
+    source = tmp_path / "source.csv"
+    source.write_text(f"timestamp,value\n{raw},1\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=error):
+        metamorphic._shift_csv(
+            source,
+            tmp_path / "shifted.csv",
+            columns=("timestamp",),
+            days=1,
+        )
+
+
 @pytest.mark.parametrize(
     "family",
     [

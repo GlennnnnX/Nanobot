@@ -368,6 +368,15 @@ baseline 默认混入 metamorphic duplicates。Recruit 的 context pool 是
 Gold-validity 自动通过后仍需跑 no-skill baseline 和三次 stable-hard admission；
 不能直接把 40 条都当成 hard set。详细 contract 与 artifact 说明见
 `public_mtts_generator/v2/README.md`。
+
+CSV `date_shift` 对整列严格匹配 `YYYY-MM-DD` 或
+`YYYY-MM-DD HH:MM:SS` 时使用 vectorized formatter；其他 timestamp 形式仍走
+原 scalar formatter。当前 contract 支持 naive `T` separator、fractional seconds
+和 `Z` suffix；blank timestamp 与 numeric timezone offset 会显式拒绝，避免静默改写。
+这个优化只替换等价字符串生成，不跳过 physical forward shift、inverse roundtrip
+或 dual-oracle validation；regression tests 固定 fast path、mixed-format fallback
+与 exact byte roundtrip。
+
 首轮使用 `hybrid_benchmark.scripts.select_stable_hard repeat-queue` 排除
 pass、runner/provider 和 contract-only failures；三次 fresh baseline 后使用
 `select` 子命令核对 manifest/evaluator/task/input/model/config/prompt/skill

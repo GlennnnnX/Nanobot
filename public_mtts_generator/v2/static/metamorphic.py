@@ -150,6 +150,10 @@ _DIAGNOSTIC_DATE_FIELDS = {
 }
 
 _DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_SECOND_SPACE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
+_NUMERIC_TZ_OFFSET = re.compile(
+    r"(?:T| )\d{2}:\d{2}:\d{2}(?:\.\d+)?[+-]\d{2}(?::?\d{2})?$"
+)
 _FRACTION = re.compile(r"\.(\d+)")
 
 
@@ -271,12 +275,26 @@ def _shift_csv(
     delta = pd.Timedelta(days=days)
     for column in columns:
         raw = frame[column]
+        if raw.str.strip().eq("").any():
+            raise ValueError(
+                f"temporal CSV {source.name} column {column} contains blank timestamp"
+            )
+        if raw.str.contains(_NUMERIC_TZ_OFFSET.pattern, regex=True).any():
+            raise ValueError(
+                f"temporal CSV {source.name} column {column} contains unsupported "
+                "numeric timezone offset"
+            )
         parsed = pd.to_datetime(raw, errors="raise", format="mixed")
         shifted = parsed + delta
-        frame[column] = [
-            _format_shifted_csv_value(value, timestamp)
-            for value, timestamp in zip(raw, shifted, strict=True)
-        ]
+        if not raw.empty and raw.str.fullmatch(_DATE_ONLY.pattern).all():
+            frame[column] = shifted.dt.strftime("%Y-%m-%d")
+        elif not raw.empty and raw.str.fullmatch(_SECOND_SPACE.pattern).all():
+            frame[column] = shifted.dt.strftime("%Y-%m-%d %H:%M:%S")
+        else:
+            frame[column] = [
+                _format_shifted_csv_value(value, timestamp)
+                for value, timestamp in zip(raw, shifted, strict=True)
+            ]
     frame.to_csv(target, index=False)
 
 
