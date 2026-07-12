@@ -411,7 +411,7 @@ def test_bdg2_recovery_contexts_and_reserve_are_frozen(
     contexts = adapter.contexts(BDG2_WEATHER_SHOCK_RECOVERY)
     assert [(row["site_id"], row["start"]) for row in contexts] == [
         ("Panther", "2016-11-14"),
-        ("Panther", "2017-06-26"),
+        ("Panther", "2017-08-07"),
         ("Fox", "2017-09-11"),
         ("Peacock", "2017-10-02"),
         ("Fox", "2017-04-24"),
@@ -419,8 +419,8 @@ def test_bdg2_recovery_contexts_and_reserve_are_frozen(
     assert contexts == list(BDG2_RECOVERY_CONTEXTS)
     assert BDG2_RECOVERY_RESERVE_CONTEXT == {
         "site_id": "Panther",
-        "start": "2017-08-07",
-        "end": "2017-10-30",
+        "start": "2017-06-26",
+        "end": "2017-09-18",
         "timestamp_interpretation": "nominal_local",
     }
     scanned = adapter.scan_contexts(BDG2_WEATHER_SHOCK_RECOVERY)
@@ -954,6 +954,75 @@ def test_bdg2_recovery_dual_oracles_agree(
     )
     assert duckdb_run.candidate_count == 25
     assert duckdb_run.full_answer["selected_group_recovery_count"] == 4
+
+
+def test_bdg2_recovery_duckdb_numeric_contract_matches_python_fixed12() -> None:
+    import duckdb
+
+    from public_mtts_generator.v2.static.oracles.bdg2_recovery import (
+        _install_duckdb_numeric_contract,
+    )
+
+    connection = duckdb.connect()
+    try:
+        _install_duckdb_numeric_contract(connection)
+        values = [
+            0.0932830157295,
+            0.1132031434815,
+            -0.1736544636095,
+            7.4378291666665,
+        ]
+        rounded = connection.execute(
+            """
+            SELECT recovery_fixed12(value)
+            FROM UNNEST(?) AS source(value)
+            """,
+            [values],
+        ).fetchall()
+        aggregate = connection.execute(
+            """
+            SELECT recovery_fixed12(FAVG(value))
+            FROM UNNEST(?) AS source(value)
+            """,
+            [[5.998675, 8.506020833333, 10.3654875, 7.294833333333]],
+        ).fetchone()[0]
+    finally:
+        connection.close()
+
+    assert [row[0] for row in rounded] == [
+        0.093283015729,
+        0.113203143481,
+        -0.173654463609,
+        7.437829166666,
+    ]
+    assert aggregate == 8.041254166666
+
+
+def test_bdg2_recovery_dual_oracles_handle_context_all_null_meter_column(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _materialize_recovery_fixture(
+        bdg2_source, tmp_path / "recovery-all-null-meter-bundle"
+    )
+    electricity_path = bundle.bundle_dir / bundle.table_roles["electricity"]
+    electricity = pd.read_csv(electricity_path)
+    electricity["Fox_meter_30"] = float("nan")
+    electricity.to_csv(electricity_path, index=False)
+
+    primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    oracle = execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+    assert_oracle_runs_match(primary, oracle)
+    assert primary.winner_key == ("Office", "Fox_meter_05")
 
 
 def test_bdg2_recovery_missing_positive_reference_rejects_only_building(
@@ -1707,3 +1776,194 @@ def test_bdg2_real_fox_load_shape_golden_hash(tmp_path: Path) -> None:
     assert primary.candidate_relation_sha256 == (
         "3dc056c607faf02e944dc5aa9237f52357bb4eb5687f09c2cb3c42952921f0b2"
     )
+
+
+@pytest.mark.skipif(
+    not os.environ.get("BDG2_REAL_DATA_ROOT"),
+    reason="set BDG2_REAL_DATA_ROOT for the frozen real-data golden regression",
+)
+def test_bdg2_real_recovery_calibrated_contexts(tmp_path: Path) -> None:
+    from public_mtts_generator.v2.static.datasets.bdg2 import BDG2Adapter
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_RECOVERY_METADATA,
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    expected = [
+        {
+            "context": ("Panther", "2016-11-14"),
+            "visible_answer": {
+                "shock_date": "2017-01-08",
+                "primaryspaceusage": "Lodging/residential",
+                "building_id": "Panther_lodging_Awilda",
+                "recovery_lag_days": 5,
+                "recovery_burden": 2.297628451582,
+            },
+            "candidate_count": 60,
+            "impact_group_count": 3,
+            "selected_group_recovery_count": 13,
+            "stage1_winner_key": "Lodging/residential",
+            "stage1_runner_up_key": "Education",
+            "stage1_margin": 0.091251676563,
+            "winner_key": (
+                "Lodging/residential",
+                "Panther_lodging_Awilda",
+            ),
+            "runner_up_key": (
+                "Lodging/residential",
+                "Panther_lodging_Fausto",
+            ),
+            "winner_margin": 1.0,
+            "candidate_relation_sha256": (
+                "2ee998dab9e2aa91759e68b095ea192457d8cb71a6a026756de75a88995f5fc5"
+            ),
+        },
+        {
+            "context": ("Panther", "2017-08-07"),
+            "visible_answer": {
+                "shock_date": "2017-10-18",
+                "primaryspaceusage": "Entertainment/public assembly",
+                "building_id": "Panther_assembly_Pamella",
+                "recovery_lag_days": 5,
+                "recovery_burden": 0.452787817126,
+            },
+            "candidate_count": 77,
+            "impact_group_count": 4,
+            "selected_group_recovery_count": 2,
+            "stage1_winner_key": "Entertainment/public assembly",
+            "stage1_runner_up_key": "Education",
+            "stage1_margin": 0.018891602331,
+            "winner_key": (
+                "Entertainment/public assembly",
+                "Panther_assembly_Pamella",
+            ),
+            "runner_up_key": (
+                "Entertainment/public assembly",
+                "Panther_assembly_Gwyneth",
+            ),
+            "winner_margin": 1.0,
+            "candidate_relation_sha256": (
+                "7a358b43b72a67938e8500f3b583e4fdf9e03572307bf348d26f17f02f760643"
+            ),
+        },
+        {
+            "context": ("Fox", "2017-09-11"),
+            "visible_answer": {
+                "shock_date": "2017-10-21",
+                "primaryspaceusage": "Entertainment/public assembly",
+                "building_id": "Fox_assembly_Cindy",
+                "recovery_lag_days": 7,
+                "recovery_burden": 1.150095902552,
+            },
+            "candidate_count": 93,
+            "impact_group_count": 3,
+            "selected_group_recovery_count": 9,
+            "stage1_winner_key": "Entertainment/public assembly",
+            "stage1_runner_up_key": "Education",
+            "stage1_margin": 0.059563787812,
+            "winner_key": (
+                "Entertainment/public assembly",
+                "Fox_assembly_Cindy",
+            ),
+            "runner_up_key": (
+                "Entertainment/public assembly",
+                "Fox_assembly_Audrey",
+            ),
+            "winner_margin": 2.0,
+            "candidate_relation_sha256": (
+                "1871c33ae1f65872643e98867fff75b1485dc86fbd7e34a1061196462d86a5f2"
+            ),
+        },
+        {
+            "context": ("Peacock", "2017-10-02"),
+            "visible_answer": {
+                "shock_date": "2017-11-11",
+                "primaryspaceusage": "Office",
+                "building_id": "Peacock_office_Burl",
+                "recovery_lag_days": 5,
+                "recovery_burden": 0.884106052841,
+            },
+            "candidate_count": 38,
+            "impact_group_count": 4,
+            "selected_group_recovery_count": 5,
+            "stage1_winner_key": "Office",
+            "stage1_runner_up_key": "Lodging/residential",
+            "stage1_margin": 0.047630324342,
+            "winner_key": ("Office", "Peacock_office_Burl"),
+            "runner_up_key": ("Office", "Peacock_office_Effie"),
+            "winner_margin": 2.0,
+            "candidate_relation_sha256": (
+                "1faa624d27430d24f7886802a8e92df35a384dd00a13aa00338d9ea14bfd7b28"
+            ),
+        },
+        {
+            "context": ("Fox", "2017-04-24"),
+            "visible_answer": {
+                "shock_date": "2017-06-20",
+                "primaryspaceusage": "Entertainment/public assembly",
+                "building_id": "Fox_assembly_Johnnie",
+                "recovery_lag_days": 7,
+                "recovery_burden": 0.564116862163,
+            },
+            "candidate_count": 100,
+            "impact_group_count": 5,
+            "selected_group_recovery_count": 2,
+            "stage1_winner_key": "Entertainment/public assembly",
+            "stage1_runner_up_key": "Office",
+            "stage1_margin": 0.063117883314,
+            "winner_key": (
+                "Entertainment/public assembly",
+                "Fox_assembly_Johnnie",
+            ),
+            "runner_up_key": (
+                "Entertainment/public assembly",
+                "Fox_assembly_Sheldon",
+            ),
+            "winner_margin": 2.0,
+            "candidate_relation_sha256": (
+                "b29ae32a717f401a1c1884f22c63dad8d6e12c2d836d12c3d92044877c9fe538"
+            ),
+        },
+    ]
+
+    adapter = BDG2Adapter(Path(os.environ["BDG2_REAL_DATA_ROOT"]))
+    contexts = adapter.contexts(BDG2_WEATHER_SHOCK_RECOVERY)
+    assert [
+        (context["site_id"], context["start"]) for context in contexts
+    ] == [row["context"] for row in expected]
+    visible_fields = tuple(BDG2_RECOVERY_METADATA.output_schema["required"])
+    for index, (context, expected_row) in enumerate(
+        zip(contexts, expected, strict=True)
+    ):
+        bundle = adapter.materialize(
+            BDG2_WEATHER_SHOCK_RECOVERY,
+            context,
+            tmp_path / f"real-recovery-{index}",
+        )
+        primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+        oracle = execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+        assert_oracle_runs_match(primary, oracle)
+        assert {
+            "context": (context["site_id"], context["start"]),
+            "visible_answer": {
+                field: primary.full_answer[field] for field in visible_fields
+            },
+            "candidate_count": primary.candidate_count,
+            "impact_group_count": primary.full_answer["impact_group_count"],
+            "selected_group_recovery_count": primary.full_answer[
+                "selected_group_recovery_count"
+            ],
+            "stage1_winner_key": primary.full_answer["stage1_winner_key"],
+            "stage1_runner_up_key": primary.full_answer["stage1_runner_up_key"],
+            "stage1_margin": primary.full_answer["stage1_margin"],
+            "winner_key": primary.winner_key,
+            "runner_up_key": primary.runner_up_key,
+            "winner_margin": primary.winner_margin,
+            "candidate_relation_sha256": primary.candidate_relation_sha256,
+        } == expected_row
