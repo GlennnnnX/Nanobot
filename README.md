@@ -283,7 +283,7 @@ outputs/relbench_sidecar/<run_id>/
 - `baseline_scores.json` 是 deterministic comparator；hardness gate 固定使用 primary metric 的 `baseline + 0.02`。只有三个 attempts 都是 `scored`，且至少两个 attempt 不超过该 gate，才是 `stable_reasoning_hard`；重复 framework failures 单独归为 `stable_framework_failure`。
 - Skill、profile、prompt、model 或 domain guidance 都属于 intervention，必须使用独立 profile / `run_id` 做 paired comparison，不能修改 baseline prompt 或复用 baseline run lineage。
 
-Sidecar 提供四个 immutable profile：
+Sidecar 提供五个 immutable profile：
 
 | `--profile` | `skill_cards` | 行为 |
 | --- | --- | --- |
@@ -291,8 +291,11 @@ Sidecar 提供四个 immutable profile：
 | `relbench_contract_guard_v1` | `relbench_contract_guard_v1` | 增加 generic contract guidance，并要求运行 label-safe `submission_preflight.py` |
 | `relbench_stop_submit_v1` | `relbench_stop_submit_v1` | 要求先写 minimal runnable checkpoint；agent timeout 后只 salvage 已存在且 compile-valid 的 `submission.py` |
 | `relbench_contract_stop_v1` | `relbench_contract_guard_v1`, `relbench_stop_submit_v1` | 同时启用 contract guard 与 stop-submit policy |
+| `relbench_circuit_temporal_reasoning_v1` | `relbench_contract_guard_v1`, `relbench_circuit_temporal_reasoning_v1` | 仅用于 `driver-circuit-compete`；在 contract preflight 之外增加 point-in-time candidate audit、generation/ranking 分离、relational/era-local candidate sources 和 label-free coverage checks |
 
 每个新 `run_id` 只能绑定一个 profile。Profile 和 cards 都是 immutable lineage；切换 profile 必须创建新的 `run_id`，不能用 `--resume` 改写既有 run。Intervention 结果只用于与固定 baseline 做 paired comparison，永远不能替换、续跑或写回 baseline run。
+
+`relbench_circuit_temporal_reasoning_v1` 的 task boundary 是 fail closed：对任何非 `driver-circuit-compete` task，runner 都会在 agent authoring 前拒绝运行。这张 reasoning card 来自对三条真实 trajectory 的人工审阅，只归纳可复用的 candidate workflow；不包含 case answer、evaluator diagnostics 或可执行 prediction helper，也不会修改 official evaluator。每次切换到该 profile 都必须使用新 `run_id`，以便和固定 comparator 保持可追溯的受控对照。
 
 Contract preflight 只读取 agent workspace 内的 `task_spec.json`、`schema.json`、`train_table.parquet`、`validation_queries.parquet`、`development_database/*.parquet`、`preflight_contract.json` 和 agent-authored `submission.py`。它只在第一个 validation seed-time query 上调用现有 `fit` / `predict` 并验证 shape、dtype、range、width 和 ids；不读取 validation labels、不调用 official evaluator，也不修改 submission。
 
@@ -322,6 +325,47 @@ python -m relbench_sidecar.cli pilot \
   --profile relbench_contract_guard_v1 \
   --agent-timeout-s 900 \
   --prediction-timeout-s 300
+```
+
+对同一 task 运行 temporal-reasoning smoke（一次 attempt）：
+
+```bash
+python -m relbench_sidecar.cli pilot \
+  --dataset rel-f1 \
+  --tasks driver-circuit-compete \
+  --split val \
+  --attempts 1 \
+  --nanobot-config nanobot_probe/configs/volcengine_no_thinking_100k.json \
+  --run-id relbench_circuit_temporal_reasoning_smoke_20260712 \
+  --profile relbench_circuit_temporal_reasoning_v1 \
+  --agent-timeout-s 900 \
+  --prediction-timeout-s 300
+```
+
+smoke 产出 authored、contract-valid、scored attempt 后，再用独立 `run_id` 运行三次正式实验：
+
+```bash
+python -m relbench_sidecar.cli pilot \
+  --dataset rel-f1 \
+  --tasks driver-circuit-compete \
+  --split val \
+  --attempts 3 \
+  --nanobot-config nanobot_probe/configs/volcengine_no_thinking_100k.json \
+  --run-id relbench_circuit_temporal_reasoning_3x_20260712 \
+  --profile relbench_circuit_temporal_reasoning_v1 \
+  --agent-timeout-s 900 \
+  --prediction-timeout-s 300
+```
+
+该实验不重新选 comparator，使用已固定的 contract-guard 三次结果和下列 gates：
+
+```text
+comparator MAP = 0.6488683127572017 / 0.6712477954144620 / 0.6968665490887713
+hard threshold = 0.6899661963550854
+comparator median MAP = 0.6712477954144620
+delivery = 3/3 authored, contract-valid, scored
+task uplift = at least 2/3 MAP > hard threshold and median MAP > comparator median
+case uplift = recurrent zero-hit cases <= 2
 ```
 
 对 `driver-dnf` 运行 stop-submit smoke：

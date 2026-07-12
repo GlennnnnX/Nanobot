@@ -9,9 +9,22 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+import relbench_sidecar.runner as runner_module
 from relbench_sidecar.catalog import get_task_definition
 from relbench_sidecar.prepare import SnapshotProvider
 from relbench_sidecar.runner import build_agent_prompt, run_nanobot_authoring
+
+
+def test_temporal_reasoning_guidance_source_has_no_case_specific_leakage() -> None:
+    source = Path(runner_module.__file__).read_text(encoding="utf-8")
+    forbidden = [
+        "driverId=18",
+        "driverId=24",
+        "driverId=36",
+        "driverId=40",
+        "EVALUATOR_ONLY_case_diagnostics.jsonl",
+    ]
+    assert all(term not in source for term in forbidden)
 
 
 def prepared_task(task_name: str = "driver-position"):
