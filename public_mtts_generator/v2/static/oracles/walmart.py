@@ -39,6 +39,8 @@ _MARKDOWN_COLUMNS = tuple(f"MarkDown{index}" for index in range(1, 6))
 _POSITIVE_INTEGER = re.compile(r"[1-9]\d*\Z")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
 _MONEY = re.compile(r"-?\d+(?:\.\d{1,2})?\Z")
+_MAX_MONEY_CENTS = 999_999_999_999_999_999
+_MAX_HUGEINT = 2**127 - 1
 _STAGE1_GATE_SCALED = 10 * 10**12
 _STAGE2_GATE_MILLS = 500_000
 
@@ -128,7 +130,10 @@ def _parse_money_cents(value: str, *, allow_na: bool = False) -> int | None:
     for digit in digits:
         coefficient = coefficient * 10 + digit
     cents = coefficient * 10 ** (exponent + 2)
-    return -cents if sign else cents
+    signed_cents = -cents if sign else cents
+    if abs(signed_cents) > _MAX_MONEY_CENTS:
+        raise ValueError("Walmart money token exceeds DECIMAL(18,2) domain")
+    return signed_cents
 
 
 def _canonical_date(value: Any, *, label: str) -> str:
@@ -145,6 +150,8 @@ def _canonical_positive_integer(value: Any, *, label: str) -> int:
     value = _require_integer(value, label=label)
     if value <= 0:
         raise ValueError(f"{label} must be positive")
+    if value > _MAX_HUGEINT:
+        raise ValueError(f"{label} exceeds signed HUGEINT domain")
     return value
 
 
@@ -271,7 +278,10 @@ def _walmart_relation_hashes(
 def _parse_positive_integer_text(value: str, *, label: str) -> int:
     if not isinstance(value, str) or _POSITIVE_INTEGER.fullmatch(value) is None:
         raise ValueError(f"Walmart {label} must be positive integer text")
-    return int(value)
+    parsed = int(value)
+    if parsed > _MAX_HUGEINT:
+        raise ValueError(f"Walmart {label} exceeds signed HUGEINT domain")
+    return parsed
 
 
 def _parse_friday(value: str, *, label: str) -> date:

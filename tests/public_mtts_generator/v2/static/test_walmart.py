@@ -1028,8 +1028,37 @@ def test_walmart_exact_cent_parser_accepts_only_the_frozen_money_grammar() -> No
 def test_walmart_exact_cent_parser_preserves_all_digits_in_long_valid_token() -> None:
     from public_mtts_generator.v2.static.oracles.walmart import _parse_money_cents
 
-    token = "123456789012345678901234567890.12"
-    assert _parse_money_cents(token) == 12345678901234567890123456789012
+    token = "00000000000000000000000000000000000160510.61"
+    assert _parse_money_cents(token) == 16_051_061
+
+
+@pytest.mark.parametrize(
+    ("token", "expected"),
+    [
+        ("9999999999999999.99", 999_999_999_999_999_999),
+        ("-9999999999999999.99", -999_999_999_999_999_999),
+    ],
+)
+def test_walmart_exact_cent_parser_accepts_decimal18_boundaries(
+    token: str,
+    expected: int,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import _parse_money_cents
+
+    assert _parse_money_cents(token) == expected
+
+
+@pytest.mark.parametrize(
+    "token",
+    ["10000000000000000.00", "-10000000000000000.00"],
+)
+def test_walmart_exact_cent_parser_rejects_outside_decimal18_domain(
+    token: str,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import _parse_money_cents
+
+    with pytest.raises(ValueError, match=r"DECIMAL\(18,2\)"):
+        _parse_money_cents(token)
 
 
 def test_walmart_exact_cent_parser_ignores_ambient_decimal_precision() -> None:
@@ -1737,3 +1766,104 @@ def test_walmart_pandas_independently_rejects_invalid_bundle_rows(
 
     with pytest.raises((ValueError, FileNotFoundError), match=message):
         execute_walmart_pandas(WALMART_FAMILY, bundle)
+
+
+def test_walmart_pandas_bounds_store_ids_to_signed_hugeint(tmp_path: Path) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    maximum = str(2**127 - 1)
+    accepted = _write_walmart_oracle_bundle(tmp_path / "store-maximum")
+    for role in ("stores", "features", "train"):
+        accepted = _rewrite_walmart_oracle_csv(
+            accepted,
+            role,
+            lambda frame: frame.assign(
+                Store=frame["Store"].mask(frame["Store"].eq("22"), maximum)
+            ),
+        )
+    assert execute_walmart_pandas(WALMART_FAMILY, accepted).winner_key[0] == int(
+        maximum
+    )
+
+    outside = str(2**127)
+    rejected = _write_walmart_oracle_bundle(tmp_path / "store-outside")
+    for role in ("stores", "features", "train"):
+        rejected = _rewrite_walmart_oracle_csv(
+            rejected,
+            role,
+            lambda frame: frame.assign(
+                Store=frame["Store"].mask(frame["Store"].eq("22"), outside)
+            ),
+        )
+    with pytest.raises(ValueError, match="HUGEINT"):
+        execute_walmart_pandas(WALMART_FAMILY, rejected)
+
+
+def test_walmart_pandas_bounds_department_ids_to_signed_hugeint(
+    tmp_path: Path,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    maximum = str(2**127 - 1)
+    accepted = _write_walmart_oracle_bundle(tmp_path / "dept-maximum")
+    accepted = _rewrite_walmart_oracle_csv(
+        accepted,
+        "train",
+        lambda frame: frame.assign(
+            Dept=frame["Dept"].mask(frame["Dept"].eq("20"), maximum)
+        ),
+    )
+    assert (
+        execute_walmart_pandas(WALMART_FAMILY, accepted).full_answer[
+            "stage2_complete_department_count"
+        ]
+        == 20
+    )
+
+    outside = str(2**127)
+    rejected = _write_walmart_oracle_bundle(tmp_path / "dept-outside")
+    rejected = _rewrite_walmart_oracle_csv(
+        rejected,
+        "train",
+        lambda frame: frame.assign(
+            Dept=frame["Dept"].mask(frame["Dept"].eq("20"), outside)
+        ),
+    )
+    with pytest.raises(ValueError, match="HUGEINT"):
+        execute_walmart_pandas(WALMART_FAMILY, rejected)
+
+
+def test_walmart_pandas_bounds_store_sizes_to_signed_hugeint(tmp_path: Path) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    maximum = str(2**127 - 1)
+    accepted = _write_walmart_oracle_bundle(tmp_path / "size-maximum")
+    accepted = _rewrite_walmart_oracle_csv(
+        accepted,
+        "stores",
+        lambda frame: frame.assign(
+            Size=frame["Size"].mask(frame["Store"].eq("1"), maximum)
+        ),
+    )
+    assert execute_walmart_pandas(WALMART_FAMILY, accepted).winner_key == (
+        22,
+        "2012-02-03",
+    )
+
+    outside = str(2**127)
+    rejected = _write_walmart_oracle_bundle(tmp_path / "size-outside")
+    rejected = _rewrite_walmart_oracle_csv(
+        rejected,
+        "stores",
+        lambda frame: frame.assign(
+            Size=frame["Size"].mask(frame["Store"].eq("1"), outside)
+        ),
+    )
+    with pytest.raises(ValueError, match="HUGEINT"):
+        execute_walmart_pandas(WALMART_FAMILY, rejected)
