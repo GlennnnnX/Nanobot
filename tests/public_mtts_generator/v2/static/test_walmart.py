@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+from dataclasses import replace
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -816,3 +819,903 @@ def test_walmart_registration_is_identity_idempotent_and_collision_safe(
         register_walmart(adapter)
     DATASET_REGISTRY.clear()
     OPERATOR_REGISTRY.clear()
+
+
+def _walmart_oracle_context() -> dict[str, str]:
+    return {
+        "window_start": "2011-11-04",
+        "window_end": "2012-02-24",
+        "horizon_start": "2011-10-07",
+        "horizon_end": "2012-03-16",
+    }
+
+
+def _write_walmart_oracle_bundle(
+    bundle_dir: Path,
+    *,
+    department_count: int = 20,
+):
+    from public_mtts_generator.v2.static.contracts import MaterializedBundle
+
+    bundle_dir.mkdir(parents=True)
+    store_ids = [*range(1, 10), 22]
+    stores = [
+        {
+            "Store": str(store),
+            "Type": "B" if store == 22 else "A",
+            "Size": "119557" if store == 22 else "100000",
+        }
+        for store in store_ids
+    ]
+    pd.DataFrame(stores).to_csv(bundle_dir / "stores.csv", index=False)
+
+    fridays: list[date] = []
+    current = date.fromisoformat("2011-10-07")
+    horizon_end = date.fromisoformat("2012-03-16")
+    while current < horizon_end:
+        fridays.append(current)
+        current += timedelta(days=7)
+    features = []
+    for store in store_ids:
+        for feature_date in fridays:
+            markdown1 = "0.00"
+            if store == 22 and feature_date.isoformat() == "2012-01-06":
+                markdown1 = "50296.64"
+            elif store == 22 and feature_date.isoformat() == "2012-02-03":
+                markdown1 = "160510.61"
+            features.append(
+                {
+                    "Store": str(store),
+                    "Date": feature_date.isoformat(),
+                    "MarkDown1": markdown1,
+                    "MarkDown2": "0.00",
+                    "MarkDown3": "0.00",
+                    "MarkDown4": "0.00",
+                    "MarkDown5": "0.00",
+                    "IsHoliday": "FALSE",
+                }
+            )
+    pd.DataFrame(features).to_csv(bundle_dir / "features.csv", index=False)
+
+    winner_sales = {
+        "2012-02-03": "18452.40",
+        "2012-02-10": "18404.38",
+        "2012-02-17": "29568.25",
+        "2012-02-24": "21220.24",
+    }
+    train = []
+    for dept in range(1, department_count + 1):
+        for sales_date in (
+            "2012-02-03",
+            "2012-02-10",
+            "2012-02-17",
+            "2012-02-24",
+        ):
+            train.append(
+                {
+                    "Store": "22",
+                    "Dept": str(dept),
+                    "Date": sales_date,
+                    "Weekly_Sales": (
+                        winner_sales[sales_date] if dept == 5 else "1000.00"
+                    ),
+                    "IsHoliday": "FALSE",
+                }
+            )
+    pd.DataFrame(train).to_csv(bundle_dir / "train.csv", index=False)
+    return MaterializedBundle(
+        context=_walmart_oracle_context(),
+        table_roles={
+            "train": "train.csv",
+            "features": "features.csv",
+            "stores": "stores.csv",
+        },
+        diagnostics={"must_not_be_trusted": True},
+        bundle_dir=bundle_dir,
+    )
+
+
+def _rewrite_walmart_oracle_csv(bundle, role: str, mutate):
+    path = bundle.bundle_dir / bundle.table_roles[role]
+    frame = pd.read_csv(path, dtype=str, keep_default_na=False)
+    mutated = mutate(frame)
+    (frame if mutated is None else mutated).to_csv(path, index=False)
+    return replace(bundle)
+
+
+def _walmart_relation_fixture():
+    stage1_rows = [
+        {
+            "store": 1,
+            "event_date": "2012-01-06",
+            "comparison_date": "2011-12-09",
+            "store_type": "A",
+            "size": 1000,
+            "current_markdown": "100.00",
+            "prior_markdown": "0.00",
+            "markdown_delta": "100.00",
+            "markdown_intensity_delta": "100.000000000000",
+        },
+        {
+            "store": 22,
+            "event_date": "2012-02-03",
+            "comparison_date": "2012-01-06",
+            "store_type": "B",
+            "size": 119557,
+            "current_markdown": "160510.61",
+            "prior_markdown": "50296.64",
+            "markdown_delta": "110213.97",
+            "markdown_intensity_delta": "921.852923710030",
+        },
+    ]
+    stage2_rows = [
+        {
+            "store": 22,
+            "event_date": "2012-02-03",
+            "dept": 5,
+            "date_t0": "2012-02-03",
+            "date_t7": "2012-02-10",
+            "date_t14": "2012-02-17",
+            "date_t21": "2012-02-24",
+            "sales_t0": "18452.40",
+            "sales_t7": "18404.38",
+            "sales_t14": "29568.25",
+            "sales_t21": "21220.24",
+            "delayed_rebound": "6965.855",
+        }
+    ]
+    return stage1_rows, stage2_rows
+
+
+def test_walmart_exact_integer_rounding_formatting_and_json_boundary() -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        _format_scaled,
+        _json_number_from_scaled,
+        _round_ratio_half_even,
+    )
+
+    assert _round_ratio_half_even(110_213_970, 119_557, 12) == 921_852_923_710_030
+    assert _round_ratio_half_even(1, 8, 2) == 12
+    assert _round_ratio_half_even(3, 8, 2) == 38
+    assert _round_ratio_half_even(-1, 8, 2) == -12
+    assert _round_ratio_half_even(-3, 8, 2) == -38
+    with pytest.raises(ValueError, match="denominator"):
+        _round_ratio_half_even(1, 0, 2)
+    with pytest.raises(ValueError, match="denominator"):
+        _round_ratio_half_even(1, -1, 2)
+    with pytest.raises(ValueError, match="fractional_digits"):
+        _round_ratio_half_even(1, 2, -1)
+
+    assert _format_scaled(921_852_923_710_030, 12) == "921.852923710030"
+    assert _format_scaled(6_965_855, 3) == "6965.855"
+    assert _format_scaled(-5, 3) == "-0.005"
+    assert _format_scaled(0, 2) == "0.00"
+    assert _format_scaled(12, 0) == "12"
+    with pytest.raises(ValueError, match="fractional_digits"):
+        _format_scaled(1, -1)
+    assert _json_number_from_scaled(6_965_855, 3) == 6965.855
+    assert _json_number_from_scaled(0, 12) == 0.0
+    with pytest.raises(ValueError, match="finite"):
+        _json_number_from_scaled(10**400, 0)
+
+
+def test_walmart_exact_cent_parser_accepts_only_the_frozen_money_grammar() -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import _parse_money_cents
+
+    assert _parse_money_cents("0") == 0
+    assert _parse_money_cents("1.2") == 120
+    assert _parse_money_cents("1.20") == 120
+    assert _parse_money_cents("-3.25") == -325
+    assert _parse_money_cents("NA", allow_na=True) is None
+    for invalid in (
+        "1.234",
+        "+1",
+        "1e3",
+        "NaN",
+        "Infinity",
+        " 1.00",
+        "1.00 ",
+        "",
+        "na",
+    ):
+        with pytest.raises(ValueError, match="money"):
+            _parse_money_cents(invalid, allow_na=True)
+    with pytest.raises(ValueError, match="money"):
+        _parse_money_cents("NA")
+
+
+def test_walmart_relation_hashes_are_exact_order_invariant_and_loser_sensitive() -> (
+    None
+):
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        _walmart_relation_hashes,
+        _walmart_relation_payload,
+    )
+
+    stage1_rows, stage2_rows = _walmart_relation_fixture()
+    payload = _walmart_relation_payload(stage1_rows, stage2_rows)
+    assert list(payload) == ["stage1", "stage2_by_stage1"]
+    assert [group["stage1_key"] for group in payload["stage2_by_stage1"]] == [
+        [1, "2012-01-06"],
+        [22, "2012-02-03"],
+    ]
+    assert payload["stage2_by_stage1"][0]["rows"] == []
+    assert payload["stage1"][0]["stage"] == "stage1"
+    assert payload["stage2_by_stage1"][1]["rows"][0]["stage"] == "stage2"
+
+    combined, stage_hashes = _walmart_relation_hashes(stage1_rows, stage2_rows)
+    assert stage_hashes == {
+        "stage1": "dd4c798d0112c8ad385a0ba387ef7dfb84ae14ef636626415ecee7e52d620e22",
+        "stage2_by_stage1": (
+            "13b78f1446354585638a447c6263657a7e14c579e2cb4c7b0dcc14fce27b6562"
+        ),
+    }
+    assert combined == (
+        "d3f8f9d4041a69cc862f50500d8149475aea57fe9deb40a6186a20cb385a3284"
+    )
+    assert _walmart_relation_hashes(
+        list(reversed(stage1_rows)), list(reversed(stage2_rows))
+    ) == (combined, stage_hashes)
+
+    changed_stage1 = [dict(row) for row in stage1_rows]
+    changed_stage1[0]["current_markdown"] = "100.01"
+    changed_combined, changed_hashes = _walmart_relation_hashes(
+        changed_stage1, stage2_rows
+    )
+    assert changed_hashes["stage1"] != stage_hashes["stage1"]
+    assert changed_hashes["stage2_by_stage1"] == stage_hashes["stage2_by_stage1"]
+    assert changed_combined != combined
+
+    changed_stage2 = [dict(row) for row in stage2_rows]
+    changed_stage2[0]["sales_t0"] = "18452.41"
+    changed_combined, changed_hashes = _walmart_relation_hashes(
+        stage1_rows, changed_stage2
+    )
+    assert changed_hashes["stage1"] == stage_hashes["stage1"]
+    assert changed_hashes["stage2_by_stage1"] != stage_hashes["stage2_by_stage1"]
+    assert changed_combined != combined
+
+
+def test_walmart_relation_payload_rejects_duplicate_and_orphan_identities() -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        _walmart_relation_payload,
+    )
+
+    stage1_rows, stage2_rows = _walmart_relation_fixture()
+    with pytest.raises(ValueError, match="duplicate Stage-1"):
+        _walmart_relation_payload([*stage1_rows, dict(stage1_rows[0])], stage2_rows)
+    with pytest.raises(ValueError, match="duplicate Stage-2"):
+        _walmart_relation_payload(stage1_rows, [*stage2_rows, dict(stage2_rows[0])])
+    orphan = dict(stage2_rows[0], store=9)
+    with pytest.raises(ValueError, match="orphan Stage-2"):
+        _walmart_relation_payload(stage1_rows, [orphan])
+
+
+def test_walmart_relation_payload_keeps_all_160_stage1_groups() -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        _walmart_relation_payload,
+    )
+
+    event_dates = [
+        (date.fromisoformat("2011-11-04") + timedelta(days=7 * index)).isoformat()
+        for index in range(16)
+    ]
+    stage1_rows = []
+    for store in [*range(1, 10), 22]:
+        for event_date in event_dates:
+            stage1_rows.append(
+                {
+                    "store": store,
+                    "event_date": event_date,
+                    "comparison_date": (
+                        date.fromisoformat(event_date) - timedelta(days=28)
+                    ).isoformat(),
+                    "store_type": "B" if store == 22 else "A",
+                    "size": 119557 if store == 22 else 100000,
+                    "current_markdown": "0.00",
+                    "prior_markdown": "0.00",
+                    "markdown_delta": "0.00",
+                    "markdown_intensity_delta": "0.000000000000",
+                }
+            )
+    _, fixture_stage2 = _walmart_relation_fixture()
+    stage2_rows = [dict(fixture_stage2[0], dept=dept) for dept in range(1, 21)]
+    payload = _walmart_relation_payload(stage1_rows, stage2_rows)
+    groups = payload["stage2_by_stage1"]
+    assert len(groups) == 160
+    assert sum(bool(group["rows"]) for group in groups) == 1
+    selected = next(group for group in groups if group["rows"])
+    assert selected["stage1_key"] == [22, "2012-02-03"]
+    assert [row["dept"] for row in selected["rows"]] == list(range(1, 21))
+
+
+def test_walmart_pandas_store22_full_relation_regression(tmp_path: Path) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / "oracle")
+    run = execute_walmart_pandas(WALMART_FAMILY, bundle)
+
+    assert run.full_answer["event_date"] == "2012-02-03"
+    assert run.full_answer["store"] == 22
+    assert run.full_answer["dept"] == 5
+    assert run.full_answer["delayed_rebound"] == 6965.855
+    assert run.candidate_count == 160
+    assert run.winner_key == (22, "2012-02-03")
+    assert run.runner_up_key == (22, "2012-01-06")
+    assert run.winner_margin == 501.16120344271
+
+    answer = run.full_answer
+    assert answer["window_start"] == "2011-11-04"
+    assert answer["window_end"] == "2012-02-24"
+    assert answer["horizon_start"] == "2011-10-07"
+    assert answer["horizon_end"] == "2012-03-16"
+    assert answer["stage1_candidate_count"] == 160
+    assert answer["stage1_store_count"] == 10
+    assert answer["stage1_date_count"] == 16
+    assert answer["stage1_winner_key"] == [22, "2012-02-03"]
+    assert answer["stage1_runner_up_key"] == [22, "2012-01-06"]
+    assert answer["stage1_winner_inputs"] == {
+        "store": 22,
+        "event_date": "2012-02-03",
+        "comparison_date": "2012-01-06",
+        "size": 119557,
+        "current_markdown": "160510.61",
+        "prior_markdown": "50296.64",
+    }
+    assert answer["stage1_winner_markdown_intensity_delta"] == 921.85292371003
+    assert answer["stage1_winner_margin"] == 501.16120344271
+    assert answer["stage2_complete_department_count"] == 20
+    assert answer["stage2_winner_key"] == [22, "2012-02-03", 5]
+    assert answer["stage2_runner_up_key"] == [22, "2012-02-03", 1]
+    assert answer["stage2_winner_inputs"] == {
+        "store": 22,
+        "dept": 5,
+        "date_t0": "2012-02-03",
+        "date_t7": "2012-02-10",
+        "date_t14": "2012-02-17",
+        "date_t21": "2012-02-24",
+        "sales_t0": "18452.40",
+        "sales_t7": "18404.38",
+        "sales_t14": "29568.25",
+        "sales_t21": "21220.24",
+    }
+    assert answer["stage2_winner_margin"] == 6965.855
+    assert set(answer) == {
+        "event_date",
+        "store",
+        "dept",
+        "delayed_rebound",
+        "window_start",
+        "window_end",
+        "horizon_start",
+        "horizon_end",
+        "stage1_candidate_count",
+        "stage1_store_count",
+        "stage1_date_count",
+        "stage1_winner_key",
+        "stage1_runner_up_key",
+        "stage1_winner_inputs",
+        "stage1_winner_markdown_intensity_delta",
+        "stage1_winner_margin",
+        "stage2_complete_department_count",
+        "stage2_winner_key",
+        "stage2_runner_up_key",
+        "stage2_winner_inputs",
+        "stage2_winner_margin",
+        "stage_relations_sha256",
+        "candidate_relation_sha256",
+    }
+    for digest in [
+        *answer["stage_relations_sha256"].values(),
+        answer["candidate_relation_sha256"],
+    ]:
+        assert re.fullmatch(r"[0-9a-f]{64}", digest)
+    assert answer["candidate_relation_sha256"] == run.candidate_relation_sha256
+
+
+def _stage1_selector_fixture():
+    event_dates = [
+        (date.fromisoformat("2012-01-06") + timedelta(days=7 * index)).isoformat()
+        for index in range(8)
+    ]
+    rows = [
+        {"store": store, "event_date": event_date}
+        for store in range(1, 11)
+        for event_date in event_dates
+    ]
+    ranks = {
+        (row["store"], row["event_date"]): -index for index, row in enumerate(rows)
+    }
+    return rows, ranks
+
+
+def _stage2_selector_fixture():
+    rows = [
+        {"store": 22, "event_date": "2012-02-03", "dept": dept} for dept in range(1, 21)
+    ]
+    ranks = {
+        (row["store"], row["event_date"], row["dept"]): -row["dept"] for row in rows
+    }
+    return rows, ranks
+
+
+def test_walmart_pandas_stage1_ranking_uses_date_then_store_tie_breaks() -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import _rank_stage1
+
+    rows, ranks = _stage1_selector_fixture()
+    early = "2012-01-06"
+    later = "2012-01-13"
+    ranks[(9, early)] = 10**15
+    ranks[(1, early)] = 10**15
+    ranks[(1, later)] = 10**15
+    ranked = _rank_stage1(rows, ranks)
+    assert [(row["store"], row["event_date"]) for row in ranked[:3]] == [
+        (1, early),
+        (9, early),
+        (1, later),
+    ]
+
+
+def test_walmart_pandas_stage1_rejects_margin_below_ten() -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import _select_stage1
+
+    rows, ranks = _stage1_selector_fixture()
+    ranks[(1, "2012-01-06")] = 20 * 10**12
+    ranks[(2, "2012-01-06")] = 11 * 10**12 + 1
+    with pytest.raises(ValueError, match="Stage-1 winner margin"):
+        _select_stage1(rows, ranks)
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("candidate_count", "candidate support"),
+        ("store_count", "store support"),
+        ("date_count", "date support"),
+        ("non_positive", "winner must be positive"),
+        ("missing_runner", "winner and runner"),
+    ],
+)
+def test_walmart_pandas_stage1_support_positivity_and_runner_fail_closed(
+    case: str,
+    message: str,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import _select_stage1
+
+    rows, ranks = _stage1_selector_fixture()
+    if case == "candidate_count":
+        rows = rows[:29]
+    elif case == "store_count":
+        rows = [row for row in rows if row["store"] <= 9]
+    elif case == "date_count":
+        last_date = max(row["event_date"] for row in rows)
+        rows = [row for row in rows if row["event_date"] != last_date]
+    elif case == "non_positive":
+        ranks = {key: 0 for key in ranks}
+    elif case == "missing_runner":
+        rows = rows[:1]
+    else:  # pragma: no cover
+        raise AssertionError(case)
+    with pytest.raises(ValueError, match=message):
+        _select_stage1(rows, ranks)
+
+
+def test_walmart_pandas_stage2_ranking_uses_department_tie_break() -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import _rank_stage2
+
+    rows, ranks = _stage2_selector_fixture()
+    ranks[(22, "2012-02-03", 2)] = 10**6
+    ranks[(22, "2012-02-03", 1)] = 10**6
+    ranked = _rank_stage2((22, "2012-02-03"), rows, ranks)
+    assert [row["dept"] for row in ranked[:2]] == [1, 2]
+
+
+def test_walmart_pandas_stage2_rejects_margin_below_five_hundred() -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import _select_stage2
+
+    rows, ranks = _stage2_selector_fixture()
+    ranks[(22, "2012-02-03", 1)] = 1_000_000
+    ranks[(22, "2012-02-03", 2)] = 500_001
+    with pytest.raises(ValueError, match="Stage-2 winner margin"):
+        _select_stage2((22, "2012-02-03"), rows, ranks)
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("department_count", "department support"),
+        ("non_positive", "winner must be positive"),
+        ("missing_runner", "winner and runner"),
+    ],
+)
+def test_walmart_pandas_stage2_support_positivity_and_runner_fail_closed(
+    case: str,
+    message: str,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import _select_stage2
+
+    rows, ranks = _stage2_selector_fixture()
+    if case == "department_count":
+        rows = rows[:19]
+    elif case == "non_positive":
+        ranks = {key: 0 for key in ranks}
+    elif case == "missing_runner":
+        rows = rows[:1]
+    else:  # pragma: no cover
+        raise AssertionError(case)
+    with pytest.raises(ValueError, match=message):
+        _select_stage2((22, "2012-02-03"), rows, ranks)
+
+
+def test_walmart_pandas_negative_sales_participate_in_stage2_arithmetic(
+    tmp_path: Path,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / "negative-sales")
+    bundle = _rewrite_walmart_oracle_csv(
+        bundle,
+        "train",
+        lambda frame: frame.assign(
+            Weekly_Sales=frame["Weekly_Sales"].mask(
+                frame["Dept"].eq("5") & frame["Date"].eq("2012-02-03"),
+                "-18452.40",
+            )
+        ),
+    )
+    run = execute_walmart_pandas(WALMART_FAMILY, bundle)
+    assert run.full_answer["delayed_rebound"] == 25418.255
+    assert run.full_answer["stage2_winner_inputs"]["sales_t0"] == "-18452.40"
+
+
+@pytest.mark.parametrize("markdown", ["NA", "-0.01"])
+def test_walmart_pandas_missing_or_negative_markdown_excludes_only_affected_keys(
+    tmp_path: Path,
+    markdown: str,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / f"markdown-{markdown}")
+    bundle = _rewrite_walmart_oracle_csv(
+        bundle,
+        "features",
+        lambda frame: frame.assign(
+            MarkDown1=frame["MarkDown1"].mask(
+                frame["Store"].eq("1") & frame["Date"].eq("2011-11-04"),
+                markdown,
+            )
+        ),
+    )
+    run = execute_walmart_pandas(WALMART_FAMILY, bundle)
+    assert run.candidate_count == 158
+    assert run.winner_key == (22, "2012-02-03")
+
+
+def test_walmart_pandas_missing_t21_excludes_only_that_department(
+    tmp_path: Path,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / "missing-t21", department_count=21)
+    bundle = _rewrite_walmart_oracle_csv(
+        bundle,
+        "train",
+        lambda frame: frame.loc[
+            ~(frame["Dept"].eq("21") & frame["Date"].eq("2012-02-24"))
+        ].copy(),
+    )
+    run = execute_walmart_pandas(WALMART_FAMILY, bundle)
+    assert run.full_answer["stage2_complete_department_count"] == 20
+    assert run.full_answer["dept"] == 5
+
+
+def test_walmart_pandas_is_invariant_to_all_source_row_orders(tmp_path: Path) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / "shuffle")
+    original = execute_walmart_pandas(WALMART_FAMILY, bundle)
+    for seed, role in enumerate(("train", "features", "stores"), start=11):
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            role,
+            lambda frame, seed=seed: frame.sample(
+                frac=1, random_state=seed
+            ).reset_index(drop=True),
+        )
+    shuffled = execute_walmart_pandas(WALMART_FAMILY, replace(bundle))
+    assert shuffled == original
+
+
+def test_walmart_pandas_unknown_family_fails_explicitly(tmp_path: Path) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / "unknown-family")
+    with pytest.raises(ValueError, match="unknown Walmart operator family"):
+        execute_walmart_pandas("unknown", bundle)
+
+
+@pytest.mark.parametrize("case", ["missing_role", "extra_role"])
+def test_walmart_pandas_requires_exact_table_roles(
+    tmp_path: Path,
+    case: str,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / case)
+    roles = dict(bundle.table_roles)
+    if case == "missing_role":
+        roles.pop("stores")
+    else:
+        roles["unexpected"] = "stores.csv"
+    with pytest.raises(ValueError, match="table roles"):
+        execute_walmart_pandas(WALMART_FAMILY, replace(bundle, table_roles=roles))
+
+
+def test_walmart_pandas_rejects_missing_role_file(tmp_path: Path) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / "missing-file")
+    roles = {**bundle.table_roles, "train": "absent.csv"}
+    with pytest.raises(FileNotFoundError, match="absent.csv"):
+        execute_walmart_pandas(WALMART_FAMILY, replace(bundle, table_roles=roles))
+
+
+@pytest.mark.parametrize(
+    ("role", "column"),
+    [
+        ("train", "Weekly_Sales"),
+        ("features", "MarkDown5"),
+        ("stores", "Type"),
+    ],
+)
+def test_walmart_pandas_rejects_missing_required_columns(
+    tmp_path: Path,
+    role: str,
+    column: str,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / f"missing-{role}-{column}")
+    bundle = _rewrite_walmart_oracle_csv(
+        bundle, role, lambda frame: frame.drop(columns=column)
+    )
+    with pytest.raises(ValueError, match=f"{role}.*missing columns"):
+        execute_walmart_pandas(WALMART_FAMILY, bundle)
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("missing_key", "context keys"),
+        ("extra_key", "context keys"),
+        ("malformed_date", "ISO date-only"),
+        ("non_friday", "Friday"),
+        ("window_order", "window_start.*window_end"),
+        ("horizon_start", "horizon_start"),
+        ("horizon_end", "horizon_end"),
+    ],
+)
+def test_walmart_pandas_rejects_invalid_context_and_horizon(
+    tmp_path: Path,
+    case: str,
+    message: str,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / f"context-{case}")
+    context = dict(bundle.context)
+    if case == "missing_key":
+        context.pop("horizon_end")
+    elif case == "extra_key":
+        context["extra"] = "2012-01-06"
+    elif case == "malformed_date":
+        context["window_start"] = "not-a-date"
+    elif case == "non_friday":
+        context["window_start"] = "2011-11-05"
+    elif case == "window_order":
+        context["window_start"] = context["window_end"]
+    elif case == "horizon_start":
+        context["horizon_start"] = "2011-10-14"
+    elif case == "horizon_end":
+        context["horizon_end"] = "2012-03-09"
+    else:  # pragma: no cover
+        raise AssertionError(case)
+    with pytest.raises(ValueError, match=message):
+        execute_walmart_pandas(WALMART_FAMILY, replace(bundle, context=context))
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("duplicate_features", "duplicate Store,Date"),
+        ("duplicate_stores", "duplicate Store"),
+        ("duplicate_train", "duplicate Store,Dept,Date"),
+        ("malformed_feature_date", "ISO date-only"),
+        ("non_friday_train_date", "Friday"),
+        ("invalid_feature_store", "positive integer"),
+        ("invalid_train_dept", "positive integer"),
+        ("invalid_store_size", "positive integer"),
+        ("empty_store_type", "stores.Type"),
+        ("invalid_feature_holiday", "IsHoliday"),
+        ("holiday_mismatch", "IsHoliday"),
+        ("unknown_feature_store", "unknown Store"),
+        ("unknown_train_store", "unknown Store"),
+        ("missing_train_feature", "matching feature"),
+        ("malformed_losing_markdown", "money"),
+        ("malformed_losing_sales", "money"),
+        ("out_of_horizon_feature", "outside horizon"),
+        ("out_of_horizon_train", "outside horizon"),
+    ],
+)
+def test_walmart_pandas_independently_rejects_invalid_bundle_rows(
+    tmp_path: Path,
+    case: str,
+    message: str,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / f"invalid-{case}")
+    if case == "duplicate_features":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: pd.concat([frame, frame.iloc[[0]]], ignore_index=True),
+        )
+    elif case == "duplicate_stores":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "stores",
+            lambda frame: pd.concat([frame, frame.iloc[[0]]], ignore_index=True),
+        )
+    elif case == "duplicate_train":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "train",
+            lambda frame: pd.concat([frame, frame.iloc[[0]]], ignore_index=True),
+        )
+    elif case == "malformed_feature_date":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                Date=frame["Date"].mask(frame.index == 0, "not-a-date")
+            ),
+        )
+    elif case == "non_friday_train_date":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "train",
+            lambda frame: frame.assign(
+                Date=frame["Date"].mask(frame.index == 0, "2012-02-04")
+            ),
+        )
+    elif case == "invalid_feature_store":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                Store=frame["Store"].mask(frame.index == 0, "1.5")
+            ),
+        )
+    elif case == "invalid_train_dept":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "train",
+            lambda frame: frame.assign(Dept=frame["Dept"].mask(frame.index == 0, "0")),
+        )
+    elif case == "invalid_store_size":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "stores",
+            lambda frame: frame.assign(Size=frame["Size"].mask(frame.index == 0, "0")),
+        )
+    elif case == "empty_store_type":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "stores",
+            lambda frame: frame.assign(
+                Type=frame["Type"].mask(frame.index == 0, "   ")
+            ),
+        )
+    elif case == "invalid_feature_holiday":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                IsHoliday=frame["IsHoliday"].mask(frame.index == 0, "MAYBE")
+            ),
+        )
+    elif case == "holiday_mismatch":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "train",
+            lambda frame: frame.assign(
+                IsHoliday=frame["IsHoliday"].mask(frame.index == 0, "TRUE")
+            ),
+        )
+    elif case == "unknown_feature_store":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                Store=frame["Store"].mask(frame.index == 0, "999")
+            ),
+        )
+    elif case == "unknown_train_store":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "train",
+            lambda frame: frame.assign(
+                Store=frame["Store"].mask(frame.index == 0, "999")
+            ),
+        )
+    elif case == "missing_train_feature":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.loc[
+                ~(frame["Store"].eq("22") & frame["Date"].eq("2012-02-24"))
+            ].copy(),
+        )
+    elif case == "malformed_losing_markdown":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                MarkDown3=frame["MarkDown3"].mask(frame.index == 0, "1.234")
+            ),
+        )
+    elif case == "malformed_losing_sales":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "train",
+            lambda frame: frame.assign(
+                Weekly_Sales=frame["Weekly_Sales"].mask(
+                    frame["Dept"].eq("1") & frame["Date"].eq("2012-02-03"),
+                    "NaN",
+                )
+            ),
+        )
+    elif case == "out_of_horizon_feature":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                Date=frame["Date"].mask(frame.index == 0, "2012-03-16")
+            ),
+        )
+    elif case == "out_of_horizon_train":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "train",
+            lambda frame: frame.assign(
+                Date=frame["Date"].mask(frame.index == 0, "2012-03-16")
+            ),
+        )
+    else:  # pragma: no cover
+        raise AssertionError(case)
+
+    with pytest.raises((ValueError, FileNotFoundError), match=message):
+        execute_walmart_pandas(WALMART_FAMILY, bundle)
