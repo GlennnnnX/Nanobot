@@ -419,10 +419,30 @@ def _classify(
     if run_error == "llm_error":
         return "environment_or_provider_llm_error", False, "LLM/provider call failed"
     if run_error == "timeout":
+        diagnostics = result.get("timeout_diagnostics")
+        if not isinstance(diagnostics, dict) or not diagnostics.get("classification"):
+            return (
+                "inconclusive_timeout_unclassified",
+                True,
+                "legacy timeout has no observability diagnostics",
+            )
+        classification = diagnostics.get("classification")
+        if classification == "timeout_without_observable_trajectory":
+            return (
+                "inconclusive_timeout_without_observable_trajectory",
+                True,
+                "timeout had no observable agent trajectory; do not infer reasoning difficulty",
+            )
+        if classification != "timeout_with_observable_trajectory":
+            return (
+                "inconclusive_timeout_unclassified",
+                True,
+                "timeout observability classification is unknown",
+            )
         return (
-            "agent_framework_timeout_after_data_access",
+            "agent_framework_timeout_with_observable_trajectory",
             True,
-            "bounded input was exposed; Nanobot did not converge before timeout",
+            "observable timeout requires repeated budget-hard diagnosis before promotion",
         )
     if run_error == "missing_final_answer":
         return (
@@ -510,6 +530,16 @@ def build_candidates(
         score_failure_types = score.get("failure_types")
         if not isinstance(score_failure_types, list):
             score_failure_types = [score_failure_type] if score_failure_type else []
+        budget_timeout_diagnostic_candidate = (
+            harness_clean
+            and attribution == "agent_framework_timeout_with_observable_trajectory"
+        )
+        hard_task_candidate = harness_clean and attribution not in {
+            "not_hard_in_this_run",
+            "agent_framework_timeout_with_observable_trajectory",
+            "inconclusive_timeout_unclassified",
+            "inconclusive_timeout_without_observable_trajectory",
+        }
         candidates.append(
             {
                 "task_id": task_id,
@@ -532,9 +562,11 @@ def build_candidates(
                 "failure_attribution": attribution,
                 "harness_clean": harness_clean,
                 "gold_recomputed_from_bounded_input": gold_recomputed,
-                "hard_task_candidate": attribution != "not_hard_in_this_run" and harness_clean,
-                "skill_optimization_candidate": attribution != "not_hard_in_this_run"
-                and harness_clean,
+                "budget_timeout_diagnostic_candidate": (
+                    budget_timeout_diagnostic_candidate
+                ),
+                "hard_task_candidate": hard_task_candidate,
+                "skill_optimization_candidate": hard_task_candidate,
                 "notes": notes,
             }
         )

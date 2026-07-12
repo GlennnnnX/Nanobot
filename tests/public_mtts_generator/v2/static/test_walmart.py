@@ -1034,12 +1034,16 @@ def test_walmart_question_freezes_complete_two_stage_temporal_contract() -> None
     question = walmart_question(WALMART_MARKDOWN_DELAYED_REBOUND, context)
     required_phrases = (
         "three source-shaped CSV tables train.csv, features.csv, and stores.csv",
-        "exact source text and convert valid values to integer cents",
+        "exact source text",
+        "internal cents or mills must not change the displayed units",
+        "Stage-1 score and its 10.0 margin use the displayed derived-intensity scale",
+        "Stage-2 formula, its 500.0 margin, and the returned delayed_rebound use original source currency units",
         "half-open event window [2011-11-04, 2012-02-24)",
         "exact t-28d feature self-join",
         "all ten current/prior MarkDown1..5 cells",
         "finite, non-null, and non-negative",
         "do not zero-fill",
+        "markdown_intensity_delta = 1000 * (markdown_total(t) - markdown_total(t-28d)) / Size",
         "complete Stage-1 candidate relation before ranking",
         "at least 30 store-weeks, 10 distinct stores, and 8 distinct dates",
         "markdown_intensity_delta DESC, Date ASC, Store ASC",
@@ -1050,13 +1054,15 @@ def test_walmart_question_freezes_complete_two_stage_temporal_contract() -> None
         "exactly t, t+7d, t+14d, and t+21d",
         "at least 20 complete departments",
         "delayed_rebound = (sales(t+14d) + sales(t+21d) - sales(t) - sales(t+7d)) / 2",
-        "represent the exact result in integer mills",
+        "integer mills internally",
+        "integer_mills / 1000",
         "delayed_rebound DESC, Dept ASC",
         "Stage-2 winner must be positive",
         "top-two margin must be at least 500.0",
         "Return only one JSON object with exactly these fields: event_date, store, dept, delayed_rebound",
     )
     assert all(phrase in question for phrase in required_phrases)
+    assert "represent the exact result in integer mills" not in question
     assert (
         "delayed_rebound = sales(t+14d) + sales(t+21d) - sales(t) - sales(t+7d)"
         not in question

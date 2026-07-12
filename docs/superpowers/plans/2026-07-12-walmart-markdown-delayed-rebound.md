@@ -21,6 +21,7 @@
   Store 22 / Dept 5 is the 2x-error guard: `(29568.25 + 21220.24 - 18452.40 - 18404.38) / 2 = 6965.855`.
 - Parse `MarkDown1..5` and `Weekly_Sales` from text as exact cents; parse `Size` as a positive integer. Never rank or hash binary floats.
 - Stage 1 ranks a signed integer scaled to 12 decimals. Stage 2 ranks signed integer mills. Convert to a JSON number only after exact selection and relation hashing.
+- In the visible question, Stage 1 uses the displayed derived `1000 * currency_delta / Size` intensity scale and its `10.0` margin. Stage 2, its `500.0` margin, and returned `delayed_rebound` use source currency units; integer cents/mills are internal exact representations only and the output is `integer_mills / 1000`.
 - Both oracles independently read source-shaped files, validate values, construct joins/candidates, apply gates, and select winners. Shared code is limited to pure integer-to-decimal formatting and canonical serialization.
 - Each task has three physical tables and the two substantive joins `features.Store = stores.Store` and `train.(Store,Date) = features.(Store,Date)`.
 - The visible answer has exactly four fields: `event_date`, `store`, `dept`, `delayed_rebound`.

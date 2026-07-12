@@ -288,6 +288,16 @@ contexts 再统一排名，目标生成 40 个 base tasks（每 family 5 条）�
 metamorphic variants。Walmart 使用 `frozen_calibrated_anchor_pool`，gold 由 exact
 Pandas primary 与 independent DuckDB oracle 计算。
 
+Walmart 首轮 5 题 human audit 发现 visible prompt 曾把内部 `integer cents/mills`
+表示和 source currency output 混在一起；agent 因此可合理地返回放大 `1000x`
+的 mills。该批首跑只用于 timeout/trajectory diagnosis，不进入 stable-hard
+admission。当前 contract 已明确：formula、threshold、rank value 与最终
+`delayed_rebound` 不再混用 internal scale：Stage 1 使用显示出来的 derived
+intensity scale，Stage 2 的 formula、`500.0` margin 与最终 output 使用 source
+currency units；cents/mills 仅用于内部 exact arithmetic，输出为
+`integer_mills / 1000`。修复后必须重新生成 manifest-bound artifact 并重跑
+baseline。
+
 Walmart 当前 `source status` 是 `authenticated_kaggle / internal_only`。Production
 trust root 是 authenticated Kaggle Download All：user attestation 已 capture，五个
 download components 均有 frozen SHA256，official `train/features/stores` bytes 匹配
@@ -479,7 +489,7 @@ python3 -m public_mtts_generator.hard_candidates \
   --run-label public_mtts_batch
 ```
 
-这个 builder 会读取每条 task 的 bounded source-shaped tables / `task_metadata.json`，先按 source join graph 复算 `gold_answer`，再输出 `harness_clean`、`gold_recomputed_from_bounded_input`、`failure_attribution`、`score_failure_type`、`score_failure_types`、`hard_task_candidate` 和 `skill_optimization_candidate`。如果要合并多批结果，给 `--results` 和 `--scores` 传入同样数量、同样顺序的多个路径。`hard_task_candidate` 不只包含 strict score fail；如果 baseline 答对但耗时接近 timeout，也会以 `agent_framework_slow_success_after_data_access` 归因保留。`missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted` 这类 runner / agent control failures 会单独归因；scorer failures 会细分为 `agent_framework_schema_mismatch`、`agent_framework_numeric_mismatch`、`agent_framework_temporal_window_mismatch`、`agent_framework_evidence_table_mismatch`、`agent_framework_evidence_column_mismatch`。
+这个 builder 会读取每条 task 的 bounded source-shaped tables / `task_metadata.json`，先按 source join graph 复算 `gold_answer`，再输出 `harness_clean`、`gold_recomputed_from_bounded_input`、`failure_attribution`、`score_failure_type`、`score_failure_types`、`budget_timeout_diagnostic_candidate`、`hard_task_candidate` 和 `skill_optimization_candidate`。如果要合并多批结果，给 `--results` 和 `--scores` 传入同样数量、同样顺序的多个路径。`hard_task_candidate` 不只包含 strict score fail；如果 baseline 答对但耗时接近 timeout，也会以 `agent_framework_slow_success_after_data_access` 归因保留。timeout 只有在 `timeout_diagnostics.classification=timeout_with_observable_trajectory` 时才标成 `budget_timeout_diagnostic_candidate=true`；它仍不会直接晋级 hard/skill candidate，必须经过重复运行、control health 与 stall attribution。无可见 trajectory 的 timeout 归为 `inconclusive_timeout_without_observable_trajectory`；缺少新 diagnostics 的 legacy result 归为 `inconclusive_timeout_unclassified`。`missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted` 这类 runner / agent control failures 会单独归因；scorer failures 会细分为 `agent_framework_schema_mismatch`、`agent_framework_numeric_mismatch`、`agent_framework_temporal_window_mismatch`、`agent_framework_evidence_table_mismatch`、`agent_framework_evidence_column_mismatch`。
 
 hard-task candidate artifact 是筛选索引，不展开完整题面和答案。完整 `question`、`input_files`、`gold_answer` 仍在 canonical pool：
 
@@ -671,6 +681,14 @@ Summary 会报告：
 - runner failure examples
 
 它是 harness-level report，不会重新解释 domain correctness，也不会在报告里加入 source-specific 解题提示。
+
+`timeout` 仍然是固定 wall-clock budget 下的 end-to-end failure，但不再被当成单一
+causal label。runner 会附加 content-free `timeout_diagnostics`：
+`timeout_with_observable_trajectory` 表示已有 checkpoint、assistant/tool rows 或
+logged tool calls；`timeout_without_observable_trajectory` 只表示当前日志没有可见
+trajectory，不能据此断言模型没有在 hidden generation 或 provider stream 中工作。
+前者可以进入单独的 repeated budget-hard diagnosis；后者以及 mixed
+timeout/success 只能算 unstable/inconclusive，不进入 reasoning stable-hard。
 
 对于 `raw_json` tasks，`evaluate_results` 会拒绝 `NaN` / `Infinity` 等 non-finite JSON，并在 parse 成功后收集全部 applicable component：`schema`、`selection`、`numeric`、`temporal`、`evidence`、`causal`。默认保持 path-strict mode：缺少 strict path、数值超出 tolerance、窗口不匹配或 evidence 缺项都会记为 `fail`。`failure_type` 保留 primary compatibility label；`failure_types`、`failures` 和 `components` 是完整诊断 source of truth，不再在第一个 component failure 后停止。
 

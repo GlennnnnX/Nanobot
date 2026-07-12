@@ -381,6 +381,14 @@ Stage-2 rank             cents numerator * 5, stored as integer mills
 Stage-2 hash text        exactly 3 fractional digits
 ```
 
+The visible task contract keeps those internal scales separate from displayed
+units. Stage 1 uses the derived `1000 * currency_delta / Size` intensity scale
+and a `10.0` margin on that scale. Stage 2, its `500.0` margin, and the visible
+`delayed_rebound` use original source currency units; the output is
+`integer_mills / 1000`. Integer cents/mills are exact implementation
+representations only. This boundary must be stated explicitly so a unit
+conversion is not mistaken for temporal reasoning difficulty.
+
 The binding Store 22 / Dept 5 mean-difference regression is:
 
 ```text

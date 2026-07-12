@@ -105,6 +105,60 @@ def test_result_summary_missing_reporting_fails_closed() -> None:
     assert "| tablebench | 1 | 1 | 0 | 0 | 0 | 1 |" in markdown
 
 
+def test_result_summary_separates_timeout_observability_classes() -> None:
+    results = [
+        {
+            "task_id": "fixture:visible",
+            "source": "fixture",
+            "run_status": "failed",
+            "run_error": "timeout",
+            "timeout_diagnostics": {
+                "classification": "timeout_with_observable_trajectory",
+                "last_observable_phase": "agent_tool_loop",
+            },
+        },
+        {
+            "task_id": "fixture:silent",
+            "source": "fixture",
+            "run_status": "failed",
+            "run_error": "timeout",
+            "timeout_diagnostics": {
+                "classification": "timeout_without_observable_trajectory",
+                "last_observable_phase": "initial_model_response_pending",
+            },
+        },
+    ]
+    scores = [
+        {"task_id": result["task_id"], "status": "fail", "reason": "timeout"}
+        for result in results
+    ]
+    tasks = {
+        result["task_id"]: {
+            "source": "fixture",
+            "track": "fixture",
+            "reporting": {
+                "headline_eligible": False,
+                "exclusion_reason": "diagnostic",
+            },
+        }
+        for result in results
+    }
+
+    markdown = build_result_summary_markdown(
+        results=results,
+        scores=scores,
+        results_path="results.jsonl",
+        scores_path="scores.jsonl",
+        authoritative_tasks=tasks,
+    )
+
+    assert "## All-Source Timeout Diagnostic Counts" in markdown
+    assert "| timeout_with_observable_trajectory | 1 |" in markdown
+    assert "| timeout_without_observable_trajectory | 1 |" in markdown
+    assert "timeout_phase=`agent_tool_loop`" in markdown
+    assert "timeout_phase=`initial_model_response_pending`" in markdown
+
+
 def test_summarize_results_cli_writes_markdown(
     monkeypatch, tmp_path: Path, capsys
 ) -> None:
