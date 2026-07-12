@@ -1033,6 +1033,20 @@ def _rewrite_walmart_oracle_csv(bundle, role: str, mutate):
     return replace(bundle)
 
 
+def _run_walmart_dual_oracle(bundle):
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
+        execute_walmart_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    pandas_run = execute_walmart_pandas(WALMART_FAMILY, bundle)
+    duckdb_run = execute_walmart_duckdb(WALMART_FAMILY, bundle)
+    assert_oracle_runs_match(pandas_run, duckdb_run)
+    assert duckdb_run == pandas_run
+    return pandas_run, duckdb_run
+
+
 def _walmart_relation_fixture():
     stage1_rows = [
         {
@@ -1505,13 +1519,9 @@ def test_walmart_pandas_stage2_support_positivity_and_runner_fail_closed(
         _select_stage2((22, "2012-02-03"), rows, ranks)
 
 
-def test_walmart_pandas_negative_sales_participate_in_stage2_arithmetic(
+def test_walmart_dual_oracle_negative_sales_participate_in_stage2_arithmetic(
     tmp_path: Path,
 ) -> None:
-    from public_mtts_generator.v2.static.oracles.walmart import (
-        execute_walmart_pandas,
-    )
-
     bundle = _write_walmart_oracle_bundle(tmp_path / "negative-sales")
     bundle = _rewrite_walmart_oracle_csv(
         bundle,
@@ -1523,20 +1533,16 @@ def test_walmart_pandas_negative_sales_participate_in_stage2_arithmetic(
             )
         ),
     )
-    run = execute_walmart_pandas(WALMART_FAMILY, bundle)
+    run, _ = _run_walmart_dual_oracle(bundle)
     assert run.full_answer["delayed_rebound"] == 25418.255
     assert run.full_answer["stage2_winner_inputs"]["sales_t0"] == "-18452.40"
 
 
 @pytest.mark.parametrize("markdown", ["NA", "-0.01"])
-def test_walmart_pandas_missing_or_negative_markdown_excludes_only_affected_keys(
+def test_walmart_dual_oracle_missing_or_negative_markdown_excludes_only_affected_keys(
     tmp_path: Path,
     markdown: str,
 ) -> None:
-    from public_mtts_generator.v2.static.oracles.walmart import (
-        execute_walmart_pandas,
-    )
-
     bundle = _write_walmart_oracle_bundle(tmp_path / f"markdown-{markdown}")
     bundle = _rewrite_walmart_oracle_csv(
         bundle,
@@ -1548,18 +1554,14 @@ def test_walmart_pandas_missing_or_negative_markdown_excludes_only_affected_keys
             )
         ),
     )
-    run = execute_walmart_pandas(WALMART_FAMILY, bundle)
+    run, _ = _run_walmart_dual_oracle(bundle)
     assert run.candidate_count == 158
     assert run.winner_key == (22, "2012-02-03")
 
 
-def test_walmart_pandas_missing_t21_excludes_only_that_department(
+def test_walmart_dual_oracle_missing_t21_excludes_only_that_department(
     tmp_path: Path,
 ) -> None:
-    from public_mtts_generator.v2.static.oracles.walmart import (
-        execute_walmart_pandas,
-    )
-
     bundle = _write_walmart_oracle_bundle(tmp_path / "missing-t21", department_count=21)
     bundle = _rewrite_walmart_oracle_csv(
         bundle,
@@ -1568,18 +1570,16 @@ def test_walmart_pandas_missing_t21_excludes_only_that_department(
             ~(frame["Dept"].eq("21") & frame["Date"].eq("2012-02-24"))
         ].copy(),
     )
-    run = execute_walmart_pandas(WALMART_FAMILY, bundle)
+    run, _ = _run_walmart_dual_oracle(bundle)
     assert run.full_answer["stage2_complete_department_count"] == 20
     assert run.full_answer["dept"] == 5
 
 
-def test_walmart_pandas_is_invariant_to_all_source_row_orders(tmp_path: Path) -> None:
-    from public_mtts_generator.v2.static.oracles.walmart import (
-        execute_walmart_pandas,
-    )
-
+def test_walmart_dual_oracle_is_invariant_to_all_source_row_orders(
+    tmp_path: Path,
+) -> None:
     bundle = _write_walmart_oracle_bundle(tmp_path / "shuffle")
-    original = execute_walmart_pandas(WALMART_FAMILY, bundle)
+    original, _ = _run_walmart_dual_oracle(bundle)
     for seed, role in enumerate(("train", "features", "stores"), start=11):
         bundle = _rewrite_walmart_oracle_csv(
             bundle,
@@ -1588,48 +1588,62 @@ def test_walmart_pandas_is_invariant_to_all_source_row_orders(tmp_path: Path) ->
                 frac=1, random_state=seed
             ).reset_index(drop=True),
         )
-    shuffled = execute_walmart_pandas(WALMART_FAMILY, replace(bundle))
+    shuffled, _ = _run_walmart_dual_oracle(replace(bundle))
     assert shuffled == original
 
 
-def test_walmart_pandas_unknown_family_fails_explicitly(tmp_path: Path) -> None:
+def test_walmart_dual_oracle_unknown_family_fails_explicitly(tmp_path: Path) -> None:
     from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
         execute_walmart_pandas,
     )
 
     bundle = _write_walmart_oracle_bundle(tmp_path / "unknown-family")
-    with pytest.raises(ValueError, match="unknown Walmart operator family"):
-        execute_walmart_pandas("unknown", bundle)
+    for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+        with pytest.raises(ValueError, match="unknown Walmart operator family"):
+            execute("unknown", bundle)
 
 
-@pytest.mark.parametrize("case", ["missing_role", "extra_role"])
-def test_walmart_pandas_requires_exact_table_roles(
+@pytest.mark.parametrize(
+    "case",
+    ["missing_train", "missing_features", "missing_stores", "extra_role"],
+)
+def test_walmart_dual_oracle_requires_exact_table_roles(
     tmp_path: Path,
     case: str,
 ) -> None:
     from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
         execute_walmart_pandas,
     )
 
     bundle = _write_walmart_oracle_bundle(tmp_path / case)
     roles = dict(bundle.table_roles)
-    if case == "missing_role":
-        roles.pop("stores")
+    if case.startswith("missing_"):
+        roles.pop(case.removeprefix("missing_"))
     else:
         roles["unexpected"] = "stores.csv"
-    with pytest.raises(ValueError, match="table roles"):
-        execute_walmart_pandas(WALMART_FAMILY, replace(bundle, table_roles=roles))
+    for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+        with pytest.raises(ValueError, match="table roles"):
+            execute(WALMART_FAMILY, replace(bundle, table_roles=roles))
 
 
-def test_walmart_pandas_rejects_missing_role_file(tmp_path: Path) -> None:
+@pytest.mark.parametrize("role", ["train", "features", "stores"])
+def test_walmart_dual_oracle_rejects_missing_role_file(
+    tmp_path: Path,
+    role: str,
+) -> None:
     from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
         execute_walmart_pandas,
     )
 
-    bundle = _write_walmart_oracle_bundle(tmp_path / "missing-file")
-    roles = {**bundle.table_roles, "train": "absent.csv"}
-    with pytest.raises(FileNotFoundError, match="absent.csv"):
-        execute_walmart_pandas(WALMART_FAMILY, replace(bundle, table_roles=roles))
+    bundle = _write_walmart_oracle_bundle(tmp_path / f"missing-file-{role}")
+    path = bundle.bundle_dir / bundle.table_roles[role]
+    path.unlink()
+    for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+        with pytest.raises(FileNotFoundError, match=path.name):
+            execute(WALMART_FAMILY, bundle)
 
 
 @pytest.mark.parametrize(
@@ -1640,12 +1654,13 @@ def test_walmart_pandas_rejects_missing_role_file(tmp_path: Path) -> None:
         ("stores", "Type"),
     ],
 )
-def test_walmart_pandas_rejects_missing_required_columns(
+def test_walmart_dual_oracle_rejects_missing_required_columns(
     tmp_path: Path,
     role: str,
     column: str,
 ) -> None:
     from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
         execute_walmart_pandas,
     )
 
@@ -1653,8 +1668,9 @@ def test_walmart_pandas_rejects_missing_required_columns(
     bundle = _rewrite_walmart_oracle_csv(
         bundle, role, lambda frame: frame.drop(columns=column)
     )
-    with pytest.raises(ValueError, match=f"{role}.*missing columns"):
-        execute_walmart_pandas(WALMART_FAMILY, bundle)
+    for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+        with pytest.raises(ValueError, match=f"{role}.*missing columns"):
+            execute(WALMART_FAMILY, bundle)
 
 
 @pytest.mark.parametrize(
@@ -1669,12 +1685,13 @@ def test_walmart_pandas_rejects_missing_required_columns(
         ("horizon_end", "horizon_end"),
     ],
 )
-def test_walmart_pandas_rejects_invalid_context_and_horizon(
+def test_walmart_dual_oracle_rejects_invalid_context_and_horizon(
     tmp_path: Path,
     case: str,
     message: str,
 ) -> None:
     from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
         execute_walmart_pandas,
     )
 
@@ -1696,8 +1713,9 @@ def test_walmart_pandas_rejects_invalid_context_and_horizon(
         context["horizon_end"] = "2012-03-09"
     else:  # pragma: no cover
         raise AssertionError(case)
-    with pytest.raises(ValueError, match=message):
-        execute_walmart_pandas(WALMART_FAMILY, replace(bundle, context=context))
+    for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+        with pytest.raises(ValueError, match=message):
+            execute(WALMART_FAMILY, replace(bundle, context=context))
 
 
 @pytest.mark.parametrize(
@@ -1712,6 +1730,7 @@ def test_walmart_pandas_rejects_invalid_context_and_horizon(
         ("invalid_train_dept", "positive integer"),
         ("invalid_store_size", "positive integer"),
         ("empty_store_type", "stores.Type"),
+        ("unicode_whitespace_store_type", "stores.Type"),
         ("invalid_feature_holiday", "IsHoliday"),
         ("holiday_mismatch", "IsHoliday"),
         ("unknown_feature_store", "unknown Store"),
@@ -1719,16 +1738,19 @@ def test_walmart_pandas_rejects_invalid_context_and_horizon(
         ("missing_train_feature", "matching feature"),
         ("malformed_losing_markdown", "money"),
         ("malformed_losing_sales", "money"),
+        ("out_of_domain_losing_markdown", r"DECIMAL\(18,2\)"),
+        ("out_of_domain_losing_sales", r"DECIMAL\(18,2\)"),
         ("out_of_horizon_feature", "outside horizon"),
         ("out_of_horizon_train", "outside horizon"),
     ],
 )
-def test_walmart_pandas_independently_rejects_invalid_bundle_rows(
+def test_walmart_dual_oracle_independently_rejects_invalid_bundle_rows(
     tmp_path: Path,
     case: str,
     message: str,
 ) -> None:
     from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
         execute_walmart_pandas,
     )
 
@@ -1795,6 +1817,18 @@ def test_walmart_pandas_independently_rejects_invalid_bundle_rows(
                 Type=frame["Type"].mask(frame.index == 0, "   ")
             ),
         )
+    elif case == "unicode_whitespace_store_type":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "stores",
+            lambda frame: pd.concat(
+                [
+                    frame,
+                    pd.DataFrame([{"Store": "99", "Type": "\u00a0", "Size": "100000"}]),
+                ],
+                ignore_index=True,
+            ),
+        )
     elif case == "invalid_feature_holiday":
         bundle = _rewrite_walmart_oracle_csv(
             bundle,
@@ -1854,6 +1888,27 @@ def test_walmart_pandas_independently_rejects_invalid_bundle_rows(
                 )
             ),
         )
+    elif case == "out_of_domain_losing_markdown":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                MarkDown3=frame["MarkDown3"].mask(
+                    frame.index == 0, "10000000000000000.00"
+                )
+            ),
+        )
+    elif case == "out_of_domain_losing_sales":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "train",
+            lambda frame: frame.assign(
+                Weekly_Sales=frame["Weekly_Sales"].mask(
+                    frame["Dept"].eq("1") & frame["Date"].eq("2012-02-03"),
+                    "10000000000000000.00",
+                )
+            ),
+        )
     elif case == "out_of_horizon_feature":
         bundle = _rewrite_walmart_oracle_csv(
             bundle,
@@ -1873,12 +1928,16 @@ def test_walmart_pandas_independently_rejects_invalid_bundle_rows(
     else:  # pragma: no cover
         raise AssertionError(case)
 
-    with pytest.raises((ValueError, FileNotFoundError), match=message):
-        execute_walmart_pandas(WALMART_FAMILY, bundle)
+    for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+        with pytest.raises((ValueError, FileNotFoundError), match=message):
+            execute(WALMART_FAMILY, bundle)
 
 
-def test_walmart_pandas_bounds_store_ids_to_signed_hugeint(tmp_path: Path) -> None:
+def test_walmart_dual_oracle_bounds_store_ids_to_signed_hugeint(
+    tmp_path: Path,
+) -> None:
     from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
         execute_walmart_pandas,
     )
 
@@ -1892,9 +1951,8 @@ def test_walmart_pandas_bounds_store_ids_to_signed_hugeint(tmp_path: Path) -> No
                 Store=frame["Store"].mask(frame["Store"].eq("22"), maximum)
             ),
         )
-    assert execute_walmart_pandas(WALMART_FAMILY, accepted).winner_key[0] == int(
-        maximum
-    )
+    accepted_run, _ = _run_walmart_dual_oracle(accepted)
+    assert accepted_run.winner_key[0] == int(maximum)
 
     outside = str(2**127)
     rejected = _write_walmart_oracle_bundle(tmp_path / "store-outside")
@@ -1906,14 +1964,16 @@ def test_walmart_pandas_bounds_store_ids_to_signed_hugeint(tmp_path: Path) -> No
                 Store=frame["Store"].mask(frame["Store"].eq("22"), outside)
             ),
         )
-    with pytest.raises(ValueError, match="HUGEINT"):
-        execute_walmart_pandas(WALMART_FAMILY, rejected)
+    for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+        with pytest.raises(ValueError, match="HUGEINT"):
+            execute(WALMART_FAMILY, rejected)
 
 
-def test_walmart_pandas_bounds_department_ids_to_signed_hugeint(
+def test_walmart_dual_oracle_bounds_department_ids_to_signed_hugeint(
     tmp_path: Path,
 ) -> None:
     from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
         execute_walmart_pandas,
     )
 
@@ -1926,12 +1986,8 @@ def test_walmart_pandas_bounds_department_ids_to_signed_hugeint(
             Dept=frame["Dept"].mask(frame["Dept"].eq("20"), maximum)
         ),
     )
-    assert (
-        execute_walmart_pandas(WALMART_FAMILY, accepted).full_answer[
-            "stage2_complete_department_count"
-        ]
-        == 20
-    )
+    accepted_run, _ = _run_walmart_dual_oracle(accepted)
+    assert accepted_run.full_answer["stage2_complete_department_count"] == 20
 
     outside = str(2**127)
     rejected = _write_walmart_oracle_bundle(tmp_path / "dept-outside")
@@ -1942,12 +1998,16 @@ def test_walmart_pandas_bounds_department_ids_to_signed_hugeint(
             Dept=frame["Dept"].mask(frame["Dept"].eq("20"), outside)
         ),
     )
-    with pytest.raises(ValueError, match="HUGEINT"):
-        execute_walmart_pandas(WALMART_FAMILY, rejected)
+    for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+        with pytest.raises(ValueError, match="HUGEINT"):
+            execute(WALMART_FAMILY, rejected)
 
 
-def test_walmart_pandas_bounds_store_sizes_to_signed_hugeint(tmp_path: Path) -> None:
+def test_walmart_dual_oracle_bounds_store_sizes_to_signed_hugeint(
+    tmp_path: Path,
+) -> None:
     from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
         execute_walmart_pandas,
     )
 
@@ -1960,7 +2020,8 @@ def test_walmart_pandas_bounds_store_sizes_to_signed_hugeint(tmp_path: Path) -> 
             Size=frame["Size"].mask(frame["Store"].eq("1"), maximum)
         ),
     )
-    assert execute_walmart_pandas(WALMART_FAMILY, accepted).winner_key == (
+    accepted_run, _ = _run_walmart_dual_oracle(accepted)
+    assert accepted_run.winner_key == (
         22,
         "2012-02-03",
     )
@@ -1974,8 +2035,9 @@ def test_walmart_pandas_bounds_store_sizes_to_signed_hugeint(tmp_path: Path) -> 
             Size=frame["Size"].mask(frame["Store"].eq("1"), outside)
         ),
     )
-    with pytest.raises(ValueError, match="HUGEINT"):
-        execute_walmart_pandas(WALMART_FAMILY, rejected)
+    for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+        with pytest.raises(ValueError, match="HUGEINT"):
+            execute(WALMART_FAMILY, rejected)
 
 
 @pytest.mark.parametrize(
@@ -1987,12 +2049,13 @@ def test_walmart_pandas_bounds_store_sizes_to_signed_hugeint(tmp_path: Path) -> 
         ("size", "positive integer"),
     ],
 )
-def test_walmart_pandas_rejects_unicode_numeric_text(
+def test_walmart_dual_oracle_rejects_unicode_numeric_text(
     tmp_path: Path,
     case: str,
     message: str,
 ) -> None:
     from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
         execute_walmart_pandas,
     )
 
@@ -2033,5 +2096,625 @@ def test_walmart_pandas_rejects_unicode_numeric_text(
     else:  # pragma: no cover
         raise AssertionError(case)
 
-    with pytest.raises(ValueError, match=message):
-        execute_walmart_pandas(WALMART_FAMILY, bundle)
+    for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+        with pytest.raises(ValueError, match=message):
+            execute(WALMART_FAMILY, bundle)
+
+
+def _append_walmart_stage2_group(
+    bundle,
+    *,
+    store: int,
+    event_date: str,
+    departments: tuple[int, ...],
+    late_sales: dict[int, str] | None = None,
+):
+    path = bundle.bundle_dir / bundle.table_roles["train"]
+    frame = pd.read_csv(path, dtype=str, keep_default_na=False)
+    t0 = date.fromisoformat(event_date)
+    rows = []
+    late_sales = late_sales or {}
+    for dept in departments:
+        for offset in (0, 7, 14, 21):
+            rows.append(
+                {
+                    "Store": str(store),
+                    "Dept": str(dept),
+                    "Date": (t0 + timedelta(days=offset)).isoformat(),
+                    "Weekly_Sales": (
+                        late_sales.get(dept, "0.00") if offset == 14 else "0.00"
+                    ),
+                    "IsHoliday": "FALSE",
+                }
+            )
+    pd.concat([frame, pd.DataFrame(rows)], ignore_index=True).to_csv(path, index=False)
+    return replace(bundle)
+
+
+def test_walmart_duckdb_sql_exact_money_and_half_even_contract() -> None:
+    import duckdb
+
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        _install_walmart_duckdb_contract,
+    )
+
+    connection = duckdb.connect()
+    try:
+        _install_walmart_duckdb_contract(connection)
+        half_even_cases = (
+            (110_213_970, 119_557, 921_852_923_710_030),
+            (10, 16_384, 610_351_562),
+            (30, 16_384, 1_831_054_688),
+            (-10, 16_384, -610_351_562),
+            (-30, 16_384, -1_831_054_688),
+        )
+        for numerator, denominator, expected in half_even_cases:
+            value, value_type = connection.execute(
+                """
+                SELECT
+                    walmart_half_even_scaled12(?, ?),
+                    typeof(walmart_half_even_scaled12(?, ?))
+                """,
+                [numerator, denominator, numerator, denominator],
+            ).fetchone()
+            assert value == expected
+            assert value_type == "HUGEINT"
+
+        accepted = {
+            "9999999999999999.99": 999_999_999_999_999_999,
+            "-9999999999999999.99": -999_999_999_999_999_999,
+            "0000000000000001.20": 120,
+            "1.2": 120,
+            "-3.25": -325,
+        }
+        for token, expected in accepted.items():
+            grammar, cents = connection.execute(
+                "SELECT walmart_money_grammar(?), walmart_exact_cents(?)",
+                [token, token],
+            ).fetchone()
+            assert grammar is True
+            assert cents == expected
+
+        for token in (
+            "1.234",
+            "+1",
+            "1e3",
+            " 1.00",
+            "1.00 ",
+            "",
+            "NA",
+            "na",
+            "١.٢٣",
+            None,
+        ):
+            assert (
+                connection.execute(
+                    "SELECT walmart_money_grammar(?)", [token]
+                ).fetchone()[0]
+                is False
+            )
+        for token in (
+            "10000000000000000.00",
+            "-10000000000000000.00",
+        ):
+            grammar, in_domain = connection.execute(
+                """
+                SELECT
+                    walmart_money_grammar(?),
+                    TRY_CAST(? AS DECIMAL(18,2)) IS NOT NULL
+                """,
+                [token, token],
+            ).fetchone()
+            assert grammar is True
+            assert in_domain is False
+    finally:
+        connection.close()
+
+
+def test_walmart_dual_oracle_store22_full_relation_and_hashes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import public_mtts_generator.v2.static.oracles.walmart as module
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / "dual-store22")
+    captured: dict[str, list[dict[str, object]]] = {}
+    original_hashes = module._walmart_relation_hashes
+
+    def capture_hash_inputs(stage1_rows, stage2_rows):
+        captured["stage1"] = list(stage1_rows)
+        captured["stage2"] = list(stage2_rows)
+        return original_hashes(captured["stage1"], captured["stage2"])
+
+    monkeypatch.setattr(module, "_walmart_relation_hashes", capture_hash_inputs)
+    pandas_run = module.execute_walmart_pandas(WALMART_FAMILY, bundle)
+    duckdb_run = module.execute_walmart_duckdb(WALMART_FAMILY, bundle)
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    assert_oracle_runs_match(pandas_run, duckdb_run)
+    assert duckdb_run == pandas_run
+    assert duckdb_run.full_answer["delayed_rebound"] == 6965.855
+    assert duckdb_run.full_answer["stage1_winner_markdown_intensity_delta"] == (
+        921.85292371003
+    )
+    assert duckdb_run.candidate_count == 160
+    assert duckdb_run.winner_key == (22, "2012-02-03")
+    assert duckdb_run.runner_up_key == (22, "2012-01-06")
+    assert duckdb_run.full_answer["candidate_relation_sha256"] == (
+        duckdb_run.candidate_relation_sha256
+    )
+
+    payload = module._walmart_relation_payload(captured["stage1"], captured["stage2"])
+    groups = payload["stage2_by_stage1"]
+    assert len(groups) == 160
+    assert sum(bool(group["rows"]) for group in groups) == 1
+    assert sum(not group["rows"] for group in groups) == 159
+    selected = next(group for group in groups if group["rows"])
+    assert selected["stage1_key"] == [22, "2012-02-03"]
+    assert len(selected["rows"]) == 20
+
+
+def test_walmart_dual_oracle_canonicalizes_one_decimal_money(
+    tmp_path: Path,
+) -> None:
+    bundle = _write_walmart_oracle_bundle(tmp_path / "one-decimal")
+    bundle = _rewrite_walmart_oracle_csv(
+        bundle,
+        "features",
+        lambda frame: frame.assign(
+            MarkDown2=frame["MarkDown2"].mask(
+                frame["Store"].eq("22") & frame["Date"].eq("2012-02-03"),
+                "1.2",
+            )
+        ),
+    )
+    bundle = _rewrite_walmart_oracle_csv(
+        bundle,
+        "train",
+        lambda frame: frame.assign(
+            Weekly_Sales=frame["Weekly_Sales"].mask(
+                frame["Dept"].eq("5") & frame["Date"].eq("2012-02-03"),
+                "-18452.4",
+            )
+        ),
+    )
+    run, _ = _run_walmart_dual_oracle(bundle)
+    assert run.full_answer["stage1_winner_inputs"]["current_markdown"] == ("160511.81")
+    assert run.full_answer["stage2_winner_inputs"]["sales_t0"] == "-18452.40"
+    assert run.full_answer["delayed_rebound"] == 25418.255
+
+
+def test_walmart_dual_oracle_accepts_decimal18_boundary_on_losing_rows(
+    tmp_path: Path,
+) -> None:
+    bundle = _write_walmart_oracle_bundle(tmp_path / "decimal18-boundary")
+    bundle = _rewrite_walmart_oracle_csv(
+        bundle,
+        "features",
+        lambda frame: frame.assign(
+            MarkDown3=frame["MarkDown3"].mask(
+                frame["Store"].eq("1") & frame["Date"].eq("2011-10-07"),
+                "9999999999999999.99",
+            )
+        ),
+    )
+    bundle = _rewrite_walmart_oracle_csv(
+        bundle,
+        "train",
+        lambda frame: frame.assign(
+            Weekly_Sales=frame["Weekly_Sales"].mask(
+                frame["Dept"].eq("20") & frame["Date"].eq("2012-02-03"),
+                "9999999999999999.99",
+            )
+        ),
+    )
+    run, _ = _run_walmart_dual_oracle(bundle)
+    assert run.winner_key == (22, "2012-02-03")
+    assert run.full_answer["dept"] == 5
+
+
+def test_walmart_duckdb_hashes_stage2_for_losing_stage1_keys(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import public_mtts_generator.v2.static.oracles.walmart as module
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / "losing-stage1-group")
+    bundle = _append_walmart_stage2_group(
+        bundle,
+        store=1,
+        event_date="2012-01-06",
+        departments=(99,),
+        late_sales={99: "10.00"},
+    )
+    captured: dict[str, list[dict[str, object]]] = {}
+    original_hashes = module._walmart_relation_hashes
+
+    def capture_hash_inputs(stage1_rows, stage2_rows):
+        captured["stage1"] = list(stage1_rows)
+        captured["stage2"] = list(stage2_rows)
+        return original_hashes(captured["stage1"], captured["stage2"])
+
+    monkeypatch.setattr(module, "_walmart_relation_hashes", capture_hash_inputs)
+    run = module.execute_walmart_duckdb(WALMART_FAMILY, bundle)
+    payload = module._walmart_relation_payload(captured["stage1"], captured["stage2"])
+    losing = next(
+        group
+        for group in payload["stage2_by_stage1"]
+        if group["stage1_key"] == [1, "2012-01-06"]
+    )
+    assert [row["dept"] for row in losing["rows"]] == [99]
+    assert losing["rows"][0]["delayed_rebound"] == "5.000"
+    assert run.winner_key == (22, "2012-02-03")
+
+
+def test_walmart_dual_oracle_losing_stage1_cent_changes_only_stage1_hash(
+    tmp_path: Path,
+) -> None:
+    bundle = _write_walmart_oracle_bundle(tmp_path / "losing-stage1-cent")
+    original, _ = _run_walmart_dual_oracle(bundle)
+    bundle = _rewrite_walmart_oracle_csv(
+        bundle,
+        "features",
+        lambda frame: frame.assign(
+            MarkDown1=frame["MarkDown1"].mask(
+                frame["Store"].eq("1") & frame["Date"].eq("2011-11-04"),
+                "0.01",
+            )
+        ),
+    )
+    changed, _ = _run_walmart_dual_oracle(bundle)
+    assert changed.winner_key == original.winner_key
+    assert changed.runner_up_key == original.runner_up_key
+    assert {
+        field: changed.full_answer[field]
+        for field in ("event_date", "store", "dept", "delayed_rebound")
+    } == {
+        field: original.full_answer[field]
+        for field in ("event_date", "store", "dept", "delayed_rebound")
+    }
+    assert (
+        changed.full_answer["stage_relations_sha256"]["stage1"]
+        != original.full_answer["stage_relations_sha256"]["stage1"]
+    )
+    assert (
+        changed.full_answer["stage_relations_sha256"]["stage2_by_stage1"]
+        == original.full_answer["stage_relations_sha256"]["stage2_by_stage1"]
+    )
+    assert changed.candidate_relation_sha256 != original.candidate_relation_sha256
+
+
+def test_walmart_dual_oracle_losing_nonselected_stage2_cent_changes_only_stage2_hash(
+    tmp_path: Path,
+) -> None:
+    bundle = _write_walmart_oracle_bundle(tmp_path / "losing-stage2-cent")
+    bundle = _append_walmart_stage2_group(
+        bundle,
+        store=1,
+        event_date="2012-01-06",
+        departments=(99,),
+        late_sales={99: "10.00"},
+    )
+    original, _ = _run_walmart_dual_oracle(bundle)
+    bundle = _rewrite_walmart_oracle_csv(
+        bundle,
+        "train",
+        lambda frame: frame.assign(
+            Weekly_Sales=frame["Weekly_Sales"].mask(
+                frame["Store"].eq("1")
+                & frame["Dept"].eq("99")
+                & frame["Date"].eq("2012-01-06"),
+                "0.01",
+            )
+        ),
+    )
+    changed, _ = _run_walmart_dual_oracle(bundle)
+    assert changed.winner_key == original.winner_key
+    assert changed.runner_up_key == original.runner_up_key
+    assert {
+        field: changed.full_answer[field]
+        for field in ("event_date", "store", "dept", "delayed_rebound")
+    } == {
+        field: original.full_answer[field]
+        for field in ("event_date", "store", "dept", "delayed_rebound")
+    }
+    assert (
+        changed.full_answer["stage_relations_sha256"]["stage1"]
+        == original.full_answer["stage_relations_sha256"]["stage1"]
+    )
+    assert (
+        changed.full_answer["stage_relations_sha256"]["stage2_by_stage1"]
+        != original.full_answer["stage_relations_sha256"]["stage2_by_stage1"]
+    )
+    assert changed.candidate_relation_sha256 != original.candidate_relation_sha256
+
+
+def test_walmart_dual_oracle_stage1_date_then_store_tie_ordering(
+    tmp_path: Path,
+) -> None:
+    bundle = _write_walmart_oracle_bundle(tmp_path / "stage1-tie-order")
+
+    def mutate(frame: pd.DataFrame) -> pd.DataFrame:
+        values = frame["MarkDown1"].copy()
+        replacements = {
+            ("1", "2011-11-04"): "300000.00",
+            ("2", "2011-11-04"): "150000.00",
+            ("3", "2011-11-04"): "150000.00",
+            ("1", "2011-11-11"): "150000.00",
+        }
+        for (store, event_date), value in replacements.items():
+            values = values.mask(
+                frame["Store"].eq(store) & frame["Date"].eq(event_date), value
+            )
+        return frame.assign(MarkDown1=values)
+
+    bundle = _rewrite_walmart_oracle_csv(bundle, "features", mutate)
+    bundle = _append_walmart_stage2_group(
+        bundle,
+        store=1,
+        event_date="2011-11-04",
+        departments=tuple(range(1, 21)),
+        late_sales={1: "20000.00", 2: "12000.00"},
+    )
+    run, _ = _run_walmart_dual_oracle(bundle)
+    assert run.winner_key == (1, "2011-11-04")
+    assert run.runner_up_key == (2, "2011-11-04")
+
+
+def test_walmart_dual_oracle_stage2_department_tie_ordering(
+    tmp_path: Path,
+) -> None:
+    bundle = _write_walmart_oracle_bundle(tmp_path / "stage2-tie-order")
+
+    def mutate(frame: pd.DataFrame) -> pd.DataFrame:
+        sales = pd.Series("0.00", index=frame.index)
+        late = frame["Date"].eq("2012-02-17")
+        for dept, value in {
+            "1": "20000.00",
+            "2": "12000.00",
+            "3": "12000.00",
+            "5": "10000.00",
+        }.items():
+            sales = sales.mask(late & frame["Dept"].eq(dept), value)
+        return frame.assign(Weekly_Sales=sales)
+
+    bundle = _rewrite_walmart_oracle_csv(bundle, "train", mutate)
+    run, _ = _run_walmart_dual_oracle(bundle)
+    assert run.full_answer["stage2_winner_key"] == [22, "2012-02-03", 1]
+    assert run.full_answer["stage2_runner_up_key"] == [22, "2012-02-03", 2]
+
+
+@pytest.mark.parametrize(
+    ("stage", "message"),
+    [("stage1", "Stage-1 winner margin"), ("stage2", "Stage-2 winner margin")],
+)
+def test_walmart_dual_oracle_exact_top_ties_fail_margin_gate(
+    tmp_path: Path,
+    stage: str,
+    message: str,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / f"{stage}-exact-tie")
+    if stage == "stage1":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                MarkDown1=frame["MarkDown1"].mask(
+                    frame["Store"].isin(("1", "2")) & frame["Date"].eq("2011-11-04"),
+                    "300000.00",
+                )
+            ),
+        )
+    else:
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "train",
+            lambda frame: frame.assign(
+                Weekly_Sales=pd.Series("0.00", index=frame.index).mask(
+                    frame["Dept"].isin(("1", "2")) & frame["Date"].eq("2012-02-17"),
+                    "20000.00",
+                )
+            ),
+        )
+    for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+        with pytest.raises(ValueError, match=message):
+            execute(WALMART_FAMILY, bundle)
+
+
+@pytest.mark.parametrize(
+    ("runner_markdown", "accepted"),
+    [("199000.01", False), ("199000.00", True)],
+)
+def test_walmart_dual_oracle_stage1_exact_margin_threshold(
+    tmp_path: Path,
+    runner_markdown: str,
+    accepted: bool,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / f"stage1-margin-{runner_markdown}")
+
+    def mutate(frame: pd.DataFrame) -> pd.DataFrame:
+        values = frame["MarkDown1"].copy()
+        values = values.mask(
+            frame["Store"].eq("1") & frame["Date"].eq("2011-11-04"),
+            "200000.00",
+        )
+        values = values.mask(
+            frame["Store"].eq("2") & frame["Date"].eq("2011-11-04"),
+            runner_markdown,
+        )
+        return frame.assign(MarkDown1=values)
+
+    bundle = _rewrite_walmart_oracle_csv(bundle, "features", mutate)
+    if not accepted:
+        for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+            with pytest.raises(ValueError, match="Stage-1 winner margin"):
+                execute(WALMART_FAMILY, bundle)
+        return
+
+    bundle = _append_walmart_stage2_group(
+        bundle,
+        store=1,
+        event_date="2011-11-04",
+        departments=tuple(range(1, 21)),
+        late_sales={1: "20000.00", 2: "12000.00"},
+    )
+    run, _ = _run_walmart_dual_oracle(bundle)
+    assert run.winner_key == (1, "2011-11-04")
+    assert run.winner_margin == 10.0
+
+
+@pytest.mark.parametrize(
+    ("runner_sales", "accepted"),
+    [("19000.01", False), ("19000.00", True)],
+)
+def test_walmart_dual_oracle_stage2_exact_margin_threshold(
+    tmp_path: Path,
+    runner_sales: str,
+    accepted: bool,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
+        execute_walmart_pandas,
+    )
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / f"stage2-margin-{runner_sales}")
+
+    def mutate(frame: pd.DataFrame) -> pd.DataFrame:
+        sales = pd.Series("0.00", index=frame.index)
+        sales = sales.mask(
+            frame["Dept"].eq("1") & frame["Date"].eq("2012-02-17"),
+            "20000.00",
+        )
+        sales = sales.mask(
+            frame["Dept"].eq("2") & frame["Date"].eq("2012-02-17"),
+            runner_sales,
+        )
+        return frame.assign(Weekly_Sales=sales)
+
+    bundle = _rewrite_walmart_oracle_csv(bundle, "train", mutate)
+    if not accepted:
+        for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+            with pytest.raises(ValueError, match="Stage-2 winner margin"):
+                execute(WALMART_FAMILY, bundle)
+        return
+
+    run, _ = _run_walmart_dual_oracle(bundle)
+    assert run.full_answer["stage2_winner_margin"] == 500.0
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("stage1_candidates", "candidate support"),
+        ("stage1_stores", "store support"),
+        ("stage1_dates", "date support"),
+        ("stage1_positive", "Stage-1 winner must be positive"),
+        ("stage2_departments", "department support"),
+        ("stage2_positive", "Stage-2 winner must be positive"),
+    ],
+)
+def test_walmart_dual_oracle_support_and_positivity_gates(
+    tmp_path: Path,
+    case: str,
+    message: str,
+) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
+        execute_walmart_pandas,
+    )
+
+    department_count = 19 if case == "stage2_departments" else 20
+    bundle = _write_walmart_oracle_bundle(
+        tmp_path / case, department_count=department_count
+    )
+    if case == "stage1_candidates":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                MarkDown1=frame["MarkDown1"].mask(~frame["Store"].eq("22"), "NA")
+            ),
+        )
+    elif case == "stage1_stores":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                MarkDown1=frame["MarkDown1"].mask(frame["Store"].eq("1"), "NA")
+            ),
+        )
+    elif case == "stage1_dates":
+        allowed = {
+            (date.fromisoformat("2011-10-07") + timedelta(days=7 * index)).isoformat()
+            for index in range(11)
+        }
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                MarkDown1=frame["MarkDown1"].mask(~frame["Date"].isin(allowed), "NA")
+            ),
+        )
+    elif case == "stage1_positive":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "features",
+            lambda frame: frame.assign(
+                **{f"MarkDown{index}": "0.00" for index in range(1, 6)}
+            ),
+        )
+    elif case == "stage2_positive":
+        bundle = _rewrite_walmart_oracle_csv(
+            bundle,
+            "train",
+            lambda frame: frame.assign(Weekly_Sales="1000.00"),
+        )
+    for execute in (execute_walmart_pandas, execute_walmart_duckdb):
+        with pytest.raises(ValueError, match=message):
+            execute(WALMART_FAMILY, bundle)
+
+
+def test_walmart_duckdb_does_not_use_pandas_or_python_selection(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import public_mtts_generator.v2.static.oracles.walmart as module
+
+    bundle = _write_walmart_oracle_bundle(tmp_path / "duckdb-independent")
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("DuckDB oracle used a forbidden Pandas path")
+
+    for name in (
+        "execute_walmart_pandas",
+        "_parse_money_cents",
+        "_parse_positive_integer_text",
+        "_parse_friday",
+        "_validate_context",
+        "_bundle_paths",
+        "_read_bundle_frames",
+        "_validate_bundle",
+        "_build_stage1_relation",
+        "_rank_stage1",
+        "_select_stage1",
+        "_build_stage2_relation",
+        "_rank_stage2",
+        "_select_stage2",
+        "_round_ratio_half_even",
+    ):
+        monkeypatch.setattr(module, name, forbidden)
+    monkeypatch.setattr(module.pd, "read_csv", forbidden)
+
+    run = module.execute_walmart_duckdb(WALMART_FAMILY, bundle)
+    assert run.full_answer["delayed_rebound"] == 6965.855
+    assert run.winner_key == (22, "2012-02-03")

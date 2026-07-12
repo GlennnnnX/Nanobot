@@ -7,6 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+import duckdb
 import pandas as pd
 
 from hybrid_benchmark.experiment_manifest import canonical_sha256
@@ -749,3 +750,780 @@ def execute_walmart_pandas(
         winner_margin=_json_number_from_scaled(stage1_margin, 12),
         candidate_relation_sha256=combined_hash,
     )
+
+
+def _duckdb_bundle_paths(bundle: MaterializedBundle) -> dict[str, Path]:
+    if set(bundle.table_roles) != set(_TABLE_ROLES):
+        raise ValueError("unexpected Walmart table roles")
+    paths: dict[str, Path] = {}
+    for role in _TABLE_ROLES:
+        relative = bundle.table_roles[role]
+        if not isinstance(relative, str):
+            raise ValueError(f"Walmart {role} table role path must be text")
+        path = bundle.bundle_dir / relative
+        if not path.is_file():
+            raise FileNotFoundError(f"Walmart bundle missing {path}")
+        paths[role] = path
+    return paths
+
+
+def _duckdb_validate_context(
+    context: Mapping[str, Any],
+) -> tuple[dict[str, str], dict[str, date]]:
+    if not isinstance(context, Mapping) or set(context) != set(_CONTEXT_KEYS):
+        raise ValueError("Walmart context keys must be exact")
+    text: dict[str, str] = {}
+    parsed: dict[str, date] = {}
+    for key in _CONTEXT_KEYS:
+        value = context[key]
+        if (
+            not isinstance(value, str)
+            or re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z", value) is None
+        ):
+            raise ValueError(f"Walmart context {key} must be ISO date-only")
+        try:
+            parsed_value = date.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError(f"Walmart context {key} must be ISO date-only") from exc
+        if parsed_value.isoformat() != value:
+            raise ValueError(f"Walmart context {key} must be ISO date-only")
+        if parsed_value.weekday() != 4:
+            raise ValueError(f"Walmart context {key} must be a Friday")
+        text[key] = value
+        parsed[key] = parsed_value
+    if parsed["window_start"] >= parsed["window_end"]:
+        raise ValueError("Walmart context requires window_start < window_end")
+    if parsed["horizon_start"] != parsed["window_start"] - timedelta(days=28):
+        raise ValueError("Walmart context horizon_start must equal window_start - 28d")
+    if parsed["horizon_end"] != parsed["window_end"] + timedelta(days=21):
+        raise ValueError("Walmart context horizon_end must equal window_end + 21d")
+    return text, parsed
+
+
+def _duckdb_dict_rows(cursor: Any) -> list[dict[str, Any]]:
+    fields = [column[0] for column in cursor.description]
+    return [dict(zip(fields, values, strict=True)) for values in cursor.fetchall()]
+
+
+def _duckdb_count(
+    connection: duckdb.DuckDBPyConnection,
+    query: str,
+    parameters: list[Any] | None = None,
+) -> int:
+    return int(connection.execute(query, parameters or []).fetchone()[0])
+
+
+def _duckdb_require_columns(
+    connection: duckdb.DuckDBPyConnection,
+    table: str,
+    role: str,
+) -> None:
+    columns = {
+        row[1] for row in connection.execute(f"PRAGMA table_info('{table}')").fetchall()
+    }
+    missing = [column for column in _REQUIRED_COLUMNS[role] if column not in columns]
+    if missing:
+        raise ValueError(f"Walmart {role} missing columns: {', '.join(missing)}")
+
+
+def _install_walmart_duckdb_contract(
+    connection: duckdb.DuckDBPyConnection,
+) -> None:
+    connection.execute(
+        r"""
+        CREATE TEMP MACRO walmart_money_grammar(value) AS (
+            value IS NOT NULL
+            AND regexp_full_match(value, '-?[0-9]+(?:[.][0-9]{1,2})?')
+        );
+
+        CREATE TEMP MACRO walmart_exact_cents(value) AS (
+            CAST(
+                REPLACE(
+                    CAST(TRY_CAST(value AS DECIMAL(18,2)) AS VARCHAR),
+                    '.',
+                    ''
+                )
+                AS HUGEINT
+            )
+        );
+
+        CREATE TEMP MACRO walmart_half_even_scaled12(numerator, denominator) AS (
+            SIGN(CAST(numerator AS HUGEINT)) * (
+                (
+                    ABS(CAST(numerator AS HUGEINT))
+                    * CAST(1000000000000 AS HUGEINT)
+                ) // CAST(denominator AS HUGEINT)
+                + CASE
+                    WHEN 2 * (
+                        (
+                            ABS(CAST(numerator AS HUGEINT))
+                            * CAST(1000000000000 AS HUGEINT)
+                        ) % CAST(denominator AS HUGEINT)
+                    ) > CAST(denominator AS HUGEINT)
+                    THEN 1
+                    WHEN 2 * (
+                        (
+                            ABS(CAST(numerator AS HUGEINT))
+                            * CAST(1000000000000 AS HUGEINT)
+                        ) % CAST(denominator AS HUGEINT)
+                    ) = CAST(denominator AS HUGEINT)
+                     AND (
+                        (
+                            ABS(CAST(numerator AS HUGEINT))
+                            * CAST(1000000000000 AS HUGEINT)
+                        ) // CAST(denominator AS HUGEINT)
+                     ) % 2 = 1
+                    THEN 1
+                    ELSE 0
+                  END
+            )
+        );
+        """
+    )
+
+
+def execute_walmart_duckdb(
+    family: str,
+    bundle: MaterializedBundle,
+) -> OracleRun:
+    if family != WALMART_MARKDOWN_DELAYED_REBOUND:
+        raise ValueError(f"unknown Walmart operator family: {family}")
+    context, _ = _duckdb_validate_context(bundle.context)
+    paths = _duckdb_bundle_paths(bundle)
+    connection = duckdb.connect()
+    try:
+        _install_walmart_duckdb_contract(connection)
+        for role in _TABLE_ROLES:
+            connection.execute(
+                f"""
+                CREATE TEMP TABLE walmart_{role}_raw AS
+                SELECT *
+                FROM read_csv_auto(?, header = true, all_varchar = true)
+                """,
+                [str(paths[role])],
+            )
+            _duckdb_require_columns(
+                connection,
+                f"walmart_{role}_raw",
+                role,
+            )
+
+        duplicate_checks = (
+            (
+                "train",
+                '"Store", "Dept", "Date"',
+                "Walmart train has duplicate Store,Dept,Date",
+            ),
+            (
+                "features",
+                '"Store", "Date"',
+                "Walmart features has duplicate Store,Date",
+            ),
+            ("stores", '"Store"', "Walmart stores has duplicate Store"),
+        )
+        for role, keys, message in duplicate_checks:
+            if _duckdb_count(
+                connection,
+                f"""
+                SELECT COUNT(*)
+                FROM (
+                    SELECT {keys}
+                    FROM walmart_{role}_raw
+                    GROUP BY {keys}
+                    HAVING COUNT(*) != 1
+                )
+                """,
+            ):
+                raise ValueError(message)
+
+        integer_fields = (
+            ("train", "Store", "train.Store"),
+            ("train", "Dept", "train.Dept"),
+            ("features", "Store", "features.Store"),
+            ("stores", "Store", "stores.Store"),
+            ("stores", "Size", "stores.Size"),
+        )
+        for role, column, label in integer_fields:
+            if _duckdb_count(
+                connection,
+                f"""
+                SELECT COUNT(*)
+                FROM walmart_{role}_raw
+                WHERE "{column}" IS NULL
+                   OR NOT regexp_full_match("{column}", '[1-9][0-9]*')
+                """,
+            ):
+                raise ValueError(f"Walmart {label} must be positive integer text")
+            if _duckdb_count(
+                connection,
+                f"""
+                SELECT COUNT(*)
+                FROM walmart_{role}_raw
+                WHERE TRY_CAST("{column}" AS HUGEINT) IS NULL
+                   OR TRY_CAST("{column}" AS HUGEINT) <= 0
+                """,
+            ):
+                raise ValueError(f"Walmart {label} exceeds signed HUGEINT domain")
+
+        if _duckdb_count(
+            connection,
+            """
+            SELECT COUNT(*)
+            FROM walmart_stores_raw
+            WHERE "Type" IS NULL
+               OR NOT EXISTS (
+                    SELECT 1
+                    FROM UNNEST(string_split("Type", '')) AS characters(character)
+                    WHERE unicode(character) NOT IN (
+                        9, 10, 11, 12, 13, 28, 29, 30, 31, 32, 133, 160,
+                        5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198,
+                        8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287,
+                        12288
+                    )
+               )
+            """,
+        ):
+            raise ValueError("Walmart stores.Type must be non-empty text")
+
+        for role in ("train", "features"):
+            if _duckdb_count(
+                connection,
+                f"""
+                SELECT COUNT(*)
+                FROM walmart_{role}_raw
+                WHERE "Date" IS NULL
+                   OR NOT regexp_full_match(
+                        "Date", '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'
+                   )
+                   OR TRY_CAST("Date" AS DATE) IS NULL
+                   OR CAST(TRY_CAST("Date" AS DATE) AS VARCHAR) != "Date"
+                """,
+            ):
+                raise ValueError(f"Walmart {role}.Date must be ISO date-only")
+            if _duckdb_count(
+                connection,
+                f"""
+                SELECT COUNT(*)
+                FROM walmart_{role}_raw
+                WHERE EXTRACT(ISODOW FROM CAST("Date" AS DATE)) != 5
+                """,
+            ):
+                raise ValueError(f"Walmart {role}.Date must be a Friday")
+            if _duckdb_count(
+                connection,
+                f"""
+                SELECT COUNT(*)
+                FROM walmart_{role}_raw
+                WHERE CAST("Date" AS DATE) < CAST(? AS DATE)
+                   OR CAST("Date" AS DATE) >= CAST(? AS DATE)
+                """,
+                [context["horizon_start"], context["horizon_end"]],
+            ):
+                raise ValueError(f"Walmart {role}.Date is outside horizon")
+            if _duckdb_count(
+                connection,
+                f"""
+                SELECT COUNT(*)
+                FROM walmart_{role}_raw
+                WHERE "IsHoliday" IS NULL
+                   OR "IsHoliday" NOT IN ('TRUE', 'FALSE')
+                """,
+            ):
+                raise ValueError(f"Walmart {role}.IsHoliday must be TRUE or FALSE")
+
+        if _duckdb_count(
+            connection,
+            """
+            SELECT COUNT(*)
+            FROM walmart_train_raw
+            WHERE NOT walmart_money_grammar("Weekly_Sales")
+            """,
+        ):
+            raise ValueError("Walmart train.Weekly_Sales must be exact-cent money text")
+        if _duckdb_count(
+            connection,
+            """
+            SELECT COUNT(*)
+            FROM walmart_train_raw
+            WHERE walmart_money_grammar("Weekly_Sales")
+              AND TRY_CAST("Weekly_Sales" AS DECIMAL(18,2)) IS NULL
+            """,
+        ):
+            raise ValueError("Walmart train.Weekly_Sales exceeds DECIMAL(18,2) domain")
+        for column in _MARKDOWN_COLUMNS:
+            if _duckdb_count(
+                connection,
+                f"""
+                SELECT COUNT(*)
+                FROM walmart_features_raw
+                WHERE "{column}" IS NULL
+                   OR (
+                        "{column}" != 'NA'
+                        AND NOT walmart_money_grammar("{column}")
+                   )
+                """,
+            ):
+                raise ValueError(
+                    f"Walmart features.{column} must be exact-cent money text"
+                )
+            if _duckdb_count(
+                connection,
+                f"""
+                SELECT COUNT(*)
+                FROM walmart_features_raw
+                WHERE "{column}" != 'NA'
+                  AND walmart_money_grammar("{column}")
+                  AND TRY_CAST("{column}" AS DECIMAL(18,2)) IS NULL
+                """,
+            ):
+                raise ValueError(
+                    f"Walmart features.{column} exceeds DECIMAL(18,2) domain"
+                )
+
+        if _duckdb_count(
+            connection,
+            """
+            SELECT COUNT(*)
+            FROM walmart_features_raw AS features
+            LEFT JOIN walmart_stores_raw AS stores
+              ON stores."Store" = features."Store"
+            WHERE stores."Store" IS NULL
+            """,
+        ):
+            raise ValueError("Walmart features references unknown Store")
+        if _duckdb_count(
+            connection,
+            """
+            SELECT COUNT(*)
+            FROM walmart_train_raw AS train
+            LEFT JOIN walmart_stores_raw AS stores
+              ON stores."Store" = train."Store"
+            WHERE stores."Store" IS NULL
+            """,
+        ):
+            raise ValueError("Walmart train references unknown Store")
+        if _duckdb_count(
+            connection,
+            """
+            SELECT COUNT(*)
+            FROM walmart_train_raw AS train
+            LEFT JOIN walmart_features_raw AS features
+              ON features."Store" = train."Store"
+             AND features."Date" = train."Date"
+            WHERE features."Store" IS NULL
+            """,
+        ):
+            raise ValueError("Walmart train row has no matching feature row")
+        if _duckdb_count(
+            connection,
+            """
+            SELECT COUNT(*)
+            FROM walmart_train_raw AS train
+            JOIN walmart_features_raw AS features
+              ON features."Store" = train."Store"
+             AND features."Date" = train."Date"
+            WHERE train."IsHoliday" != features."IsHoliday"
+            """,
+        ):
+            raise ValueError("Walmart joined IsHoliday values disagree")
+
+        connection.execute(
+            """
+            CREATE TEMP TABLE walmart_stores AS
+            SELECT
+                CAST("Store" AS HUGEINT) AS store_id,
+                CAST("Type" AS VARCHAR) AS store_type,
+                CAST("Size" AS HUGEINT) AS size
+            FROM walmart_stores_raw
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE walmart_features AS
+            SELECT
+                CAST("Store" AS HUGEINT) AS store_id,
+                CAST("Date" AS DATE) AS feature_date,
+                CASE WHEN "MarkDown1" = 'NA' THEN NULL
+                     ELSE walmart_exact_cents("MarkDown1") END
+                    AS markdown1_cents,
+                CASE WHEN "MarkDown2" = 'NA' THEN NULL
+                     ELSE walmart_exact_cents("MarkDown2") END
+                    AS markdown2_cents,
+                CASE WHEN "MarkDown3" = 'NA' THEN NULL
+                     ELSE walmart_exact_cents("MarkDown3") END
+                    AS markdown3_cents,
+                CASE WHEN "MarkDown4" = 'NA' THEN NULL
+                     ELSE walmart_exact_cents("MarkDown4") END
+                    AS markdown4_cents,
+                CASE WHEN "MarkDown5" = 'NA' THEN NULL
+                     ELSE walmart_exact_cents("MarkDown5") END
+                    AS markdown5_cents,
+                CAST("IsHoliday" AS VARCHAR) AS is_holiday
+            FROM walmart_features_raw
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE walmart_train AS
+            SELECT
+                CAST("Store" AS HUGEINT) AS store_id,
+                CAST("Dept" AS HUGEINT) AS dept_id,
+                CAST("Date" AS DATE) AS sales_date,
+                walmart_exact_cents("Weekly_Sales") AS weekly_sales_cents,
+                CAST("IsHoliday" AS VARCHAR) AS is_holiday
+            FROM walmart_train_raw
+            """
+        )
+
+        connection.execute(
+            """
+            CREATE TEMP TABLE walmart_stage1_relation AS
+            WITH markdown_pairs AS (
+                SELECT
+                    current.store_id,
+                    current.feature_date AS event_date,
+                    prior.feature_date AS comparison_date,
+                    stores.store_type,
+                    stores.size,
+                    current.markdown1_cents
+                        + current.markdown2_cents
+                        + current.markdown3_cents
+                        + current.markdown4_cents
+                        + current.markdown5_cents AS current_markdown_cents,
+                    prior.markdown1_cents
+                        + prior.markdown2_cents
+                        + prior.markdown3_cents
+                        + prior.markdown4_cents
+                        + prior.markdown5_cents AS prior_markdown_cents
+                FROM walmart_features AS current
+                JOIN walmart_features AS prior
+                  ON prior.store_id = current.store_id
+                 AND prior.feature_date = current.feature_date - INTERVAL 28 DAY
+                JOIN walmart_stores AS stores
+                  ON stores.store_id = current.store_id
+                WHERE current.feature_date >= CAST(? AS DATE)
+                  AND current.feature_date < CAST(? AS DATE)
+                  AND current.markdown1_cents IS NOT NULL
+                  AND current.markdown2_cents IS NOT NULL
+                  AND current.markdown3_cents IS NOT NULL
+                  AND current.markdown4_cents IS NOT NULL
+                  AND current.markdown5_cents IS NOT NULL
+                  AND prior.markdown1_cents IS NOT NULL
+                  AND prior.markdown2_cents IS NOT NULL
+                  AND prior.markdown3_cents IS NOT NULL
+                  AND prior.markdown4_cents IS NOT NULL
+                  AND prior.markdown5_cents IS NOT NULL
+                  AND current.markdown1_cents >= 0
+                  AND current.markdown2_cents >= 0
+                  AND current.markdown3_cents >= 0
+                  AND current.markdown4_cents >= 0
+                  AND current.markdown5_cents >= 0
+                  AND prior.markdown1_cents >= 0
+                  AND prior.markdown2_cents >= 0
+                  AND prior.markdown3_cents >= 0
+                  AND prior.markdown4_cents >= 0
+                  AND prior.markdown5_cents >= 0
+            ), deltas AS (
+                SELECT
+                    *,
+                    current_markdown_cents - prior_markdown_cents
+                        AS markdown_delta_cents
+                FROM markdown_pairs
+            ), numerators AS (
+                SELECT
+                    *,
+                    CAST(10 AS HUGEINT) * markdown_delta_cents AS numerator
+                FROM deltas
+            )
+            SELECT
+                store_id,
+                event_date,
+                comparison_date,
+                store_type,
+                size,
+                current_markdown_cents,
+                prior_markdown_cents,
+                markdown_delta_cents,
+                walmart_half_even_scaled12(numerator, size)
+                    AS markdown_intensity_delta_scaled
+            FROM numerators
+            """,
+            [context["window_start"], context["window_end"]],
+        )
+
+        stage1_candidate_count, stage1_store_count, stage1_date_count = (
+            connection.execute(
+                """
+                SELECT
+                    COUNT(*),
+                    COUNT(DISTINCT store_id),
+                    COUNT(DISTINCT event_date)
+                FROM walmart_stage1_relation
+                """
+            ).fetchone()
+        )
+        stage1_candidate_count = int(stage1_candidate_count)
+        stage1_store_count = int(stage1_store_count)
+        stage1_date_count = int(stage1_date_count)
+        stage1_top = _duckdb_dict_rows(
+            connection.execute(
+                """
+                SELECT *
+                FROM walmart_stage1_relation
+                ORDER BY
+                    markdown_intensity_delta_scaled DESC,
+                    event_date ASC,
+                    store_id ASC
+                LIMIT 2
+                """
+            )
+        )
+        if len(stage1_top) < 2:
+            raise ValueError("Walmart Stage-1 requires a winner and runner")
+        if stage1_candidate_count < 30:
+            raise ValueError("Walmart Stage-1 candidate support is below 30")
+        if stage1_store_count < 10:
+            raise ValueError("Walmart Stage-1 store support is below 10")
+        if stage1_date_count < 8:
+            raise ValueError("Walmart Stage-1 date support is below 8")
+        stage1_winner_internal, stage1_runner_internal = stage1_top
+        stage1_winner_rank = int(
+            stage1_winner_internal["markdown_intensity_delta_scaled"]
+        )
+        stage1_runner_rank = int(
+            stage1_runner_internal["markdown_intensity_delta_scaled"]
+        )
+        if stage1_winner_rank <= 0:
+            raise ValueError("Walmart Stage-1 winner must be positive")
+        stage1_margin = stage1_winner_rank - stage1_runner_rank
+        if stage1_margin < _STAGE1_GATE_SCALED:
+            raise ValueError("Walmart Stage-1 winner margin is below 10.0")
+
+        connection.execute(
+            """
+            CREATE TEMP TABLE walmart_stage2_relation AS
+            SELECT
+                stage1.store_id,
+                stage1.event_date,
+                t0.dept_id,
+                t0.sales_date AS date_t0,
+                t7.sales_date AS date_t7,
+                t14.sales_date AS date_t14,
+                t21.sales_date AS date_t21,
+                t0.weekly_sales_cents AS sales_t0_cents,
+                t7.weekly_sales_cents AS sales_t7_cents,
+                t14.weekly_sales_cents AS sales_t14_cents,
+                t21.weekly_sales_cents AS sales_t21_cents,
+                CAST(5 AS HUGEINT) * (
+                    t14.weekly_sales_cents
+                    + t21.weekly_sales_cents
+                    - t0.weekly_sales_cents
+                    - t7.weekly_sales_cents
+                ) AS delayed_rebound_mills
+            FROM walmart_stage1_relation AS stage1
+            JOIN walmart_train AS t0
+              ON t0.store_id = stage1.store_id
+             AND t0.sales_date = stage1.event_date
+            JOIN walmart_train AS t7
+              ON t7.store_id = t0.store_id
+             AND t7.dept_id = t0.dept_id
+             AND t7.sales_date = stage1.event_date + INTERVAL 7 DAY
+            JOIN walmart_train AS t14
+              ON t14.store_id = t0.store_id
+             AND t14.dept_id = t0.dept_id
+             AND t14.sales_date = stage1.event_date + INTERVAL 14 DAY
+            JOIN walmart_train AS t21
+              ON t21.store_id = t0.store_id
+             AND t21.dept_id = t0.dept_id
+             AND t21.sales_date = stage1.event_date + INTERVAL 21 DAY
+            """
+        )
+
+        selected_store = int(stage1_winner_internal["store_id"])
+        selected_event_date = stage1_winner_internal["event_date"].isoformat()
+        stage2_complete_department_count = _duckdb_count(
+            connection,
+            """
+            SELECT COUNT(*)
+            FROM walmart_stage2_relation
+            WHERE store_id = CAST(? AS HUGEINT)
+              AND event_date = CAST(? AS DATE)
+            """,
+            [selected_store, selected_event_date],
+        )
+        stage2_top = _duckdb_dict_rows(
+            connection.execute(
+                """
+                SELECT *
+                FROM walmart_stage2_relation
+                WHERE store_id = CAST(? AS HUGEINT)
+                  AND event_date = CAST(? AS DATE)
+                ORDER BY delayed_rebound_mills DESC, dept_id ASC
+                LIMIT 2
+                """,
+                [selected_store, selected_event_date],
+            )
+        )
+        if len(stage2_top) < 2:
+            raise ValueError("Walmart Stage-2 requires a winner and runner")
+        if stage2_complete_department_count < 20:
+            raise ValueError("Walmart Stage-2 department support is below 20")
+        stage2_winner_internal, stage2_runner_internal = stage2_top
+        stage2_winner_rank = int(stage2_winner_internal["delayed_rebound_mills"])
+        stage2_runner_rank = int(stage2_runner_internal["delayed_rebound_mills"])
+        if stage2_winner_rank <= 0:
+            raise ValueError("Walmart Stage-2 winner must be positive")
+        stage2_margin = stage2_winner_rank - stage2_runner_rank
+        if stage2_margin < _STAGE2_GATE_MILLS:
+            raise ValueError("Walmart Stage-2 winner margin is below 500.0")
+
+        stage1_internal_rows = _duckdb_dict_rows(
+            connection.execute(
+                """
+                SELECT
+                    store_id,
+                    event_date,
+                    comparison_date,
+                    store_type,
+                    size,
+                    current_markdown_cents,
+                    prior_markdown_cents,
+                    markdown_delta_cents,
+                    markdown_intensity_delta_scaled
+                FROM walmart_stage1_relation
+                """
+            )
+        )
+        stage1_rows = [
+            {
+                "store": int(row["store_id"]),
+                "event_date": row["event_date"].isoformat(),
+                "comparison_date": row["comparison_date"].isoformat(),
+                "store_type": str(row["store_type"]),
+                "size": int(row["size"]),
+                "current_markdown": _format_scaled(
+                    int(row["current_markdown_cents"]), 2
+                ),
+                "prior_markdown": _format_scaled(int(row["prior_markdown_cents"]), 2),
+                "markdown_delta": _format_scaled(int(row["markdown_delta_cents"]), 2),
+                "markdown_intensity_delta": _format_scaled(
+                    int(row["markdown_intensity_delta_scaled"]), 12
+                ),
+            }
+            for row in stage1_internal_rows
+        ]
+        stage2_internal_rows = _duckdb_dict_rows(
+            connection.execute(
+                """
+                SELECT
+                    store_id,
+                    event_date,
+                    dept_id,
+                    date_t0,
+                    date_t7,
+                    date_t14,
+                    date_t21,
+                    sales_t0_cents,
+                    sales_t7_cents,
+                    sales_t14_cents,
+                    sales_t21_cents,
+                    delayed_rebound_mills
+                FROM walmart_stage2_relation
+                """
+            )
+        )
+        stage2_rows = [
+            {
+                "store": int(row["store_id"]),
+                "event_date": row["event_date"].isoformat(),
+                "dept": int(row["dept_id"]),
+                "date_t0": row["date_t0"].isoformat(),
+                "date_t7": row["date_t7"].isoformat(),
+                "date_t14": row["date_t14"].isoformat(),
+                "date_t21": row["date_t21"].isoformat(),
+                "sales_t0": _format_scaled(int(row["sales_t0_cents"]), 2),
+                "sales_t7": _format_scaled(int(row["sales_t7_cents"]), 2),
+                "sales_t14": _format_scaled(int(row["sales_t14_cents"]), 2),
+                "sales_t21": _format_scaled(int(row["sales_t21_cents"]), 2),
+                "delayed_rebound": _format_scaled(int(row["delayed_rebound_mills"]), 3),
+            }
+            for row in stage2_internal_rows
+        ]
+        combined_hash, stage_hashes = _walmart_relation_hashes(stage1_rows, stage2_rows)
+
+        stage1_by_key = {(row["store"], row["event_date"]): row for row in stage1_rows}
+        stage2_by_key = {
+            (row["store"], row["event_date"], row["dept"]): row for row in stage2_rows
+        }
+        selected_stage1_key = (selected_store, selected_event_date)
+        stage1_runner_key = (
+            int(stage1_runner_internal["store_id"]),
+            stage1_runner_internal["event_date"].isoformat(),
+        )
+        stage2_winner_key = (
+            int(stage2_winner_internal["store_id"]),
+            stage2_winner_internal["event_date"].isoformat(),
+            int(stage2_winner_internal["dept_id"]),
+        )
+        stage2_runner_key = (
+            int(stage2_runner_internal["store_id"]),
+            stage2_runner_internal["event_date"].isoformat(),
+            int(stage2_runner_internal["dept_id"]),
+        )
+        stage1_winner = stage1_by_key[selected_stage1_key]
+        stage2_winner = stage2_by_key[stage2_winner_key]
+        full_answer = {
+            "event_date": selected_event_date,
+            "store": selected_store,
+            "dept": stage2_winner_key[2],
+            "delayed_rebound": _json_number_from_scaled(stage2_winner_rank, 3),
+            "window_start": context["window_start"],
+            "window_end": context["window_end"],
+            "horizon_start": context["horizon_start"],
+            "horizon_end": context["horizon_end"],
+            "stage1_candidate_count": stage1_candidate_count,
+            "stage1_store_count": stage1_store_count,
+            "stage1_date_count": stage1_date_count,
+            "stage1_winner_key": list(selected_stage1_key),
+            "stage1_runner_up_key": list(stage1_runner_key),
+            "stage1_winner_inputs": {
+                "store": stage1_winner["store"],
+                "event_date": stage1_winner["event_date"],
+                "comparison_date": stage1_winner["comparison_date"],
+                "size": stage1_winner["size"],
+                "current_markdown": stage1_winner["current_markdown"],
+                "prior_markdown": stage1_winner["prior_markdown"],
+            },
+            "stage1_winner_markdown_intensity_delta": _json_number_from_scaled(
+                stage1_winner_rank, 12
+            ),
+            "stage1_winner_margin": _json_number_from_scaled(stage1_margin, 12),
+            "stage2_complete_department_count": stage2_complete_department_count,
+            "stage2_winner_key": list(stage2_winner_key),
+            "stage2_runner_up_key": list(stage2_runner_key),
+            "stage2_winner_inputs": {
+                "store": stage2_winner["store"],
+                "dept": stage2_winner["dept"],
+                "date_t0": stage2_winner["date_t0"],
+                "date_t7": stage2_winner["date_t7"],
+                "date_t14": stage2_winner["date_t14"],
+                "date_t21": stage2_winner["date_t21"],
+                "sales_t0": stage2_winner["sales_t0"],
+                "sales_t7": stage2_winner["sales_t7"],
+                "sales_t14": stage2_winner["sales_t14"],
+                "sales_t21": stage2_winner["sales_t21"],
+            },
+            "stage2_winner_margin": _json_number_from_scaled(stage2_margin, 3),
+            "stage_relations_sha256": stage_hashes,
+            "candidate_relation_sha256": combined_hash,
+        }
+        return OracleRun(
+            full_answer=full_answer,
+            candidate_count=stage1_candidate_count,
+            winner_key=selected_stage1_key,
+            runner_up_key=stage1_runner_key,
+            winner_margin=_json_number_from_scaled(stage1_margin, 12),
+            candidate_relation_sha256=combined_hash,
+        )
+    finally:
+        connection.close()
