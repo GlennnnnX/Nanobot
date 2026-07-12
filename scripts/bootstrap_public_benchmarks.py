@@ -79,8 +79,8 @@ def _run_or_raise(
     return result
 
 
-def _default_plan_dir(repo_root: Path, per_source: int) -> Path:
-    return repo_root / f"outputs/benchmark_pool/public{per_source * 5}_baseline_plan"
+def _default_plan_dir(repo_root: Path, _per_source: int) -> Path:
+    return repo_root / "outputs/benchmark_pool/headline_baseline_plan"
 
 
 def run_bootstrap(

@@ -5,56 +5,130 @@
       "raw_path": "data/raw/ts_skill",
       "split": "test",
       "sample_limit": null,
-      "license_note": "Use the dataset license and version from the local source bundle."
+      "license_note": "Use the dataset license and version from the local source bundle.",
+      "reporting": {
+        "headline_eligible": false,
+        "exclusion_reason": "controlled_single_series_incomplete_local_assets_auxiliary_only"
+      }
     },
     "timeseries_exam": {
       "enabled": true,
       "raw_path": "data/raw/timeseries_exam",
       "split": "test",
       "sample_limit": null,
-      "license_note": "Use the dataset license and version from the local source bundle."
+      "license_note": "Use the dataset license and version from the local source bundle.",
+      "reporting": {
+        "headline_eligible": true,
+        "exclusion_reason": ""
+      }
     },
     "tablebench": {
       "enabled": true,
       "raw_path": "data/raw/tablebench",
       "split": "test",
       "sample_limit": null,
-      "license_note": "Use the dataset license and version from the local source bundle."
+      "license_note": "Use the dataset license and version from the local source bundle.",
+      "reporting": {
+        "headline_eligible": true,
+        "exclusion_reason": ""
+      }
     },
     "bird_interact": {
       "enabled": true,
       "raw_path": "data/raw/bird_interact_mini",
       "split": "mini",
       "sample_limit": null,
-      "license_note": "Use the BIRD-INTERACT Mini/Lite license and version from the local source bundle."
+      "license_note": "Use the BIRD-INTERACT Mini/Lite license and version from the local source bundle.",
+      "reporting": {
+        "headline_eligible": false,
+        "exclusion_reason": "native_interactive_execution_evaluator_unavailable"
+      }
     },
     "exathlon": {
       "enabled": true,
       "raw_path": "data/raw/exathlon",
       "split": "test",
       "sample_limit": null,
-      "license_note": "Use the dataset license and version from the local source bundle."
+      "license_note": "Use the dataset license and version from the local source bundle.",
+      "reporting": {
+        "headline_eligible": false,
+        "exclusion_reason": "native_exathlon_evaluator_parity_unavailable"
+      }
     },
     "petshop": {
       "enabled": true,
       "raw_path": "data/raw/petshop",
       "split": "test",
       "sample_limit": null,
-      "license_note": "Use the dataset license and version from the local source bundle."
+      "license_note": "Use the dataset license and version from the local source bundle.",
+      "reporting": {
+        "headline_eligible": false,
+        "exclusion_reason": "native_petshop_evaluator_parity_unavailable"
+      }
     },
     "public_mtts": {
       "enabled": true,
       "raw_path": "outputs/public_mtts/public_mtts_tasks.jsonl",
       "split": "generated",
       "sample_limit": null,
-      "license_note": "Generated from local Kaggle M5/Favorita files; users must comply with upstream dataset terms."
+      "license_note": "Generated from local Kaggle M5/Favorita files; users must comply with upstream dataset terms.",
+      "reporting": {
+        "headline_eligible": true,
+        "exclusion_reason": "",
+        "task_family_policies": {
+          "m5_rolling_window_extrema": {
+            "headline_eligible": false,
+            "exclusion_reason": "legacy_v1_exact_crop_context_leakage"
+          },
+          "m5_hierarchy_reversal": {
+            "headline_eligible": false,
+            "exclusion_reason": "legacy_v1_exact_crop_context_leakage"
+          },
+          "m5_price_lag_control": {
+            "headline_eligible": false,
+            "exclusion_reason": "legacy_v1_exact_crop_and_cross_store_control_semantics_invalid"
+          },
+          "favorita_promotion_uplift_control": {
+            "headline_eligible": false,
+            "exclusion_reason": "legacy_v1_exact_crop_and_disjoint_promotion_baseline_semantics_invalid"
+          },
+          "favorita_transaction_normalization": {
+            "headline_eligible": false,
+            "exclusion_reason": "legacy_v1_exact_crop_and_transaction_decomposition_semantics_invalid"
+          },
+          "favorita_oil_holiday_event_window": {
+            "headline_eligible": false,
+            "exclusion_reason": "legacy_v1_exact_crop_and_holiday_oil_attribution_semantics_invalid"
+          },
+          "m5_revenue_window_extrema": {
+            "headline_eligible": false,
+            "exclusion_reason": "pilot_pending_human_audit"
+          },
+          "m5_same_store_price_adjusted": {
+            "headline_eligible": false,
+            "exclusion_reason": "pilot_pending_human_audit"
+          },
+          "favorita_contiguous_promotion_lift": {
+            "headline_eligible": false,
+            "exclusion_reason": "pilot_pending_human_audit"
+          },
+          "favorita_transaction_shapley_decomposition": {
+            "headline_eligible": false,
+            "exclusion_reason": "pilot_pending_human_audit"
+          }
+        }
+      }
     },
     "private_telecom": {
       "enabled": true,
       "raw_path": "outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl",
       "split": "custom",
       "sample_limit": null,
-      "license_note": "Private telecom benchmark generated by upstream telecom generator."
+      "license_note": "Private telecom benchmark generated by upstream telecom generator.",
+      "reporting": {
+        "headline_eligible": false,
+        "exclusion_reason": "private_source_not_external_public_headline"
+      }
     }
   }
 }

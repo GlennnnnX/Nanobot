@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from typing import Any
+
+from evaluation.scoring.json_utils import strict_json_loads
 
 
 @dataclass(frozen=True)
@@ -45,8 +46,8 @@ def _type_matches(value: Any, expected: str | list[str]) -> bool:
 
 def _try_json(text: str) -> Any | None:
     try:
-        return json.loads(text)
-    except Exception:
+        return strict_json_loads(text)
+    except ValueError:
         return None
 
 
@@ -198,4 +199,3 @@ def validate_output_schema(
         "raw_json_fence_violation": parsed.raw_json_fence_violation,
         "other_errors": other_errors,
     }
-

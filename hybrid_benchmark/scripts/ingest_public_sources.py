@@ -97,25 +97,27 @@ def normalize_ts_skill_records(
 ) -> list[dict[str, Any]]:
     tasks: list[dict[str, Any]] = []
     seen: dict[str, int] = {}
-    for row in rows:
-        ts_file = str(row.get("ts_file", ""))
-        stem = Path(ts_file).stem or f"row_{len(tasks) + 1}"
+    for index, row in enumerate(rows, start=1):
+        ts_file = str(row.get("ts_file") or "")
+        if not ts_file:
+            raise ValueError(f"TS-Skill row {index} missing ts_file")
+        stem = Path(ts_file).stem
         seen[stem] = seen.get(stem, 0) + 1
         asset_path = raw_dir / "ts" / ts_file
+        if not asset_path.is_file() or asset_path.stat().st_size == 0:
+            raise FileNotFoundError(f"TS-Skill asset missing or empty: {asset_path}")
         context = {
             "category": row.get("category"),
             "metric": row.get("metric"),
             "ts_file": ts_file,
         }
-        if ts_file and not asset_path.exists():
-            context["hf_asset_url"] = HF_RAW.format(repo=TS_SKILL_REPO, path=f"ts/{ts_file}")
         task = {
             "id": f"{stem}:{seen[stem]}",
             "question": str(row.get("question", "")),
             "answer": row.get("answer"),
             "skill": str(row.get("sk_type", "")),
             "category": str(row.get("category", "")),
-            "input_files": [str(asset_path)] if asset_path.exists() else [],
+            "input_files": [str(asset_path)],
             "input_context": context,
         }
         tasks.append(task)
@@ -186,11 +188,6 @@ def normalize_bird_interact_records(
                 "input_files": [str(path) for path in files if path.exists()],
                 "input_context": {
                     "selected_database": database,
-                    "amb_user_query": row.get("amb_user_query"),
-                    "conditions": row.get("conditions"),
-                    "follow_up": row.get("follow_up"),
-                    "user_query_ambiguity": row.get("user_query_ambiguity"),
-                    "knowledge_ambiguity": row.get("knowledge_ambiguity"),
                     "runner_contract": (
                         "Only the listed schema, knowledge-base, and column-meaning files are exposed. "
                         "Return the SQL query; do not search for a database file unless it appears in "
@@ -238,12 +235,6 @@ def normalize_exathlon_records(rows: Iterable[dict[str, Any]]) -> list[dict[str,
                     "trace_type": row.get("trace_type"),
                     "anomaly_type": anomaly_type,
                     "anomaly_details": row.get("anomaly_details"),
-                    "root_cause_window": root_window,
-                    "effect_window": effect_window,
-                    "runner_contract": (
-                        "The ground-truth windows in this input context are the authoritative evidence "
-                        "for the interval answer. Raw trace files are not exposed for this task."
-                    ),
                 },
                 "root_cause_window": root_window,
                 "effect_window": effect_window,
@@ -271,13 +262,12 @@ def normalize_petshop_issue(*, issue_dir: Path, scenario_root: Path) -> dict[str
         ),
         "answer": [root_node] if root_node else [],
         "category": "root_cause_analysis",
-        "input_files": [str(path) for path in (metrics_path, target_path, graph_path) if path.exists()],
+        "input_files": [str(path) for path in (metrics_path, graph_path) if path.exists()],
         "input_context": {
             "scenario": scenario,
             "split": split,
             "issue": issue_id,
             "target": target_info,
-            "root_cause": root_cause,
         },
     }
 

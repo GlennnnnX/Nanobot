@@ -9,6 +9,7 @@ from hybrid_benchmark.adapters.tablebench_adapter import TableBenchAdapter
 from hybrid_benchmark.adapters.timeseries_exam_adapter import TimeSeriesExamAdapter
 from hybrid_benchmark.adapters.ts_skill_adapter import TsSkillAdapter
 from hybrid_benchmark.io_utils import write_jsonl
+from hybrid_benchmark.task_views import to_agent_task
 from hybrid_benchmark.validation import validate_task
 
 
@@ -216,7 +217,7 @@ def test_bird_interact_adapter_marks_external_evaluator(tmp_path: Path) -> None:
     )
     result = BirdInteractAdapter().load(root=tmp_path, source_name="bird_interact", config=config)
     assert result.tasks[0]["track"] == "interactive_db"
-    assert result.tasks[0]["input_context"]["db_path"] == "demo.sqlite"
+    assert result.tasks[0]["input_context"] == {}
     assert result.tasks[0]["validation"]["external_evaluator_pending"] is True
 
 
@@ -233,7 +234,7 @@ def test_exathlon_adapter_uses_interval_contract(tmp_path: Path) -> None:
     )
     result = ExathlonAdapter().load(root=tmp_path, source_name="exathlon", config=config)
     assert result.tasks[0]["answer_contract"] == "interval"
-    assert result.tasks[0]["input_context"]["root_cause_window"] == ["09:00", "09:05"]
+    assert "root_cause_window" not in result.tasks[0]["input_context"]
     assert result.tasks[0]["gold_evidence"] == [
         {"field": "root_cause_window", "value": ["09:00", "09:05"]}
     ]
@@ -252,7 +253,40 @@ def test_petshop_adapter_uses_ranked_list_contract(tmp_path: Path) -> None:
     )
     result = PetShopAdapter().load(root=tmp_path, source_name="petshop", config=config)
     assert result.tasks[0]["answer_contract"] == "ranked_list"
-    assert result.tasks[0]["input_context"]["driver_ranking"] == ["checkout", "db"]
+    assert "driver_ranking" not in result.tasks[0]["input_context"]
     assert result.tasks[0]["gold_evidence"] == [
         {"field": "driver_ranking", "value": ["checkout", "db"]}
     ]
+
+
+def test_public_adapter_denylist_projects_only_source_public_context_and_files(
+    tmp_path: Path,
+) -> None:
+    config = write_source(
+        tmp_path,
+        "tablebench",
+        {
+            "id": "001",
+            "question": "Compute total.",
+            "answer": "3",
+            "input_files": ["safe.csv", "target.json"],
+            "input_context": {
+                "table": {"columns": ["value"], "data": [[3]]},
+                "oracle": {"answer": 3},
+                "task_family": "hidden_family",
+            },
+        },
+    )
+
+    task = TableBenchAdapter().load(
+        root=tmp_path,
+        source_name="tablebench",
+        config=config,
+    ).tasks[0]
+    agent_task = to_agent_task(task)
+
+    assert task["input_context"] == {
+        "table": {"columns": ["value"], "data": [[3]]}
+    }
+    assert task["input_files"] == ["safe.csv"]
+    assert agent_task["input_context"] == task["input_context"]

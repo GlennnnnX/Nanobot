@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hybrid Benchmark Agent Task",
+  "type": "object",
+  "required": [
+    "task_id",
+    "source",
+    "source_item_id",
+    "split",
+    "track",
+    "question",
+    "input_files",
+    "input_context",
+    "metrics",
+    "answer_contract"
+  ],
+  "properties": {
+    "task_id": {"type": "string"},
+    "source": {"type": "string"},
+    "source_item_id": {"type": "string"},
+    "split": {"type": "string"},
+    "track": {
+      "type": "string",
+      "enum": ["controlled_ts_skill", "ts_exam", "table_protocol", "interactive_db", "industrial_diagnosis", "business_multi_table_ts", "private_telecom"]
+    },
+    "question": {"type": "string"},
+    "input_files": {"type": "array", "items": {"type": "string"}},
+    "input_context": {"type": "object"},
+    "metrics": {"type": "array", "items": {"type": "string"}},
+    "answer_contract": {
+      "type": "string",
+      "enum": ["free_form", "numeric", "sql", "interval", "ranked_list", "raw_json"]
+    },
+    "expected_output_schema": {"type": "object"},
+    "output_mode": {"type": "string"},
+    "reporting": {"type": "object"}
+  },
+  "additionalProperties": false
+}

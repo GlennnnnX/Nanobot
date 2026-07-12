@@ -3,22 +3,22 @@ version: "1.0"
 problem_it_fixes:
   - wrong_temporal_scope
   - temporal_window_mismatch
-  - rolling_window_boundary_error
-  - baseline_window_error
+  - unequal_comparison_window
+  - temporal_boundary_error
 trigger_conditions:
-  - task asks for rolling, promotion, event, baseline, pre, post, lag, or adjacent windows
-  - answer schema includes temporal windows
-  - numeric answer depends on start and end dates
+  - task compares a metric across two or more temporal windows
+  - the visible answer schema includes temporal objects
+  - the result depends on inclusive start and end boundaries
 procedure:
-  - Parse every date column as dates before filtering.
-  - State the target window start and end as inclusive dates.
-  - State the reference or baseline window start and end as inclusive dates.
-  - Filter rows by dates before grouping or averaging.
-  - For rolling extrema, compute each candidate window using the same window length.
-  - For event or promotion windows, keep event or promotion rows separate from baseline rows.
-  - Copy the exact selected window dates into the final JSON temporal fields.
+  - Parse the temporal column before filtering or ordering rows.
+  - State the target window start and end with explicit boundary inclusivity.
+  - State each reference window start and end with the same boundary convention.
+  - Use the same declared length for every candidate window being compared.
+  - Filter rows to each window before grouping, aggregation, or metric computation.
+  - Keep target and reference rows in separate filters until their metrics are complete.
+  - Copy the exact selected boundaries into the final JSON temporal fields.
 required_tools:
-  - date_parser
+  - temporal_parser
   - window_filter_checker
   - aggregation_checker
 output_contract:
@@ -32,21 +32,18 @@ output_contract:
     inclusivity: start_and_end_inclusive
   metric_window_alignment_checked: boolean
 failure_checks:
-  - Window dates in final JSON differ from the dates used for computation.
-  - Baseline rows include target event or promotion rows.
-  - Rolling comparison uses unequal window lengths.
-  - Date filtering happens after aggregation at the wrong grain.
+  - Final JSON boundaries differ from the boundaries used for computation.
+  - Target rows are included in the reference filter or reference rows in the target filter.
+  - Candidate windows use unequal lengths or different boundary conventions.
+  - Temporal filtering happens after aggregation at the wrong grain.
 anti_patterns:
-  - Do not treat the first and last observed dates as the answer window unless they are the selected window.
-  - Do not include promotion or event rows in the non-promotion or non-event baseline.
-  - Do not round or rewrite dates in final JSON.
+  - Do not use the first and last observed timestamps unless they are the selected boundaries.
+  - Do not mix target and reference rows before computing their separate metrics.
+  - Do not round, shift, or rewrite selected boundaries in final JSON.
 examples:
-  - promotion_window:
-      start: "YYYY-MM-DD"
-      end: "YYYY-MM-DD"
-      inclusivity: start_and_end_inclusive
-    baseline_rule: adjacent non-event or non-promotion rows only
+  - same_length_check: target_window_length equals reference_window_length
+    separation_rule: target rows and reference rows use disjoint filters
 metrics_to_watch:
   - temporal_window_mismatch_rate
   - wrong_temporal_scope_rate
-  - rolling_window_boundary_error_rate
+  - unequal_comparison_window_rate

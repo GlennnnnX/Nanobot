@@ -15,9 +15,10 @@
 已经具备的能力：
 
 - Public benchmark bootstrap：支持 TS-Skill、TimeSeriesExam、TableBench、BIRD-INTERACT Lite、Exathlon、PetShop 的本地下载、规范化、pool build 和 stratified baseline plan。
-- Public MTTS generator：支持从本地 M5 / Favorita Kaggle CSV 生成 program-first multi-table temporal hard tasks，并作为 `public_mtts` 接入 hybrid pool。
+- Public MTTS generator：支持从本地 M5 / Favorita / Olist CSV 生成 program-first multi-table temporal tasks，并作为 `public_mtts` 接入 hybrid pool；是否够难由独立 no-skill calibration 决定，不由 generator 自称。
+- Public MTTS Generator v2/v2.1：保留 M5/Favorita/Olist pilots；当前 static 主线从 Recruit、BDG2、rel-stack 的 6 个 temporal families 生成 30 条 base + 60 variants，以 Pandas + DuckDB dual oracle、metamorphic roundtrip 和 table-necessity checks 保证 gold validity；ordered checkpoints 只进入 evaluator-only gold。
 - Hybrid benchmark pool：把 public source 和后续生成的 `private_telecom` benchmark 合并到统一 schema。
-- Baseline runner：可用 `nanobot agent` 跑固定 task slice，也支持按 `source`、`track`、`ids`、`limit` 过滤。
+- Baseline runner：可用 `nanobot agent` 跑固定 task slice，使用 manifest-bound lineage 和每题独立 workspace/session，也支持按 `source`、`track`、`ids`、`limit` 过滤。
 - Deterministic evaluator：提供 `numeric`、`raw_json`、`ranked_list`、`interval`、`sql`、`free_form` 等 contract-level scoring 或 `needs_review` 标记。
 - Evaluation harness：支持 mock client、本地真实 Nanobot CLI、schema validation、error taxonomy、summary report、failed cases。
 - Telecom profiler：扫描 CSV、XLSX、JSON/JSONL、Parquet，输出 metadata catalog、metric index、join graph、hierarchy index 和 masked report。
@@ -97,7 +98,7 @@ Baseline harness 不应该做：
 | --- | --- | --- |
 | `hybrid_benchmark/` | public/private pool、canonical schema、runner、evaluator、summary | 不包含 raw private data |
 | `evaluation/` | Nanobot eval harness、mock/real client、deterministic scoring | 输出到 ignored `outputs/` |
-| `public_mtts_generator/` | 从本地 M5 / Favorita CSV 生成 public multi-table temporal hard tasks | 不提交 raw Kaggle data |
+| `public_mtts_generator/` | 从本地 M5 / Favorita / Olist / Recruit / BDG2 / rel-stack 生成 public multi-table temporal tasks | 不提交 raw public data |
 | `telecom_profiler/` | 扫描 telecom 风格表格并生成 masked metadata | 不修改输入文件 |
 | `telecom_benchmark_generator/` | 用 profiler metadata 生成 program-first benchmark | 只写 bounded evidence，不提交 raw data |
 | `skills/` | skill cards 和 profile renderer | 不包含数据 |
@@ -166,21 +167,21 @@ PYTHON=/path/to/python ./scripts/bootstrap_public_benchmarks.sh --help
 
 ## Public Benchmark 数据源清单
 
-当前 public benchmark pool 由下面 6 个公开来源组成。`source id` 是 canonical pool、`--source` filter、summary report 里使用的名字；raw files 会下载或复制到 ignored `data/raw/<source>/`，不会进入 git。
+当前 public benchmark pool 由下面 7 个公开来源组成。`source id` 是 canonical pool、`--source` filter、summary report 里使用的名字；raw files 会下载或复制到 ignored `data/raw/<source>/`，不会进入 git。`默认 public baseline` 指 headline policy，不影响 source 继续保留在 canonical / auxiliary analysis 中。
 
 | source id | 上游公开来源 | 当前读取内容 | 本地 raw / canonical 输出 | 默认 public baseline |
 | --- | --- | --- | --- | --- |
 | `ts_skill` | Hugging Face dataset `Anonymous-Dataset-H/TS-Skill` | `ts_skill_qa.jsonl`，并下载对应 `.h5` time-series assets 到本地 | `data/raw/ts_skill/tasks.jsonl` -> `outputs/benchmark_pool/canonical/ts_skill.jsonl` | 默认排除，留给 skill/intervention 对照 |
 | `timeseries_exam` | Hugging Face dataset `AutonLab/TimeSeriesExam1` | `qa_dataset.json`，包含 time-series pattern / distribution / multiple-choice 问题 | `data/raw/timeseries_exam/tasks.jsonl` -> `outputs/benchmark_pool/canonical/timeseries_exam.jsonl` | 默认纳入 |
 | `tablebench` | Hugging Face dataset `Multilingual-Multimodal-NLP/TableBench` | `TableBench.jsonl`，包含 table QA / table protocol 类任务 | `data/raw/tablebench/tasks.jsonl` -> `outputs/benchmark_pool/canonical/tablebench.jsonl` | 默认纳入 |
-| `bird_interact` | Hugging Face dataset `birdsql/bird-interact-lite` | `bird_interact_data.jsonl`，并下载 schema / KB / column meaning support files | `data/raw/bird_interact_mini/tasks.jsonl` -> `outputs/benchmark_pool/canonical/bird_interact.jsonl` | 默认纳入 |
-| `exathlon` | GitHub `exathlonbenchmark/exathlon` | `data/raw/ground_truth.zip` 中的 root-cause / effect interval ground truth | `data/raw/exathlon/tasks.jsonl` -> `outputs/benchmark_pool/canonical/exathlon.jsonl` | 默认纳入 |
-| `petshop` | GitHub `amazon-science/petshop-root-cause-analysis` | `dataset/*/test/issue_*/` 下的 metrics、graph、target，用于 root-cause ranking | `data/raw/petshop/tasks.jsonl` -> `outputs/benchmark_pool/canonical/petshop.jsonl` | 默认纳入；可用 `--skip-petshop` 跳过 |
-| `public_mtts` | 本地 Kaggle M5 / Favorita competition CSV | generator 输出的 M5 rolling / hierarchy / price-lag、Favorita promotion / transaction-normalization / oil-holiday event-window hard tasks | `outputs/public_mtts/public_mtts_tasks.jsonl` -> `outputs/benchmark_pool/canonical/public_mtts.jsonl` | 默认 graceful skip，生成后纳入 |
+| `bird_interact` | Hugging Face dataset `birdsql/bird-interact-lite` | `bird_interact_data.jsonl`，并下载 schema / KB / column meaning support files | `data/raw/bird_interact_mini/tasks.jsonl` -> `outputs/benchmark_pool/canonical/bird_interact.jsonl` | headline 排除；可做 auxiliary analysis |
+| `exathlon` | GitHub `exathlonbenchmark/exathlon` | `data/raw/ground_truth.zip` 中的 root-cause / effect interval ground truth | `data/raw/exathlon/tasks.jsonl` -> `outputs/benchmark_pool/canonical/exathlon.jsonl` | headline 排除；可做 auxiliary analysis |
+| `petshop` | GitHub `amazon-science/petshop-root-cause-analysis` | `dataset/*/test/issue_*/` 下的 metrics、graph、target，用于 root-cause ranking | `data/raw/petshop/tasks.jsonl` -> `outputs/benchmark_pool/canonical/petshop.jsonl` | headline 排除；可用 `--skip-petshop` 跳过下载 |
+| `public_mtts` | 本地 M5 / Favorita / Olist / Recruit / BDG2 / rel-stack public data | legacy families、validity-first cascade probes，以及 Generator v2.1 static hard-task candidates | `outputs/public_mtts/public_mtts_tasks.jsonl` -> `outputs/benchmark_pool/canonical/public_mtts.jsonl` | 默认 graceful skip，生成后纳入 |
 
 `private_telecom` 不是 public 数据源。它只从本地 ignored `outputs/private_telecom_benchmark/private_telecom_benchmark.jsonl` ingest 已生成好的 canonical JSONL，不会从 raw private telecom tables 直接进入 `hybrid_benchmark/`。
 
-`public_mtts` 也不是 bootstrap 自动下载项。M5 / Favorita 是 Kaggle competition 数据，需要用户自行具备 Kaggle access 并把 CSV 放到：
+`public_mtts` 也不是 bootstrap 自动下载项。M5 / Favorita 是 Kaggle competition 数据，Olist 使用公开 relational CSV；需要用户自行准备并放到：
 
 ```text
 data/raw/m5/
@@ -195,9 +196,160 @@ data/raw/favorita/
   transactions.csv
   oil.csv
   holidays_events.csv
+
+data/raw/olist/
+  olist_customers_dataset.csv
+  olist_orders_dataset.csv
+  olist_order_items_dataset.csv
+  olist_order_payments_dataset.csv
+  olist_order_reviews_dataset.csv
+  olist_products_dataset.csv
+  olist_sellers_dataset.csv
+  product_category_name_translation.csv
 ```
 
-生成 hard tasks：
+### Public MTTS Generator v2：20-task validity pilot
+
+当前 research path 优先使用 `public_mtts_generator/v2/`，而不是直接扩大 legacy task 数量。Pilot 固定生成 4 个 family × 5 条 base task：
+
+- `m5_revenue_window_extrema`
+- `m5_same_store_price_adjusted`
+- `favorita_contiguous_promotion_lift`
+- `favorita_transaction_shapley_decomposition`
+
+难度来自 multi-table operator chain：join、grain normalization、fixed-horizon candidate search、window/control construction 和 decomposition，而不是要求模型填写很大的 JSON。Agent-visible final answer 只包含 3–5 个 top-level winner/window/core-metric fields；完整 arithmetic 与 ordered `selection → window/event → aggregation/control → final metric/conclusion` checkpoint contract 保存在 evaluator-only `gold_key*.jsonl`，不暴露给 runner，也尚不作为 headline trajectory score。
+
+先安装冻结依赖，再生成 pilot：
+
+```bash
+python -m pip install -r public_mtts_generator/v2/requirements-v2.txt
+
+python -m public_mtts_generator.v2.generate_pilot \
+  --output-root outputs/public_mtts_v2_pilot \
+  --m5-root data/raw/m5 \
+  --favorita-root data/raw/favorita \
+  --favorita-train-cache /path/to/favorita_2017-04-24_2017-08-13.parquet
+```
+
+`--favorita-train-cache` 是 caller-provided fixed-date cache；generator 不声明它与 raw train 自动等价，但 `generation_manifest.json` 会同时绑定 raw train 与 cache SHA256。输出包括：
+
+```text
+outputs/public_mtts_v2_pilot/
+├── agent_tasks.jsonl
+├── gold_key.jsonl
+├── metamorphic_agent_tasks.jsonl
+├── metamorphic_gold_key.jsonl
+├── task_data/<opaque-id>/*.csv
+├── generation_manifest.json
+├── validation_report.json
+├── human_audit_checklist.csv
+└── README.md
+```
+
+每条 base task 都由 Pandas primary executor 与 DuckDB independent implementation 在同一 physical bundle / `oracle_spec` 上完成 full-candidate search；DuckDB 不读取 Pandas winner。Generator 还生成 `row_order_shuffle` 和 `date_shift` 两个 metamorphic variants。单次 automated gate 检查 missing-table rejection、role-value counterfactual dependence、join-key presence、difficulty minimum、wrong-answer mutations 和 leakage；deterministic regeneration 是 release 时对两次独立输出做 byte comparison 的外部 gate。
+
+Favorita promotion pilot 只从 `GROCERY I` / `BEVERAGES` scope 选择 SHA-ranked contexts；每题 materialize 6 个 stores（最多 4 个 target stores，加 distractors）和额外 distractor families。Difficulty 从最终 physical bundle 计算，要求 `scanned_entity_count >= 5`、`scanned_window_count >= 3`、`eligible_candidate_count >= 3`，不使用完整 source 上的虚高计数。
+
+`human_audit_checklist.csv` 默认全部为 `pending`。Automated gate 通过不等于 human sign-off；真实 reviewer audit 和至少 3 次 baseline calibration 完成前，P2 locked split 与 P3 headline skill ablation 保持关闭。详细说明见 `public_mtts_generator/v2/README.md`。
+
+Generator v2.1 当前的 7-task diagnostic probe 使用独立入口：
+
+```bash
+python -m public_mtts_generator.v2.generate_v21_pilot \
+  --output-root outputs/public_mtts_v21_probe \
+  --olist-root data/raw/olist \
+  --favorita-root data/raw/favorita \
+  --favorita-train-cache /path/to/favorita_2017-04-24_2017-08-13.parquet
+```
+
+它生成 3 条 `olist_delivery_delay_review_cascade` 与 4 条
+`favorita_promotion_transaction_cascade`，以及各自 2 个 metamorphic variants，
+共 7 base + 14 variants。Olist family 使用 8 张表，其中 category translation
+只负责 label mapping；其余 joins 承担 scope、payment、review 和 delivery
+semantics。Final candidate `p` 的 7/7 base、14/14 variants
+dual-oracle/metamorphic 与全部 necessity/scorer checks 均通过。它与 baseline
+candidate `n` 的三条 visible gold 完全相同；`n` 的 Olist no-skill baseline 是
+`3/3 strict pass`，所以该 family 是 gold-reliable negative control，不是
+stable-hard family。
+
+当前仍只有 Favorita 的 4 条达到 formal stable-hard，且 failure 集中在
+`current_window` temporal grounding，尚不足以构成多样的 headline hard set。
+旧 `olist_delivery_payment_review_cascade` 在消除 percentage-point ambiguity 后为
+`3/4 pass`，唯一 failure 又来自 exact tie-break；它也不计入 hard set。不要把
+unit ambiguity、tool-call length、timeout 或 parse-only failure 当成 difficulty
+proof；完整结果见
+`docs/superpowers/specs/2026-07-10-verifier-guided-mtts-pilot-calibration.md`。
+
+Generator v2.1 的当前主线是新的 static hard-task miner：Recruit、BDG2、
+rel-stack 三个 datasets，各两个 temporal operator，共六个 families。它完整扫描
+48 个 contexts 后统一排名，目标生成 30 个 base tasks（每 family 5 条）和 60 个
+metamorphic variants：
+
+```bash
+python -m public_mtts_generator.v2.static.generate_candidates \
+  --dataset-root recruit=/private/tmp/nanobot-benchmark-data/recruit/raw \
+  --dataset-root bdg2=/private/tmp/nanobot-benchmark-data/bdg2/raw \
+  --dataset-root rel_stack=/private/tmp/nanobot-benchmark-data/rel_stack/db \
+  --per-operator 5 \
+  --context-timeout-seconds 600 \
+  --output-root /private/tmp/public_mtts_static30_<timestamp>
+```
+
+该 pipeline 使用 per-context subprocess timeout、Pandas/DuckDB independent
+full-relation oracle、每个 required role 的 missing-file rejection、CSV/Parquet
+row-order invariance、family-specific global time shift 与 exact roundtrip。完整失败
+诊断写入 `candidate_inventory.jsonl`；base 与 variants 分开写入四个 JSONL，避免
+baseline 默认混入 metamorphic duplicates。Recruit 的 context pool 是
+`enumerated_recipe_pool`，BDG2/rel-stack 是明确标注的
+`frozen_calibrated_anchor_pool`，不把 calibrated anchors 伪装成 exhaustive mining。
+Gold-validity 自动通过后仍需跑 no-skill baseline 和三次 stable-hard admission；
+不能直接把 30 条都当成 hard set。详细 contract 与 artifact 说明见
+`public_mtts_generator/v2/README.md`。
+首轮使用 `hybrid_benchmark.scripts.select_stable_hard repeat-queue` 排除
+pass、runner/provider 和 contract-only failures；三次 fresh baseline 后使用
+`select` 子命令核对 manifest/evaluator/task/input/model/config/prompt/skill
+lineage，再执行 dataset、family、failure type 和 `semantic_episode_key`
+diversity constraints。完整命令见 `hybrid_benchmark/README.md`。
+
+直接运行这个 pilot 时，`input_files` 相对于 pilot directory，因此 runner 必须显式传 `--input-root`：
+
+```bash
+python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
+  --pool outputs/public_mtts_v2_pilot/agent_tasks.jsonl \
+  --input-root outputs/public_mtts_v2_pilot \
+  --source-manifest outputs/public_mtts_v2_pilot/generation_manifest.json \
+  --config nanobot_probe/configs/volcengine_no_thinking_100k.json \
+  --workspace outputs/public_mtts_v2_pilot/baseline_workspace \
+  --out outputs/public_mtts_v2_pilot/baseline_results.jsonl \
+  --run-id public-mtts-v2-pilot-baseline-r1 \
+  --manifest outputs/public_mtts_v2_pilot/baseline_experiment_manifest.json \
+  --timeout-s 600 \
+  --parallel-workers 3 \
+  --incremental
+```
+
+Pilot 的 official evaluation / summary 也必须绑定同一 lineage：
+
+```bash
+python3 -m hybrid_benchmark.scripts.evaluate_results \
+  --agent-tasks outputs/public_mtts_v2_pilot/agent_tasks.jsonl \
+  --gold-key outputs/public_mtts_v2_pilot/gold_key.jsonl \
+  --results outputs/public_mtts_v2_pilot/baseline_results.jsonl \
+  --manifest outputs/public_mtts_v2_pilot/baseline_experiment_manifest.json \
+  --evaluation-manifest outputs/public_mtts_v2_pilot/baseline_evaluation_manifest.json \
+  --out outputs/public_mtts_v2_pilot/baseline_scores.jsonl
+
+python3 -m hybrid_benchmark.scripts.summarize_results \
+  --results outputs/public_mtts_v2_pilot/baseline_results.jsonl \
+  --scores outputs/public_mtts_v2_pilot/baseline_scores.jsonl \
+  --manifest outputs/public_mtts_v2_pilot/baseline_experiment_manifest.json \
+  --evaluation-manifest outputs/public_mtts_v2_pilot/baseline_evaluation_manifest.json \
+  --out outputs/public_mtts_v2_pilot/baseline_summary.md
+```
+
+下面的 `public_mtts_generator.generate_tasks` / recipe workflow 继续保留为 legacy compatibility 与历史实验复现路径；不要把它的旧 score 当作 v2 pilot 的最终 benchmark 数字。
+
+生成 legacy hard tasks：
 
 ```bash
 python3 -m public_mtts_generator.generate_tasks \
@@ -254,7 +406,7 @@ outputs/public_mtts/task_data/<task_id>/task_metadata.json
 
 注意：Favorita `train.csv` 解压后约数 GB，不要全量 eager load。generator 会按 `--favorita-start-date` 分块扫描，并只保留 `--max-favorita-rows` 行进入 candidate mining。每个 generated task 的 `input_files` 指向 task-specific bounded source-shaped extracts，runner 不会复制完整 raw CSV。真实运行时 `run_nanobot_pool` 会把这些 bounded extracts copy 到 task workspace，并在 Nanobot prompt 里暴露 workspace-relative paths，例如 `benchmark_input/<task_id>/train.csv`、`items.csv`、`stores.csv`、`transactions.csv`。
 
-`public_mtts` 的 agent-facing input 必须保持多表：M5 task 暴露 bounded `sales_train_*.csv`、`calendar.csv`、`sell_prices.csv`；Favorita task 暴露 bounded `train.csv`、`items.csv`、`stores.csv`、`transactions.csv`、`oil.csv`、`holidays_events.csv`。不要重新物化成单个 pre-joined `observations.csv`，否则无法证明 agent 会自己识别 join keys、执行 join、再做 time-series aggregation。
+`public_mtts` 的 agent-facing input 必须保持多表：M5 task 暴露 bounded `sales_train_*.csv`、`calendar.csv`、`sell_prices.csv`；Favorita task 暴露 bounded `train.csv`、`items.csv`、`stores.csv`、`transactions.csv`、`oil.csv`、`holidays_events.csv`；Olist task 暴露 customers、orders、items、payments、reviews、products、sellers 与 category translation CSV。不要重新物化成单个 pre-joined `observations.csv`，否则无法证明 agent 会自己识别 join keys、执行 grain-safe join、再做 temporal aggregation。
 
 Favorita `favorita_promotion_uplift_control` 的 `largest_abs_promotion_uplift` selection 会在 bounded mining frame 内做 vectorized global top-k：先按 `store_nbr` / `item_nbr` / `family` 计算 promotion window、adjacent non-promotion baseline 和 `uplift_ratio`，再按 `abs(uplift_ratio)` 全局排序取前 N，避免 recipe smoke 因 early-stop 漏掉真正最大 uplift。
 
@@ -351,6 +503,14 @@ python3 -m hybrid_benchmark.scripts.build_pool \
 
 默认 behavior 是 graceful skip：缺失 public source 或 `private_telecom` 文件时，不会立刻失败，而是在 summary / validation report 中记录 skipped source。这样可以先验证 harness，再逐步补数据。
 
+Build 会同时写出三种边界明确的 artifact：
+
+- `outputs/benchmark_pool/benchmark_pool.jsonl`：combined authoring compatibility，仅供本地 build/debug；
+- `outputs/benchmark_pool/agent_tasks.jsonl`：gold-free runner input；
+- `outputs/benchmark_pool/gold_key.jsonl`：evaluator-only gold。
+
+Official run 不允许把 `benchmark_pool.jsonl` 直接传给 agent。Runner 会对 `agent_tasks` 做 recursive allowlist 检查，evaluator 再按 `task_id` exact join `agent_tasks`、`gold_key` 和 results。
+
 如果希望 source 缺失时直接 fail fast：
 
 ```bash
@@ -378,10 +538,7 @@ outputs/benchmark_pool/public50_baseline_plan/
 └── baseline_plan.md
 ```
 
-这个 plan 默认排除：
-
-- `private_telecom`：因为它来自私有链路，不应混入 public baseline。
-- `ts_skill`：因为它更适合 skill/intervention 对照，不作为默认 public baseline。
+这个 plan 默认读取 `agent_tasks.jsonl`，并按每题 `reporting.headline_eligible` 选择 headline slice。当前 `private_telecom`、`ts_skill`、`bird_interact`、`exathlon`、`petshop` 以及被 family policy 暂停的 legacy MTTS tasks 会留在 auxiliary pool，但不会进入 headline plan。需要诊断这些来源时，显式传 `--include-headline-ineligible`；它们仍不会被 summary 计入 headline score。
 
 用计划好的 ids 跑 Nanobot：
 
@@ -389,18 +546,21 @@ outputs/benchmark_pool/public50_baseline_plan/
 IDS=$(paste -sd, outputs/benchmark_pool/public50_baseline_plan/baseline_ids.txt)
 
 python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
-  --pool outputs/benchmark_pool/benchmark_pool.jsonl \
+  --pool outputs/benchmark_pool/agent_tasks.jsonl \
   --config nanobot_probe/configs/volcengine_no_thinking_100k.json \
   --workspace outputs/benchmark_pool/public50_baseline_workspace \
   --out outputs/benchmark_pool/public50_baseline_results.jsonl \
+  --run-id public50-baseline-r1 \
+  --manifest outputs/benchmark_pool/public50_baseline_experiment_manifest.json \
   --ids "$IDS" \
   --timeout-s 300 \
   --incremental \
-  --resume \
   --parallel-workers 3
 ```
 
-`--incremental` 会在每条 task 结束后立刻 append 到 `--out`，避免长跑中断后丢掉已完成结果；`--resume` 会跳过 `--out` 里已有的 `task_id`；`--parallel-workers` 会给每条 task 分配独立子 workspace，适合小并发跑 baseline slice。
+`--incremental` 会在每条 task 结束后立刻 append 到 `--out`，避免长跑中断后丢掉已完成结果。无论 `--parallel-workers` 是 1 还是更大，每题都使用 `<workspace>/runs/<run_id>/tasks/<hashed-task-slug>/` 和独立 session；这是 directory/session isolation，不是 OS sandbox。
+
+中断后重跑同一命令并追加 `--resume`。Resume 不再只是看到相同 `task_id` 就跳过：runner 会重算 task/input/config/prompt/card/evaluator lineage，只有与既有 `experiment_manifest.json` identity 完全一致时才继续；任何 drift 都 fail fast。新的 run 必须使用新的 `--run-id`、manifest、results 和 workspace namespace。
 
 推荐 baseline 使用入库的 `nanobot_probe/configs/volcengine_no_thinking_100k.json`：它显式设置 `maxTokens: 100000` 和 `reasoningEffort: none`，避免长题目被 reasoning budget 吃完后只留下 empty visible content。`nanobot/configs/volcengine.json` 是本地 ignored runtime config，不随仓库提交；如果临时使用它，必须确认同样设置了 `maxTokens: 100000` 和 `reasoningEffort: none`。
 
@@ -408,10 +568,12 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
 
 ```bash
 python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
-  --pool outputs/public_mtts_recipe_full100_20260707/benchmark_pool.jsonl \
+  --pool outputs/benchmark_pool/agent_tasks.jsonl \
   --config nanobot_probe/configs/volcengine_no_thinking_100k.json \
   --workspace outputs/public_mtts_skill_public_mtts_v1_20260707/workspace \
   --out outputs/public_mtts_skill_public_mtts_v1_20260707/skill_results.jsonl \
+  --run-id public-mtts-general-v1-r1 \
+  --manifest outputs/public_mtts_skill_public_mtts_v1_20260707/experiment_manifest.json \
   --ids "$IDS" \
   --timeout-s 600 \
   --parallel-workers 5 \
@@ -425,8 +587,11 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
 
 ```bash
 python3 -m hybrid_benchmark.scripts.evaluate_results \
-  --pool outputs/benchmark_pool/benchmark_pool.jsonl \
+  --agent-tasks outputs/benchmark_pool/agent_tasks.jsonl \
+  --gold-key outputs/benchmark_pool/gold_key.jsonl \
   --results outputs/benchmark_pool/public50_baseline_results.jsonl \
+  --manifest outputs/benchmark_pool/public50_baseline_experiment_manifest.json \
+  --evaluation-manifest outputs/benchmark_pool/public50_baseline_evaluation_manifest.json \
   --out outputs/benchmark_pool/public50_baseline_scores.jsonl
 ```
 
@@ -436,8 +601,12 @@ python3 -m hybrid_benchmark.scripts.evaluate_results \
 python3 -m hybrid_benchmark.scripts.summarize_results \
   --results outputs/benchmark_pool/public50_baseline_results.jsonl \
   --scores outputs/benchmark_pool/public50_baseline_scores.jsonl \
+  --manifest outputs/benchmark_pool/public50_baseline_experiment_manifest.json \
+  --evaluation-manifest outputs/benchmark_pool/public50_baseline_evaluation_manifest.json \
   --out outputs/benchmark_pool/public50_baseline_summary.md
 ```
+
+以上是 official manifest-bound workflow：evaluator 会验证当前 evaluator hash、run/result lineage，并写出绑定 agent/gold/results/scores hashes 的 `evaluation_manifest.json`；summary 只有在 run manifest 与 evaluation manifest 都验证通过后才生成 headline statistics。历史 combined pool 或无 manifest 结果只能显式加 `--allow-unmanifested` 做 auxiliary diagnosis，不得作为最终 benchmark 数字。
 
 Summary 会报告：
 
@@ -450,13 +619,15 @@ Summary 会报告：
 
 它是 harness-level report，不会重新解释 domain correctness，也不会在报告里加入 source-specific 解题提示。
 
-对于 `raw_json` tasks，`evaluate_results` 会使用三段式 deterministic scorer：第一段检查 final answer 是单个 raw JSON value，并用 `expected_output_schema` / `input_context.expected_output_schema` 做 required fields / type checks；第二段按 `gold_answer.numeric_answers` 和 `gold_answer.temporal.windows` 做 numeric / temporal path-level checks；第三段按 `gold_answer.evidence` 或 `gold_evidence` 里的 `required_tables` / `required_columns` 检查 model `evidence` 是否覆盖必需表和列。默认保持 path-strict mode：缺少 strict path、数值超出 tolerance、窗口不匹配或 evidence 缺项都会记为 `fail`，避免只因为输出是合法 JSON 就误判为 pass。`raw_json` fail 会写入可统计的 `failure_type`，包括 `schema_mismatch`、`numeric_mismatch`、`temporal_window_mismatch`、`evidence_table_mismatch`、`evidence_column_mismatch`；table 和 column 同时缺失时，`failure_types` 会保留多个标签。
+对于 `raw_json` tasks，`evaluate_results` 会拒绝 `NaN` / `Infinity` 等 non-finite JSON，并在 parse 成功后收集全部 applicable component：`schema`、`selection`、`numeric`、`temporal`、`evidence`、`causal`。默认保持 path-strict mode：缺少 strict path、数值超出 tolerance、窗口不匹配或 evidence 缺项都会记为 `fail`。`failure_type` 保留 primary compatibility label；`failure_types`、`failures` 和 `components` 是完整诊断 source of truth，不再在第一个 component failure 后停止。
 
 如需人工复核语义等价字段名，可以在 task `validation` 里启用可选的 `semantic_alias_review: true`，并配置 `semantic_aliases` 或在 numeric spec 上配置 `aliases`。这不会把 alias 当成自动通过；只有当 strict path 缺失、configured alias path 的数值匹配 gold answer 时，scorer 才返回 `needs_review`，用于后续人工确认，而不会污染 baseline 的 path-strict 结果。
 
 ## 生成 HTML review report
 
 当 `summary.md`、`results.jsonl`、`scores.jsonl` 和 Nanobot session trajectory 分散在不同路径时，可以生成一个静态 HTML review report，方便人工 review。这个 report 主语言用中文，但保留 `run_status`、`run_error`、`missing_final_answer`、`empty_content_length_exhausted`、`content_correct_needs_review` 等 technical labels / taxonomy tags。
+
+当前 HTML builder 是 legacy/auxiliary review UI，仍读取 combined authoring pool，尚不承担 official run/evaluation manifest validation。Headline 数字以上一节的 manifest-bound summary 为准；不要从 HTML report 单独宣称正式 benchmark score。
 
 示例：
 
@@ -659,13 +830,20 @@ skills/skill_cards/
 | `v3` / `temporal_denominator` | `output_contract`, `schema_grounding`, `temporal_alignment`, `denominator_discipline` |
 | `v4` / `diagnosis_evidence` | `output_contract`, `schema_grounding`, `temporal_alignment`, `denominator_discipline`, `diagnosis_evidence` |
 | `v5` / `full` | all current cards |
-| `v6_public_mtts` / `public_mtts_v1` | `multitable_join_plan`, `time_window_metric_computation`, `controlled_metric_denominator`, `public_mtts_exact_answer_paths`, `final_raw_json_guard` |
+| `v6_public_mtts` / `public_mtts_v1` / `public_mtts_general_v1` | `multitable_join_plan`, `time_window_metric_computation`, `controlled_metric_denominator`, `final_raw_json_guard` |
+| `v7_raw_json_schema_adapter` / `raw_json_schema_adapter_v1` | `raw_json_schema_ledger` |
+| `v8_public_mtts_legacy_exact_paths` / `public_mtts_legacy_exact_paths` | general cards + `public_mtts_exact_answer_paths`（仅 legacy diagnostic） |
+
+`public_mtts_general_v1` 只提供 source-agnostic 的 table/join/grain/window/denominator/verification guidance，不包含 benchmark-specific answer paths。`raw_json_schema_adapter_v1` 只读取 task-visible `Expected output JSON Schema` 并建立 field ledger。`public_mtts_legacy_exact_paths` 保留旧的 exact-path guidance，仅用于 diagnostic comparison，不进入 headline profile。
 
 渲染某个 profile：
 
 ```bash
 python -m skills.render_skill_prompt --profile v5
-python -m skills.render_skill_prompt --profile public_mtts_v1
+python -m skills.render_skill_prompt --profile public_mtts_general_v1
+python -m skills.render_skill_prompt --profile raw_json_schema_adapter_v1
+# legacy diagnostic only
+python -m skills.render_skill_prompt --profile public_mtts_legacy_exact_paths
 ```
 
 做 ablation 时，请用独立 `run_id`，并在 config 里只改变 `skill_profile`。不要把 skill card 内容写进 baseline prompt。

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hybrid Benchmark Evaluator Gold Key",
+  "type": "object",
+  "required": [
+    "task_id",
+    "gold_answer",
+    "gold_evidence",
+    "gold_program",
+    "validation",
+    "provenance",
+    "scoring"
+  ],
+  "properties": {
+    "task_id": {"type": "string"},
+    "gold_answer": {},
+    "gold_evidence": {"type": "array"},
+    "gold_program": {},
+    "validation": {"type": "object"},
+    "provenance": {"type": "object"},
+    "scoring": {"type": "object"}
+  },
+  "additionalProperties": false
+}

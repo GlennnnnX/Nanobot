@@ -64,12 +64,12 @@ def test_bootstrap_clones_petshop_and_runs_public_pipeline(tmp_path: Path) -> No
         "--pool",
         str(tmp_path / "outputs/benchmark_pool/benchmark_pool.jsonl"),
         "--out-dir",
-        str(tmp_path / "outputs/benchmark_pool/public50_baseline_plan"),
+        str(tmp_path / "outputs/benchmark_pool/headline_baseline_plan"),
         "--per-source",
         "10",
     ]
     assert result["ok"] is True
-    assert result["plan_dir"] == str(tmp_path / "outputs/benchmark_pool/public50_baseline_plan")
+    assert result["plan_dir"] == str(tmp_path / "outputs/benchmark_pool/headline_baseline_plan")
 
 
 def test_bootstrap_can_skip_petshop_clone(tmp_path: Path) -> None:

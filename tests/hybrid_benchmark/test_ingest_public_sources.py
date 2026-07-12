@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from hybrid_benchmark.io_utils import read_jsonl
 from hybrid_benchmark.scripts.ingest_public_sources import (
     download_ts_skill_assets,
@@ -89,6 +91,31 @@ def test_normalize_ts_skill_records_keeps_skill_and_asset_path(tmp_path: Path) -
     ]
 
 
+def test_normalize_ts_skill_records_rejects_missing_asset(tmp_path: Path) -> None:
+    with pytest.raises(
+        FileNotFoundError,
+        match=r"TS-Skill asset missing or empty: .*missing\.h5",
+    ):
+        normalize_ts_skill_records(
+            [{"ts_file": "missing.h5", "question": "Trend?", "answer": "up"}],
+            raw_dir=tmp_path,
+        )
+
+
+def test_normalize_ts_skill_records_rejects_empty_asset(tmp_path: Path) -> None:
+    asset = tmp_path / "ts/empty.h5"
+    asset.parent.mkdir()
+    asset.write_bytes(b"")
+
+    with pytest.raises(
+        FileNotFoundError,
+        match=r"TS-Skill asset missing or empty: .*empty\.h5",
+    ):
+        normalize_ts_skill_records(
+            [{"ts_file": "empty.h5", "question": "Trend?", "answer": "up"}],
+            raw_dir=tmp_path,
+        )
+
 def test_normalize_timeseries_exam_records_keeps_options_and_series() -> None:
     rows = [
         {
@@ -149,7 +176,11 @@ def test_normalize_bird_interact_records_keeps_goal_and_gold_sql() -> None:
             "query": "Find signals.",
             "sol_sql": ["select 1"],
             "difficulty_tier": "Simple",
-            "follow_up": {"query": "Now group by weather."},
+            "follow_up": {
+                "query": "Now group by weather.",
+                "sol_sql": "select hidden",
+            },
+            "sql_snippet": "select hidden too",
         }
     ]
 
@@ -159,8 +190,11 @@ def test_normalize_bird_interact_records_keeps_goal_and_gold_sql() -> None:
     assert tasks[0]["goal"] == "Find signals."
     assert tasks[0]["gold_sql"] == ["select 1"]
     assert tasks[0]["category"] == "Simple"
+    assert set(tasks[0]["input_context"]) == {"selected_database", "runner_contract"}
     assert tasks[0]["input_context"]["selected_database"] == "alien"
-    assert tasks[0]["input_context"]["follow_up"]["query"] == "Now group by weather."
+    assert "follow_up" not in tasks[0]["input_context"]
+    assert "sol_sql" not in json.dumps(tasks[0]["input_context"], sort_keys=True)
+    assert "sql_snippet" not in json.dumps(tasks[0]["input_context"], sort_keys=True)
     assert "do not search for a database file" in tasks[0]["input_context"]["runner_contract"]
 
 
@@ -184,9 +218,14 @@ def test_normalize_exathlon_records_builds_interval_task() -> None:
     assert tasks[0]["answer"]["root_cause_window"] == [1527535260.0, 1527536189.0]
     assert tasks[0]["root_cause_window"] == [1527535260.0, 1527536189.0]
     assert tasks[0]["effect_window"] == [1527536189.0, 1527536250.0]
-    assert tasks[0]["input_context"]["root_cause_window"] == [1527535260.0, 1527536189.0]
-    assert tasks[0]["input_context"]["effect_window"] == [1527536189.0, 1527536250.0]
-    assert "Raw trace files are not exposed" in tasks[0]["input_context"]["runner_contract"]
+    assert set(tasks[0]["input_context"]) == {
+        "trace_name",
+        "trace_type",
+        "anomaly_type",
+        "anomaly_details",
+    }
+    assert "root_cause_window" not in tasks[0]["input_context"]
+    assert "effect_window" not in tasks[0]["input_context"]
 
 
 def test_normalize_petshop_issue_builds_ranked_root_cause_task(tmp_path: Path) -> None:
@@ -212,8 +251,10 @@ def test_normalize_petshop_issue_builds_ranked_root_cause_task(tmp_path: Path) -
     assert task["id"] == "high_traffic:test:issue_0"
     assert task["answer"] == ["LambdaA"]
     assert str(metrics) in task["input_files"]
-    assert str(target) in task["input_files"]
+    assert str(target) not in task["input_files"]
     assert str(graph) in task["input_files"]
+    assert "root_cause" not in task["input_context"]
+    assert task["input_context"]["target"] == {"node": "PetSite", "metric": "latency"}
 
 
 def test_write_tasks_jsonl_round_trips(tmp_path: Path) -> None:

@@ -10,4 +10,6 @@ class PetShopAdapter(PublicJsonlAdapter):
             default_answer_contract="ranked_list",
             default_metrics=["topk_driver_accuracy"],
             default_failure_modes=["F10_causal_overclaim"],
+            public_context_keys=("scenario", "split", "issue", "target"),
+            public_file_names=("metrics.csv", "graph.csv"),
         )
