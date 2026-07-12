@@ -1029,6 +1029,194 @@ def test_bdg2_recovery_dual_oracles_preserve_zero_cohort_exclusion_keys(
     }
 
 
+def test_bdg2_recovery_dual_oracles_require_exact_electricity_hour_grid(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+
+    bundle = _materialize_recovery_fixture(
+        bdg2_source, tmp_path / "recovery-electricity-hour-grid-bundle"
+    )
+    electricity_path = bundle.bundle_dir / bundle.table_roles["electricity"]
+    electricity = pd.read_csv(electricity_path)
+    electricity.loc[
+        electricity["timestamp"].eq("2017-09-12 00:00:00"), "timestamp"
+    ] = "2017-09-11 23:00:00"
+    electricity.to_csv(electricity_path, index=False)
+
+    for execute in (execute_bdg2_pandas, execute_bdg2_duckdb):
+        with pytest.raises(ValueError, match="2016|unique"):
+            execute(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+
+def test_bdg2_recovery_dual_oracles_require_exact_weather_daily_hour_grid(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _materialize_recovery_fixture(
+        bdg2_source, tmp_path / "recovery-weather-hour-grid-bundle"
+    )
+    weather_path = bundle.bundle_dir / bundle.table_roles["weather"]
+    weather = pd.read_csv(weather_path)
+    weather.loc[
+        weather["timestamp"].eq("2017-11-25 00:00:00"), "timestamp"
+    ] = "2017-11-25 00:30:00"
+    weather.to_csv(weather_path, index=False)
+
+    primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    oracle = execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+    assert_oracle_runs_match(primary, oracle)
+    assert primary.full_answer["weather_candidate_count"] == 40
+
+
+def test_bdg2_recovery_dual_oracles_normalize_primaryspaceusage_whitespace(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _materialize_recovery_fixture(
+        bdg2_source, tmp_path / "recovery-trimmed-usage-bundle"
+    )
+    metadata_path = bundle.bundle_dir / bundle.table_roles["metadata"]
+    metadata = pd.read_csv(metadata_path)
+    metadata.loc[
+        metadata["primaryspaceusage"].eq("Office"), "primaryspaceusage"
+    ] = "  Office  "
+    metadata.to_csv(metadata_path, index=False)
+
+    primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    oracle = execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+    assert_oracle_runs_match(primary, oracle)
+    assert primary.full_answer["primaryspaceusage"] == "Office"
+
+
+def test_bdg2_recovery_dual_oracles_reject_invalid_raw_sqm(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+
+    bundle = _materialize_recovery_fixture(
+        bdg2_source, tmp_path / "recovery-invalid-sqm-bundle"
+    )
+    metadata_path = bundle.bundle_dir / bundle.table_roles["metadata"]
+    metadata = pd.read_csv(metadata_path)
+    metadata.loc[metadata["building_id"].eq("Fox_meter_09"), "sqm"] = 0.0
+    metadata.to_csv(metadata_path, index=False)
+
+    for execute in (execute_bdg2_pandas, execute_bdg2_duckdb):
+        with pytest.raises(ValueError, match="sqm"):
+            execute(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+
+def test_bdg2_recovery_dual_oracles_use_first_failing_day_gate(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _materialize_recovery_fixture(
+        bdg2_source, tmp_path / "recovery-first-failing-day-bundle"
+    )
+    electricity_path = bundle.bundle_dir / bundle.table_roles["electricity"]
+    electricity = pd.read_csv(electricity_path)
+    timestamps = pd.to_datetime(electricity["timestamp"])
+    electricity.loc[
+        timestamps.dt.normalize().eq(pd.Timestamp("2017-10-08")),
+        "Fox_meter_09",
+    ] *= 2.0
+    electricity.loc[
+        timestamps.eq(pd.Timestamp("2017-10-23 00:00:00")),
+        "Fox_meter_09",
+    ] = float("nan")
+    electricity.to_csv(electricity_path, index=False)
+
+    primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    oracle = execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+    assert_oracle_runs_match(primary, oracle)
+    assert primary.full_answer["trajectory_exclusion_counts"] == {
+        "response_completeness": 1,
+        "response_positivity": 0,
+        "baseline_completeness": 0,
+        "baseline_positivity": 0,
+        "baseline_median_floor": 1,
+        "baseline_cv": 2,
+    }
+
+
+def test_bdg2_recovery_dual_oracles_use_rounded_baseline_mean_for_cv(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _materialize_recovery_fixture(
+        bdg2_source, tmp_path / "recovery-rounded-baseline-mean-bundle"
+    )
+    electricity_path = bundle.bundle_dir / bundle.table_roles["electricity"]
+    electricity = pd.read_csv(electricity_path)
+    timestamps = pd.to_datetime(electricity["timestamp"])
+    electricity["Fox_meter_09"] /= 100.0
+    for date in ("2017-09-17", "2017-09-24", "2017-10-01"):
+        electricity.loc[
+            timestamps.dt.normalize().eq(pd.Timestamp(date)),
+            "Fox_meter_09",
+        ] = 1.000000000005
+    electricity.loc[
+        timestamps.dt.normalize().eq(pd.Timestamp("2017-10-08")),
+        "Fox_meter_09",
+    ] = 1.674740700459
+    electricity.to_csv(electricity_path, index=False)
+
+    primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    oracle = execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+    assert_oracle_runs_match(primary, oracle)
+    assert primary.candidate_count == 25
+    assert primary.full_answer["trajectory_exclusion_counts"]["baseline_cv"] == 1
+
+
 def test_bdg2_recovery_relation_hash_is_shuffle_invariant_and_loser_sensitive(
     bdg2_source: Path, tmp_path: Path
 ) -> None:

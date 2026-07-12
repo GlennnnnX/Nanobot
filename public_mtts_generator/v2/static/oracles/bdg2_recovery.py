@@ -207,6 +207,56 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
             """,
             [str(paths["weather"])],
         )
+        timestamp_count, valid_timestamp_count, unique_timestamp_count = (
+            connection.execute(
+                """
+                SELECT
+                    COUNT(*),
+                    COUNT(TRY_CAST(timestamp AS TIMESTAMP)),
+                    COUNT(DISTINCT TRY_CAST(timestamp AS TIMESTAMP))
+                FROM recovery_electricity_raw
+                """
+            ).fetchone()
+        )
+        if (
+            valid_timestamp_count != timestamp_count
+            or unique_timestamp_count != timestamp_count
+        ):
+            raise ValueError(
+                "BDG2 recovery electricity timestamps must be valid and unique"
+            )
+        grid_mismatch_count = int(
+            connection.execute(
+                """
+                WITH expected AS (
+                    SELECT expected_timestamp
+                    FROM generate_series(
+                        CAST(? AS TIMESTAMP),
+                        CAST(? AS TIMESTAMP) - INTERVAL 1 HOUR,
+                        INTERVAL 1 HOUR
+                    ) AS generated(expected_timestamp)
+                ), actual AS (
+                    SELECT CAST(timestamp AS TIMESTAMP) AS actual_timestamp
+                    FROM recovery_electricity_raw
+                )
+                SELECT COUNT(*)
+                FROM (
+                    (SELECT expected_timestamp FROM expected
+                     EXCEPT
+                     SELECT actual_timestamp FROM actual)
+                    UNION ALL
+                    (SELECT actual_timestamp FROM actual
+                     EXCEPT
+                     SELECT expected_timestamp FROM expected)
+                )
+                """,
+                [start, end],
+            ).fetchone()[0]
+        )
+        if timestamp_count != 2016 or grid_mismatch_count:
+            raise ValueError(
+                "BDG2 recovery requires exactly 2016 ordered hourly timestamps"
+            )
         connection.execute(
             """
             CREATE TEMP TABLE recovery_electricity_long AS
@@ -274,6 +324,22 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
             raise ValueError(
                 "BDG2 raw meters and electricity metadata require exact bijection"
             )
+        invalid_sqm_count = int(
+            connection.execute(
+                """
+                SELECT COUNT(*)
+                FROM recovery_metadata_raw
+                WHERE CAST(electricity AS VARCHAR) = 'Yes'
+                  AND (
+                        TRY_CAST(sqm AS DOUBLE) IS NULL
+                     OR NOT isfinite(TRY_CAST(sqm AS DOUBLE))
+                     OR TRY_CAST(sqm AS DOUBLE) <= 0
+                  )
+                """
+            ).fetchone()[0]
+        )
+        if invalid_sqm_count:
+            raise ValueError("BDG2 recovery raw meters require finite positive sqm")
 
         connection.execute(
             """
@@ -330,7 +396,8 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                 values.finite_count,
                 values.zero_count,
                 COALESCE(runs.longest_run, 0) AS longest_run,
-                CAST(metadata.primaryspaceusage AS VARCHAR) AS primaryspaceusage,
+                TRIM(CAST(metadata.primaryspaceusage AS VARCHAR))
+                    AS primaryspaceusage,
                 CAST(metadata.sqm AS DOUBLE) AS sqm
             FROM value_summary AS values
             JOIN recovery_metadata_raw AS metadata
@@ -420,6 +487,13 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
             GROUP BY weather_date
             HAVING COUNT(*) = 24
                AND COUNT(DISTINCT CAST(timestamp AS TIMESTAMP)) = 24
+               AND SUM(CASE
+                           WHEN CAST(timestamp AS TIMESTAMP)
+                                = DATE_TRUNC(
+                                    'hour', CAST(timestamp AS TIMESTAMP)
+                                  )
+                           THEN 1 ELSE 0
+                       END) = 24
                AND SUM(CASE
                            WHEN isfinite(CAST(airTemperature AS DOUBLE))
                            THEN 1 ELSE 0
@@ -565,12 +639,8 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                     SUM(COALESCE(baseline.positive_count, 0))
                         AS baseline_positive_count,
                     MIN(baseline.daily_mean) AS minimum_baseline_mean,
-                    ROUND(AVG(baseline.daily_mean), 12) AS baseline_mean,
-                    ROUND(
-                        STDDEV_POP(baseline.daily_mean)
-                        / NULLIF(AVG(baseline.daily_mean), 0),
-                        12
-                    ) AS baseline_cv
+                    AVG(baseline.daily_mean) AS raw_baseline_mean,
+                    STDDEV_POP(baseline.daily_mean) AS baseline_stddev
                 FROM recovery_day_grid AS grid
                 LEFT JOIN recovery_building_daily AS response
                   ON response.building_id = grid.building_id
@@ -593,6 +663,19 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                     response.positive_count,
                     response.daily_mean,
                     reference.reference_median
+            ), rounded_baseline AS (
+                SELECT
+                    *,
+                    ROUND(raw_baseline_mean, 12) AS baseline_mean
+                FROM components
+            ), numeric_metrics AS (
+                SELECT
+                    *,
+                    ROUND(
+                        baseline_stddev / NULLIF(baseline_mean, 0),
+                        12
+                    ) AS baseline_cv
+                FROM rounded_baseline
             ), gates AS (
                 SELECT
                     *,
@@ -612,7 +695,7 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                         FALSE
                     ) AS baseline_above_floor,
                     COALESCE(baseline_cv <= 0.25, FALSE) AS baseline_stable
-                FROM components
+                FROM numeric_metrics
             )
             SELECT
                 *,
@@ -633,24 +716,31 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
         connection.execute(
             """
             CREATE TEMP TABLE recovery_trajectory_status AS
-            WITH flags AS (
+            WITH classified_days AS (
+                SELECT
+                    *,
+                    CASE
+                        WHEN NOT response_complete
+                            THEN 'response_completeness'
+                        WHEN NOT response_positive
+                            THEN 'response_positivity'
+                        WHEN NOT baseline_complete
+                            THEN 'baseline_completeness'
+                        WHEN NOT baseline_positive
+                            THEN 'baseline_positivity'
+                        WHEN NOT baseline_above_floor
+                            THEN 'baseline_median_floor'
+                        WHEN NOT baseline_stable
+                            THEN 'baseline_cv'
+                        ELSE NULL
+                    END AS day_exclusion_reason
+                FROM recovery_day_metrics
+            ), trajectory_values AS (
                 SELECT
                     building_id,
                     primaryspaceusage,
                     sqm,
                     MAX(reference_median) AS reference_median,
-                    MIN(CASE WHEN response_complete THEN 1 ELSE 0 END)
-                        AS all_response_complete,
-                    MIN(CASE WHEN response_positive THEN 1 ELSE 0 END)
-                        AS all_response_positive,
-                    MIN(CASE WHEN baseline_complete THEN 1 ELSE 0 END)
-                        AS all_baseline_complete,
-                    MIN(CASE WHEN baseline_positive THEN 1 ELSE 0 END)
-                        AS all_baseline_positive,
-                    MIN(CASE WHEN baseline_above_floor THEN 1 ELSE 0 END)
-                        AS all_baselines_above_floor,
-                    MIN(CASE WHEN baseline_stable THEN 1 ELSE 0 END)
-                        AS all_baselines_stable,
                     MAX(residual) FILTER (WHERE day_index = 1) AS residual_1,
                     MAX(residual) FILTER (WHERE day_index = 2) AS residual_2,
                     MAX(residual) FILTER (WHERE day_index = 3) AS residual_3,
@@ -659,22 +749,25 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                     MAX(residual) FILTER (WHERE day_index = 6) AS residual_6,
                     MAX(residual) FILTER (WHERE day_index = 7) AS residual_7,
                     MAX(residual) FILTER (WHERE day_index = 8) AS residual_8
-                FROM recovery_day_metrics
+                FROM classified_days
                 GROUP BY building_id, primaryspaceusage, sqm
+            ), first_failures AS (
+                SELECT building_id, day_exclusion_reason
+                FROM classified_days
+                WHERE day_exclusion_reason IS NOT NULL
+                QUALIFY ROW_NUMBER() OVER (
+                    PARTITION BY building_id ORDER BY day_index
+                ) = 1
             )
             SELECT
-                *,
+                values.*,
                 CASE
-                    WHEN reference_median IS NULL THEN 'baseline_median_floor'
-                    WHEN all_response_complete = 0 THEN 'response_completeness'
-                    WHEN all_response_positive = 0 THEN 'response_positivity'
-                    WHEN all_baseline_complete = 0 THEN 'baseline_completeness'
-                    WHEN all_baseline_positive = 0 THEN 'baseline_positivity'
-                    WHEN all_baselines_above_floor = 0 THEN 'baseline_median_floor'
-                    WHEN all_baselines_stable = 0 THEN 'baseline_cv'
-                    ELSE NULL
+                    WHEN values.reference_median IS NULL
+                        THEN 'baseline_median_floor'
+                    ELSE failures.day_exclusion_reason
                 END AS exclusion_reason
-            FROM flags
+            FROM trajectory_values AS values
+            LEFT JOIN first_failures AS failures USING (building_id)
             """
         )
         trajectory_count_rows = dict(
