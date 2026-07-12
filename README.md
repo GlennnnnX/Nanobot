@@ -342,7 +342,7 @@ python -m relbench_sidecar.cli pilot \
   --prediction-timeout-s 300
 ```
 
-smoke 产出 authored、contract-valid、scored attempt 后，再用独立 `run_id` 运行三次正式实验：
+smoke 产出 authored、contract-valid、scored attempt 后，还必须由 primary agent 亲自阅读该 smoke 的 trajectory 和 submission；只有 manual leakage audit 干净通过后，才能用独立 `run_id` 运行三次正式实验：
 
 ```bash
 python -m relbench_sidecar.cli pilot \
