@@ -16,7 +16,7 @@
 
 - Public benchmark bootstrap：支持 TS-Skill、TimeSeriesExam、TableBench、BIRD-INTERACT Lite、Exathlon、PetShop 的本地下载、规范化、pool build 和 stratified baseline plan。
 - Public MTTS generator：支持从本地 M5 / Favorita / Olist CSV 生成 program-first multi-table temporal tasks，并作为 `public_mtts` 接入 hybrid pool；是否够难由独立 no-skill calibration 决定，不由 generator 自称。
-- Public MTTS Generator v2/v2.1：保留 M5/Favorita/Olist pilots；当前 static 主线从 Recruit、BDG2、rel-stack 的 7 个 temporal families 生成 35 条 base + 70 variants，以 Pandas + DuckDB dual oracle、metamorphic roundtrip 和 table-necessity checks 保证 gold validity；ordered checkpoints 只进入 evaluator-only gold。
+- Public MTTS Generator v2/v2.1：保留 M5/Favorita/Olist pilots；当前 static 主线从 Recruit、BDG2、rel-stack、Walmart 的 8 个 temporal families 生成 40 条 base + 80 variants，以 Pandas + DuckDB dual oracle、metamorphic roundtrip 和 table-necessity checks 保证 gold validity；ordered checkpoints 只进入 evaluator-only gold。
 - Hybrid benchmark pool：把 public source 和后续生成的 `private_telecom` benchmark 合并到统一 schema。
 - Baseline runner：可用 `nanobot agent` 跑固定 task slice，使用 manifest-bound lineage 和每题独立 workspace/session，也支持按 `source`、`track`、`ids`、`limit` 过滤。
 - Deterministic evaluator：提供 `numeric`、`raw_json`、`ranked_list`、`interval`、`sql`、`free_form` 等 contract-level scoring 或 `needs_review` 标记。
@@ -281,10 +281,12 @@ proof；完整结果见
 `docs/superpowers/specs/2026-07-10-verifier-guided-mtts-pilot-calibration.md`。
 
 Generator v2.1 的当前主线是新的 static hard-task miner：Recruit、BDG2、
-rel-stack 三个 datasets，共七个 families。BDG2 新增
+rel-stack、Walmart 四个 datasets，共八个 families。BDG2 新增
 `bdg2_weather_shock_recovery_cascade`，因此它有三个 temporal operators；pipeline
-完整扫描 54 个 contexts 后统一排名，目标生成 35 个 base tasks（每 family 5 条）
-和 70 个 metamorphic variants。
+加上 Walmart 的 `walmart_markdown_delayed_rebound_cascade` 后，完整扫描 59 个
+contexts 再统一排名，目标生成 40 个 base tasks（每 family 5 条）和 80 个
+metamorphic variants。Walmart 使用 `frozen_calibrated_anchor_pool`，gold 由 exact
+Pandas primary 与 independent DuckDB oracle 计算。
 
 Recovery family 在五个 frozen 84-day anchors 上先选 weather shock 和 impacted
 `primaryspaceusage`，再以真正的 first-hitting time 查找首次连续两天回到
@@ -294,7 +296,7 @@ building-specific half-acute threshold 的 `recovery_lag_days`。五个 anchors 
 `shock_date`、`primaryspaceusage`、`building_id`、`recovery_lag_days`、
 `recovery_burden`；完整 trajectory 和 selection evidence 留在 evaluator-only gold。
 
-从 clean commit 生成 formal static35：
+从 clean commit 生成 formal static40：
 
 ```bash
 if test -n "$(git status --porcelain)"; then
@@ -308,9 +310,10 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python \
   --dataset-root recruit=/private/tmp/nanobot-benchmark-data/recruit/raw \
   --dataset-root bdg2=/private/tmp/nanobot-benchmark-data/bdg2/raw \
   --dataset-root rel_stack=/private/tmp/nanobot-benchmark-data/rel_stack/db \
+  --dataset-root walmart=/private/tmp/nanobot-benchmark-data/walmart/official/raw \
   --per-operator 5 \
   --context-timeout-seconds 600 \
-  --output-root "/private/tmp/public_mtts_static35_${COMMIT}_${RUN_DATE}"
+  --output-root "/private/tmp/public_mtts_static40_${COMMIT}_${RUN_DATE}"
 ```
 
 该 pipeline 使用 per-context subprocess timeout、Pandas/DuckDB independent
@@ -318,10 +321,10 @@ full-relation oracle、每个 required role 的 missing-file rejection、CSV/Par
 row-order invariance、family-specific global time shift 与 exact roundtrip。完整失败
 诊断写入 `candidate_inventory.jsonl`；base 与 variants 分开写入四个 JSONL，避免
 baseline 默认混入 metamorphic duplicates。Recruit 的 context pool 是
-`enumerated_recipe_pool`，BDG2/rel-stack 是明确标注的
+`enumerated_recipe_pool`，BDG2/rel-stack/Walmart 是明确标注的
 `frozen_calibrated_anchor_pool`，不把 calibrated anchors 伪装成 exhaustive mining。
 Gold-validity 自动通过后仍需跑 no-skill baseline 和三次 stable-hard admission；
-不能直接把 35 条都当成 hard set。详细 contract 与 artifact 说明见
+不能直接把 40 条都当成 hard set。详细 contract 与 artifact 说明见
 `public_mtts_generator/v2/README.md`。
 首轮使用 `hybrid_benchmark.scripts.select_stable_hard repeat-queue` 排除
 pass、runner/provider 和 contract-only failures；三次 fresh baseline 后使用

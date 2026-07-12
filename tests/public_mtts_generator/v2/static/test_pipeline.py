@@ -28,10 +28,15 @@ from public_mtts_generator.v2.static.operators.rel_stack import (
     REL_STACK_COMPETING_OUTCOME,
     REL_STACK_ORDERED_LIFECYCLE,
 )
+from public_mtts_generator.v2.static.operators.walmart import (
+    WALMART_MARKDOWN_DELAYED_REBOUND,
+    WALMART_MARKDOWN_DELAYED_REBOUND_METADATA,
+)
 from public_mtts_generator.v2.static.pipeline import (
     CandidateRecord,
     ExecutorPair,
     PRODUCTION_EXECUTORS,
+    PRODUCTION_METADATA,
     build_default_runtimes,
     build_worker_job,
     bundle_from_payload,
@@ -180,7 +185,7 @@ def test_bundle_wire_roundtrip_preserves_path_and_nested_data(tmp_path: Path) ->
     assert bundle_from_payload(json.loads(json.dumps(payload))) == bundle
 
 
-def test_production_executor_registry_is_closed_to_exactly_seven_families() -> None:
+def test_production_maps_are_closed_to_exactly_eight_families() -> None:
     assert set(PRODUCTION_EXECUTORS) == {
         RECRUIT_CROSS_PLATFORM,
         RECRUIT_HOLIDAY_LEADTIME,
@@ -189,7 +194,12 @@ def test_production_executor_registry_is_closed_to_exactly_seven_families() -> N
         BDG2_WEATHER_SHOCK_RECOVERY,
         REL_STACK_ORDERED_LIFECYCLE,
         REL_STACK_COMPETING_OUTCOME,
+        WALMART_MARKDOWN_DELAYED_REBOUND,
     }
+    assert set(PRODUCTION_METADATA) == set(PRODUCTION_EXECUTORS)
+    assert PRODUCTION_METADATA[WALMART_MARKDOWN_DELAYED_REBOUND] is (
+        WALMART_MARKDOWN_DELAYED_REBOUND_METADATA
+    )
 
 
 def test_default_runtimes_share_one_adapter_per_dataset_and_label_pools(
@@ -200,17 +210,31 @@ def test_default_runtimes_share_one_adapter_per_dataset_and_label_pools(
             "recruit": tmp_path / "recruit",
             "bdg2": tmp_path / "bdg2",
             "rel_stack": tmp_path / "rel-stack",
+            "walmart": tmp_path / "walmart",
         }
     )
 
-    assert len(runtimes) == 7
+    assert [runtime.family for runtime in runtimes] == [
+        RECRUIT_CROSS_PLATFORM,
+        RECRUIT_HOLIDAY_LEADTIME,
+        BDG2_POST_SHOCK_DEVIATION,
+        BDG2_LOAD_SHAPE_DIVERGENCE,
+        BDG2_WEATHER_SHOCK_RECOVERY,
+        REL_STACK_ORDERED_LIFECYCLE,
+        REL_STACK_COMPETING_OUTCOME,
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+    ]
     assert runtimes[0].adapter is runtimes[1].adapter
     assert runtimes[2].adapter is runtimes[3].adapter is runtimes[4].adapter
     assert runtimes[5].adapter is runtimes[6].adapter
+    assert runtimes[7].metadata is WALMART_MARKDOWN_DELAYED_REBOUND_METADATA
+    assert runtimes[7].metadata.required_table_roles == (
+        "train",
+        "features",
+        "stores",
+    )
     recovery_runtimes = [
-        runtime
-        for runtime in runtimes
-        if runtime.family == BDG2_WEATHER_SHOCK_RECOVERY
+        runtime for runtime in runtimes if runtime.family == BDG2_WEATHER_SHOCK_RECOVERY
     ]
     assert len(recovery_runtimes) == 1
     assert recovery_runtimes[0].metadata is BDG2_RECOVERY_METADATA
@@ -222,7 +246,23 @@ def test_default_runtimes_share_one_adapter_per_dataset_and_label_pools(
         "frozen_calibrated_anchor_pool",
         "frozen_calibrated_anchor_pool",
         "frozen_calibrated_anchor_pool",
+        "frozen_calibrated_anchor_pool",
     ]
+
+
+@pytest.mark.parametrize(
+    "roots",
+    [
+        {"recruit", "bdg2", "rel_stack"},
+        {"recruit", "bdg2", "rel_stack", "walmart", "unknown"},
+    ],
+)
+def test_default_runtimes_require_exact_four_dataset_roots(
+    tmp_path: Path,
+    roots: set[str],
+) -> None:
+    with pytest.raises(ValueError, match="dataset_roots must contain exactly"):
+        build_default_runtimes({name: tmp_path / name for name in roots})
 
 
 def test_semantic_episode_deduplicates_winner_not_context() -> None:
@@ -290,6 +330,52 @@ def test_validate_worker_job_accepts_bdg2_recovery_family(tmp_path: Path) -> Non
     job = build_worker_job(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
 
     assert validate_worker_job(job) == job
+
+
+def test_validate_worker_job_uses_closed_walmart_role_set(tmp_path: Path) -> None:
+    bundle = MaterializedBundle(
+        context={
+            "window_start": "2011-11-04",
+            "window_end": "2012-02-24",
+            "horizon_start": "2011-10-07",
+            "horizon_end": "2012-03-16",
+        },
+        table_roles={
+            "train": "train.csv",
+            "features": "features.csv",
+            "stores": "stores.csv",
+        },
+        diagnostics={},
+        bundle_dir=tmp_path,
+    )
+
+    assert WALMART_MARKDOWN_DELAYED_REBOUND_METADATA.required_table_roles == (
+        "train",
+        "features",
+        "stores",
+    )
+    valid = build_worker_job(WALMART_MARKDOWN_DELAYED_REBOUND, bundle)
+    assert validate_worker_job(valid) == valid
+
+    for role in WALMART_MARKDOWN_DELAYED_REBOUND_METADATA.required_table_roles:
+        missing_roles = dict(bundle.table_roles)
+        missing_roles.pop(role)
+        job = build_worker_job(
+            WALMART_MARKDOWN_DELAYED_REBOUND,
+            replace(bundle, table_roles=missing_roles),
+        )
+        with pytest.raises(ValueError, match="roles"):
+            validate_worker_job(job)
+
+    extra = build_worker_job(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        replace(
+            bundle,
+            table_roles={**bundle.table_roles, "unexpected": "unexpected.csv"},
+        ),
+    )
+    with pytest.raises(ValueError, match="roles"):
+        validate_worker_job(extra)
 
 
 def test_validate_worker_job_rejects_missing_required_role(tmp_path: Path) -> None:
@@ -371,9 +457,7 @@ def test_execute_worker_job_distinguishes_oracle_rejection_from_mismatch(
 
     rejected = execute_worker_job(
         _job(tmp_path),
-        executors={
-            RECRUIT_CROSS_PLATFORM: ExecutorPair(primary, rejecting_oracle)
-        },
+        executors={RECRUIT_CROSS_PLATFORM: ExecutorPair(primary, rejecting_oracle)},
     )
 
     def mismatching_oracle(_family: str, _bundle: MaterializedBundle) -> OracleRun:
@@ -381,9 +465,7 @@ def test_execute_worker_job_distinguishes_oracle_rejection_from_mismatch(
 
     mismatched = execute_worker_job(
         _job(tmp_path),
-        executors={
-            RECRUIT_CROSS_PLATFORM: ExecutorPair(primary, mismatching_oracle)
-        },
+        executors={RECRUIT_CROSS_PLATFORM: ExecutorPair(primary, mismatching_oracle)},
     )
 
     assert rejected["outcome"] == "rejected"
@@ -503,8 +585,7 @@ class _FixtureAdapter:
         assert family == RECRUIT_CROSS_PLATFORM
         self.scanned.append(family)
         return [
-            {"context_id": context_id}
-            for context_id in ("z", "a", "d", "b", "e", "c")
+            {"context_id": context_id} for context_id in ("z", "a", "d", "b", "e", "c")
         ]
 
     def contexts(self, _family: str) -> list[dict[str, str]]:
@@ -620,10 +701,7 @@ def test_scan_family_candidates_scans_all_before_ranking_and_sanitizes_inventory
     assert adapter.scanned == [RECRUIT_CROSS_PLATFORM]
     assert seen == ["a", "b", "c", "d", "e", "z"]
     assert adapter.materialized == seen
-    by_context = {
-        record.context["context_id"]: record
-        for record in records
-    }
+    by_context = {record.context["context_id"]: record for record in records}
     assert {key: record.status for key, record in by_context.items()} == {
         "a": "reserve",
         "b": "reserve",

@@ -167,7 +167,9 @@ def test_register_operator_rejects_schema_property_order_mismatch() -> None:
         "value": properties["value"],
     }
 
-    with pytest.raises(ValueError, match="properties must match required fields in order"):
+    with pytest.raises(
+        ValueError, match="properties must match required fields in order"
+    ):
         register_operator(replace(_metadata(), output_schema=schema))
 
 
@@ -221,7 +223,7 @@ def test_register_operator_rejects_invalid_metadata(
         register_operator(metadata)
 
 
-def test_bdg2_recovery_metadata_is_in_the_closed_production_maps() -> None:
+def test_recovery_and_walmart_metadata_are_in_the_closed_production_maps() -> None:
     from public_mtts_generator.v2.static.operators.bdg2 import (
         BDG2_RECOVERY_METADATA,
         BDG2_WEATHER_SHOCK_RECOVERY,
@@ -230,8 +232,13 @@ def test_bdg2_recovery_metadata_is_in_the_closed_production_maps() -> None:
         PRODUCTION_EXECUTORS,
         PRODUCTION_METADATA,
     )
+    from public_mtts_generator.v2.static.operators.walmart import (
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        WALMART_MARKDOWN_DELAYED_REBOUND_METADATA,
+    )
 
-    assert PRODUCTION_METADATA[BDG2_WEATHER_SHOCK_RECOVERY] is (
-        BDG2_RECOVERY_METADATA
+    assert PRODUCTION_METADATA[BDG2_WEATHER_SHOCK_RECOVERY] is (BDG2_RECOVERY_METADATA)
+    assert PRODUCTION_METADATA[WALMART_MARKDOWN_DELAYED_REBOUND] is (
+        WALMART_MARKDOWN_DELAYED_REBOUND_METADATA
     )
     assert set(PRODUCTION_METADATA) == set(PRODUCTION_EXECUTORS)

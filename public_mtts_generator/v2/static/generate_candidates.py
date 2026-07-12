@@ -34,6 +34,7 @@ from public_mtts_generator.v2.static.metamorphic import (
 from public_mtts_generator.v2.static.operators.bdg2 import register_bdg2
 from public_mtts_generator.v2.static.operators.recruit import register_recruit
 from public_mtts_generator.v2.static.operators.rel_stack import register_rel_stack
+from public_mtts_generator.v2.static.operators.walmart import register_walmart
 from public_mtts_generator.v2.static.pipeline import (
     CandidateRecord,
     FamilyRuntime,
@@ -138,8 +139,7 @@ def _run_dual(
     )
     if result.get("outcome") != "accepted":
         raise AssertionError(
-            f"{runtime.family}: variant dual oracle failed: "
-            f"{result.get('reject_code')}"
+            f"{runtime.family}: variant dual oracle failed: {result.get('reject_code')}"
         )
     primary_payload = result.get("primary", {}).get("run")
     oracle_payload = result.get("oracle", {}).get("run")
@@ -206,11 +206,7 @@ def _relation_hashes(
             key = str(raw_key)
             child_path = (*path, key)
             child_within_relation = within_relation or "relation" in key
-            if (
-                child_within_relation
-                and isinstance(child, str)
-                and len(child) == 64
-            ):
+            if child_within_relation and isinstance(child, str) and len(child) == 64:
                 hashes[".".join(child_path)] = child
             hashes.update(
                 _relation_hashes(
@@ -275,15 +271,12 @@ def _validate_candidate(
     timeout_seconds: float,
     seed: int,
 ) -> tuple[ValidatedCandidate, int]:
-    if (
-        record.bundle is None
-        or record.primary_run is None
-        or record.oracle_run is None
-    ):
+    if record.bundle is None or record.primary_run is None or record.oracle_run is None:
         raise AssertionError("post validation requires an admitted dual-oracle record")
-    candidate_root = post_root / canonical_sha256(
-        {"family": runtime.family, "context": record.context}
-    )[:24]
+    candidate_root = (
+        post_root
+        / canonical_sha256({"family": runtime.family, "context": record.context})[:24]
+    )
     candidate_root.mkdir(parents=True, exist_ok=False)
     missing_checks = _assert_missing_roles(
         runtime,
@@ -358,15 +351,15 @@ def _registered_runtimes(runtimes: Sequence[FamilyRuntime]):
             ):
                 raise ValueError(f"{dataset}: runtimes use multiple adapters")
             adapters_by_dataset[dataset] = runtime.adapter
-        expected = {"recruit", "bdg2", "rel_stack"}
+        expected = {"recruit", "bdg2", "rel_stack", "walmart"}
         if set(adapters_by_dataset) != expected:
             raise ValueError(
-                "runtime datasets must contain exactly: "
-                + ", ".join(sorted(expected))
+                "runtime datasets must contain exactly: " + ", ".join(sorted(expected))
             )
         register_recruit(adapters_by_dataset["recruit"])
         register_bdg2(adapters_by_dataset["bdg2"])
         register_rel_stack(adapters_by_dataset["rel_stack"])
+        register_walmart(adapters_by_dataset["walmart"])
         yield
     finally:
         DATASET_REGISTRY.clear()
@@ -406,9 +399,7 @@ def _git_state() -> dict[str, Any]:
     tracked_diff = run("diff", "--binary", "--no-ext-diff", "HEAD", "--")
     untracked_paths = sorted(
         os.fsdecode(item)
-        for item in run("ls-files", "--others", "--exclude-standard", "-z").split(
-            b"\0"
-        )
+        for item in run("ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
         if item
     )
     untracked = [
@@ -587,9 +578,7 @@ def _inventory_rows(
         key=lambda item: (item.family, item.canonical_context_key),
     ):
         row = record.inventory_row()
-        row["context_pool_policy"] = runtimes[
-            record.family
-        ].context_pool_policy
+        row["context_pool_policy"] = runtimes[record.family].context_pool_policy
         rows.append(row)
     return rows
 
@@ -611,10 +600,7 @@ def _inventory_summary(
         }
     return {
         "declared_contexts": len(rows),
-        **{
-            status: sum(row["status"] == status for row in rows)
-            for status in statuses
-        },
+        **{status: sum(row["status"] == status for row in rows) for status in statuses},
         "by_family": by_family,
     }
 
@@ -649,9 +635,7 @@ def _failure_publish(
         "publishable": False,
         "automated_validity_pass": False,
         "reason": reason,
-        "inventory": _inventory_summary(
-            rows, [runtime.family for runtime in runtimes]
-        ),
+        "inventory": _inventory_summary(rows, [runtime.family for runtime in runtimes]),
         "deficient_families": deficient,
         "human_review_status": "not_started",
     }
@@ -792,9 +776,7 @@ def generate_static_candidates(
                 }
                 normalized_record = replace(
                     record,
-                    status=(
-                        "selected" if passing_rank <= per_operator else "reserve"
-                    ),
+                    status=("selected" if passing_rank <= per_operator else "reserve"),
                     selected_slot=(
                         passing_rank if passing_rank <= per_operator else None
                     ),
@@ -928,19 +910,18 @@ def generate_static_candidates(
                             variant_agents.append(agent)
                             variant_gold.append(gold)
         records = [
-            selected_records.get(
-                (record.family, record.canonical_context_key), record
-            )
+            selected_records.get((record.family, record.canonical_context_key), record)
             for record in records
         ]
         assert_agent_artifacts_safe([*base_agents, *variant_agents])
         expected_base = len(runtimes) * per_operator
         expected_variants = expected_base * 2
-        if len(base_agents) != expected_base or len(variant_agents) != expected_variants:
+        if (
+            len(base_agents) != expected_base
+            or len(variant_agents) != expected_variants
+        ):
             raise AssertionError("generated task counts do not match requested counts")
-        all_task_ids = [
-            task["task_id"] for task in [*base_agents, *variant_agents]
-        ]
+        all_task_ids = [task["task_id"] for task in [*base_agents, *variant_agents]]
         if len(all_task_ids) != len(set(all_task_ids)):
             raise AssertionError("generated base/variant task_ids are not unique")
         scorer_correct_passes, scorer_mutations_rejected = _assert_scorer_contract(
@@ -1023,9 +1004,7 @@ def generate_static_candidates(
                 staging_root / "candidate_inventory.jsonl"
             ),
             "human_review_status": "pending",
-            "release_gate": (
-                "closed_pending_human_audit_and_baseline_calibration"
-            ),
+            "release_gate": ("closed_pending_human_audit_and_baseline_calibration"),
         }
         _write_json(staging_root / "validation_report.json", report)
         if _fresh_source_hashes(roots) != source_hashes:
@@ -1083,8 +1062,7 @@ def generate_static_candidates(
                 {
                     "task_ids": all_task_ids,
                     "episodes": [
-                        gold["provenance"]["semantic_episode_key"]
-                        for gold in base_gold
+                        gold["provenance"]["semantic_episode_key"] for gold in base_gold
                     ],
                     "source_hashes": source_hashes,
                     "operator_hashes": _operator_hashes(runtimes),

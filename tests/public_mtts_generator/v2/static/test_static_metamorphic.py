@@ -1,14 +1,15 @@
 from __future__ import annotations
 
+from copy import deepcopy
 import os
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
-import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+import public_mtts_generator.v2.static.metamorphic as metamorphic
 from public_mtts_generator.v2.static.contracts import MaterializedBundle, OracleRun
 from public_mtts_generator.v2.static.metamorphic import (
     normalize_shifted_oracle_run,
@@ -28,11 +29,18 @@ from public_mtts_generator.v2.static.operators.rel_stack import (
     REL_STACK_COMPETING_OUTCOME,
     REL_STACK_ORDERED_LIFECYCLE,
 )
+from public_mtts_generator.v2.static.operators.walmart import (
+    WALMART_MARKDOWN_DELAYED_REBOUND,
+    WALMART_MARKDOWN_DELAYED_REBOUND_METADATA,
+)
 from public_mtts_generator.v2.static.pipeline import oracle_run_to_payload
 from tests.public_mtts_generator.v2.static.test_bdg2 import (
     _materialize_recovery_fixture,
     _trust_fixture,
     _write_bdg2_fixture,
+)
+from tests.public_mtts_generator.v2.static.test_walmart import (
+    _write_walmart_oracle_bundle,
 )
 
 
@@ -141,11 +149,129 @@ def test_row_shuffle_hardlinks_single_row_files_that_cannot_change(
     assert os.stat(source).st_ino == os.stat(target).st_ino
 
 
+def _exact_csv_text_bundle(root: Path) -> MaterializedBundle:
+    root.mkdir()
+    contents = {
+        "train.csv": (
+            "Store,Dept,Date,Weekly_Sales,IsHoliday\n"
+            "22,5,2012-02-03,18452.40,FALSE\n"
+            "22,6,2012-02-10,0.00,FALSE\n"
+        ),
+        "features.csv": (
+            "Store,Date,MarkDown1,MarkDown2\n"
+            "22,2012-02-03,NA,0.00\n"
+            "22,2012-02-10,18452.40,0.00\n"
+        ),
+        "stores.csv": ("Store,Type,Size\n22,B,119557\n23,NA,100000\n"),
+    }
+    for filename, text in contents.items():
+        (root / filename).write_text(text, encoding="utf-8")
+    return MaterializedBundle(
+        context={
+            "window_start": "2012-02-03",
+            "window_end": "2012-02-10",
+            "horizon_start": "2012-02-03",
+            "horizon_end": "2012-02-17",
+        },
+        table_roles={
+            "train": "train.csv",
+            "features": "features.csv",
+            "stores": "stores.csv",
+        },
+        diagnostics={
+            "horizon_start": "2012-02-03",
+            "horizon_end": "2012-02-17",
+        },
+        bundle_dir=root,
+    )
+
+
+def test_exact_csv_text_survives_shuffle_and_walmart_date_shift(
+    tmp_path: Path,
+) -> None:
+    bundle = _exact_csv_text_bundle(tmp_path / "exact-text-base")
+
+    shuffled = shuffle_bundle_rows(
+        bundle,
+        tmp_path / "exact-text-shuffled",
+        seed=917,
+    )
+    for filename in bundle.table_roles.values():
+        source_lines = (
+            (bundle.bundle_dir / filename).read_text(encoding="utf-8").splitlines()
+        )
+        shuffled_lines = (
+            (shuffled.bundle_dir / filename).read_text(encoding="utf-8").splitlines()
+        )
+        assert shuffled_lines[0] == source_lines[0]
+        assert sorted(shuffled_lines[1:]) == sorted(source_lines[1:])
+        assert shuffled_lines[1:] != source_lines[1:]
+    shuffled_text = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in sorted(shuffled.bundle_dir.glob("*.csv"))
+    )
+    assert "18452.40" in shuffled_text
+    assert "0.00" in shuffled_text
+    assert ",NA," in shuffled_text
+
+    shifted = shift_bundle_dates(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        bundle,
+        tmp_path / "exact-text-shifted",
+    )
+    for role in ("train", "features"):
+        filename = bundle.table_roles[role]
+        source = pd.read_csv(
+            bundle.bundle_dir / filename,
+            dtype=str,
+            keep_default_na=False,
+        )
+        shifted_frame = pd.read_csv(
+            shifted.bundle_dir / filename,
+            dtype=str,
+            keep_default_na=False,
+        )
+        assert list(shifted_frame.columns) == list(source.columns)
+        assert shifted_frame.drop(columns="Date").equals(source.drop(columns="Date"))
+        assert pd.to_datetime(shifted_frame["Date"]).equals(
+            pd.to_datetime(source["Date"]) + pd.Timedelta(days=364)
+        )
+    shifted_text = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in sorted(shifted.bundle_dir.glob("*.csv"))
+    )
+    assert "18452.40" in shifted_text
+    assert "0.00" in shifted_text
+    assert ",NA," in shifted_text
+    assert (shifted.bundle_dir / "stores.csv").read_bytes() == (
+        bundle.bundle_dir / "stores.csv"
+    ).read_bytes()
+
+
+def test_walmart_metamorphic_maps_are_closed_and_exact() -> None:
+    assert (
+        metamorphic.SHIFT_DAYS_BY_FAMILY[WALMART_MARKDOWN_DELAYED_REBOUND]
+        == WALMART_MARKDOWN_DELAYED_REBOUND_METADATA.date_shift_days
+    )
+    assert metamorphic._TEMPORAL_COLUMNS[WALMART_MARKDOWN_DELAYED_REBOUND] == {
+        "train": ("Date",),
+        "features": ("Date",),
+    }
+    assert metamorphic._CONTEXT_DATE_FIELDS[WALMART_MARKDOWN_DELAYED_REBOUND] == (
+        "window_start",
+        "window_end",
+        "horizon_start",
+        "horizon_end",
+    )
+    assert metamorphic._DIAGNOSTIC_DATE_FIELDS[WALMART_MARKDOWN_DELAYED_REBOUND] == (
+        "horizon_start",
+        "horizon_end",
+    )
+
+
 def _recruit_bundle(tmp_path: Path, *, holiday: bool) -> MaterializedBundle:
     frames = {
-        "visits": pd.DataFrame(
-            {"visit_date": ["2017-01-02"], "visitors": [4]}
-        ),
+        "visits": pd.DataFrame({"visit_date": ["2017-01-02"], "visitors": [4]}),
         "air_reserve": pd.DataFrame(
             {
                 "visit_datetime": ["2017-01-02 12:30:00"],
@@ -275,9 +401,10 @@ def test_bdg2_time_shift_moves_hourly_facts_and_context_only(
     assert pd.read_csv(shifted.bundle_dir / "electricity.csv")[
         "timestamp"
     ].tolist() == ["2018-01-01 00:00:00"]
-    assert os.stat(bundle.bundle_dir / "metadata.csv").st_ino == os.stat(
-        shifted.bundle_dir / "metadata.csv"
-    ).st_ino
+    assert (
+        os.stat(bundle.bundle_dir / "metadata.csv").st_ino
+        == os.stat(shifted.bundle_dir / "metadata.csv").st_ino
+    )
 
 
 def _rel_bundle(tmp_path: Path, *, competing: bool) -> MaterializedBundle:
@@ -331,9 +458,7 @@ def test_rel_stack_time_shift_preserves_parquet_schema_and_shifts_contract_field
     assert shifted.diagnostics["question_context_end_exclusive"] == expected_end
     assert shifted.diagnostics["source_retrieved_at_utc"] == "2026-07-11T09:21:08Z"
     assert pq.read_schema(shifted.bundle_dir / "posts.parquet") == source_schema
-    source_dates = pd.read_parquet(bundle.bundle_dir / "posts.parquet")[
-        "CreationDate"
-    ]
+    source_dates = pd.read_parquet(bundle.bundle_dir / "posts.parquet")["CreationDate"]
     shifted_dates = pd.read_parquet(shifted.bundle_dir / "posts.parquet")[
         "CreationDate"
     ]
@@ -360,6 +485,120 @@ def _run(
         winner_margin=2.5,
         candidate_relation_sha256="shifted-relation-hash",
     )
+
+
+def _shifted_walmart_run() -> OracleRun:
+    return _run(
+        {
+            "event_date": "2013-02-01",
+            "window_start": "2012-11-02",
+            "window_end": "2013-02-22",
+            "horizon_start": "2012-10-05",
+            "horizon_end": "2013-03-15",
+            "stage1_winner_key": [22, "2013-02-01"],
+            "stage1_runner_up_key": [22, "2013-01-04"],
+            "stage1_winner_inputs": {
+                "store": 22,
+                "event_date": "2013-02-01",
+                "comparison_date": "2013-01-04",
+            },
+            "stage2_winner_key": [22, "2013-02-01", 5],
+            "stage2_runner_up_key": [22, "2013-02-01", 1],
+            "stage2_winner_inputs": {
+                "date_t0": "2013-02-01",
+                "date_t7": "2013-02-08",
+                "date_t14": "2013-02-15",
+                "date_t21": "2013-02-22",
+            },
+            "stage_relations_sha256": {
+                "stage1": "shifted-stage1",
+                "stage2_by_stage1": "shifted-stage2",
+            },
+            "candidate_relation_sha256": "shifted-combined",
+            "unrelated_date": "2013-04-01",
+        },
+        (22, "2013-02-01"),
+        (22, "2013-01-04"),
+    )
+
+
+def test_walmart_inverse_normalization_covers_every_semantic_date_path() -> None:
+    shifted = _shifted_walmart_run()
+
+    normalized = normalize_shifted_oracle_run(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        shifted,
+    )
+
+    assert {
+        field: normalized.full_answer[field]
+        for field in (
+            "event_date",
+            "window_start",
+            "window_end",
+            "horizon_start",
+            "horizon_end",
+        )
+    } == {
+        "event_date": "2012-02-03",
+        "window_start": "2011-11-04",
+        "window_end": "2012-02-24",
+        "horizon_start": "2011-10-07",
+        "horizon_end": "2012-03-16",
+    }
+    assert normalized.full_answer["stage1_winner_key"] == [22, "2012-02-03"]
+    assert normalized.full_answer["stage1_runner_up_key"] == [22, "2012-01-06"]
+    assert normalized.full_answer["stage1_winner_inputs"] == {
+        "store": 22,
+        "event_date": "2012-02-03",
+        "comparison_date": "2012-01-06",
+    }
+    assert normalized.full_answer["stage2_winner_key"] == [22, "2012-02-03", 5]
+    assert normalized.full_answer["stage2_runner_up_key"] == [22, "2012-02-03", 1]
+    assert normalized.full_answer["stage2_winner_inputs"] == {
+        "date_t0": "2012-02-03",
+        "date_t7": "2012-02-10",
+        "date_t14": "2012-02-17",
+        "date_t21": "2012-02-24",
+    }
+    assert normalized.winner_key == (22, "2012-02-03")
+    assert normalized.runner_up_key == (22, "2012-01-06")
+    assert normalized.full_answer["unrelated_date"] == "2013-04-01"
+    assert (
+        normalized.full_answer["stage_relations_sha256"]
+        == (shifted.full_answer["stage_relations_sha256"])
+    )
+    assert (
+        normalized.full_answer["candidate_relation_sha256"]
+        == (shifted.full_answer["candidate_relation_sha256"])
+    )
+    assert normalized.candidate_relation_sha256 == shifted.candidate_relation_sha256
+
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        ("invalid_stage1_inputs", "stage1_winner_inputs"),
+        ("missing_stage2_date", "date_t21"),
+    ],
+)
+def test_walmart_inverse_normalization_fails_closed_on_nested_contract_gaps(
+    mutation: str,
+    message: str,
+) -> None:
+    shifted = _shifted_walmart_run()
+    if mutation == "invalid_stage1_inputs":
+        shifted.full_answer["stage1_winner_inputs"] = []
+    else:
+        inputs = shifted.full_answer["stage2_winner_inputs"]
+        assert isinstance(inputs, dict)
+        inputs.pop("date_t21")
+
+    with pytest.raises(ValueError, match=message):
+        normalize_shifted_oracle_run(
+            WALMART_MARKDOWN_DELAYED_REBOUND,
+            shifted,
+        )
 
 
 @pytest.mark.parametrize(
@@ -524,8 +763,9 @@ def test_inverse_oracle_normalization_is_explicit_per_family(
 
     for key, value in expected.items():
         assert normalized.full_answer[key] == value
-    assert normalized.full_answer["candidate_relation_sha256"] == (
-        shifted.full_answer["candidate_relation_sha256"]
+    assert (
+        normalized.full_answer["candidate_relation_sha256"]
+        == (shifted.full_answer["candidate_relation_sha256"])
     )
     assert normalized.candidate_relation_sha256 == shifted.candidate_relation_sha256
 
@@ -559,11 +799,188 @@ def _without_hash_fields(value: Any) -> Any:
         return {
             key: _without_hash_fields(item)
             for key, item in value.items()
-            if not key.endswith("_sha256")
+            if "sha256" not in str(key)
         }
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [_without_hash_fields(item) for item in value]
     return value
+
+
+def _relation_hashes(
+    value: Any,
+    *,
+    path: tuple[str, ...] = (),
+    within_hash: bool = False,
+) -> dict[str, str]:
+    hashes: dict[str, str] = {}
+    if isinstance(value, dict):
+        for raw_key, child in value.items():
+            key = str(raw_key)
+            child_path = (*path, key)
+            child_within_hash = within_hash or "sha256" in key
+            if child_within_hash and isinstance(child, str):
+                hashes[".".join(child_path)] = child
+            hashes.update(
+                _relation_hashes(
+                    child,
+                    path=child_path,
+                    within_hash=child_within_hash,
+                )
+            )
+    elif isinstance(value, (list, tuple)):
+        for index, child in enumerate(value):
+            hashes.update(
+                _relation_hashes(
+                    child,
+                    path=(*path, str(index)),
+                    within_hash=within_hash,
+                )
+            )
+    return hashes
+
+
+def test_walmart_store22_full_metamorphic_regression(tmp_path: Path) -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
+        execute_walmart_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    base_bundle = _write_walmart_oracle_bundle(tmp_path / "walmart-base")
+    base_bundle = MaterializedBundle(
+        context=deepcopy(base_bundle.context),
+        table_roles=dict(base_bundle.table_roles),
+        diagnostics={
+            **base_bundle.diagnostics,
+            "horizon_start": base_bundle.context["horizon_start"],
+            "horizon_end": base_bundle.context["horizon_end"],
+        },
+        bundle_dir=base_bundle.bundle_dir,
+    )
+    base_primary = execute_walmart_pandas(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        base_bundle,
+    )
+    base_oracle = execute_walmart_duckdb(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        base_bundle,
+    )
+    assert_oracle_runs_match(base_primary, base_oracle)
+    assert base_primary == base_oracle
+
+    shuffled_bundle = shuffle_bundle_rows(
+        base_bundle,
+        tmp_path / "walmart-shuffled",
+        seed=917,
+    )
+    shuffled_primary = execute_walmart_pandas(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        shuffled_bundle,
+    )
+    shuffled_oracle = execute_walmart_duckdb(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        shuffled_bundle,
+    )
+    assert_oracle_runs_match(shuffled_primary, shuffled_oracle)
+    assert shuffled_primary == base_primary
+    assert shuffled_oracle == base_oracle
+
+    shifted_bundle = shift_bundle_dates(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        base_bundle,
+        tmp_path / "walmart-shifted",
+    )
+    shift = pd.Timedelta(days=364)
+    for role in ("train", "features"):
+        filename = base_bundle.table_roles[role]
+        base_dates = pd.to_datetime(
+            pd.read_csv(
+                base_bundle.bundle_dir / filename,
+                dtype=str,
+                keep_default_na=False,
+            )["Date"]
+        )
+        shifted_dates = pd.to_datetime(
+            pd.read_csv(
+                shifted_bundle.bundle_dir / filename,
+                dtype=str,
+                keep_default_na=False,
+            )["Date"]
+        )
+        assert (shifted_dates - base_dates).eq(shift).all()
+        assert shifted_dates.dt.day_name().eq("Friday").all()
+    for field in ("window_start", "window_end", "horizon_start", "horizon_end"):
+        assert pd.Timestamp(shifted_bundle.context[field]) == (
+            pd.Timestamp(base_bundle.context[field]) + shift
+        )
+    for field in ("horizon_start", "horizon_end"):
+        assert pd.Timestamp(shifted_bundle.diagnostics[field]) == (
+            pd.Timestamp(base_bundle.diagnostics[field]) + shift
+        )
+    shifted_fact_dates = {
+        value
+        for role in ("train", "features")
+        for value in pd.read_csv(
+            shifted_bundle.bundle_dir / shifted_bundle.table_roles[role],
+            dtype=str,
+            keep_default_na=False,
+        )["Date"]
+    }
+    assert {
+        "2013-02-01",
+        "2013-01-04",
+        "2013-02-08",
+        "2013-02-15",
+        "2013-02-22",
+    } <= shifted_fact_dates
+    assert (shifted_bundle.bundle_dir / "stores.csv").read_bytes() == (
+        base_bundle.bundle_dir / "stores.csv"
+    ).read_bytes()
+
+    shifted_primary = execute_walmart_pandas(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        shifted_bundle,
+    )
+    shifted_oracle = execute_walmart_duckdb(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        shifted_bundle,
+    )
+    assert_oracle_runs_match(shifted_primary, shifted_oracle)
+    assert shifted_primary == shifted_oracle
+    assert shifted_primary.candidate_relation_sha256 != (
+        base_primary.candidate_relation_sha256
+    )
+    base_hashes = _relation_hashes(oracle_run_to_payload(base_primary))
+    shifted_hashes = _relation_hashes(oracle_run_to_payload(shifted_primary))
+    assert set(shifted_hashes) == set(base_hashes)
+    assert all(shifted_hashes[path] != base_hashes[path] for path in base_hashes)
+
+    normalized = normalize_shifted_oracle_run(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        shifted_primary,
+    )
+    assert _without_hash_fields(oracle_run_to_payload(normalized)) == (
+        _without_hash_fields(oracle_run_to_payload(base_primary))
+    )
+    assert _relation_hashes(oracle_run_to_payload(normalized)) == shifted_hashes
+
+    roundtrip_bundle = shift_bundle_dates(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        shifted_bundle,
+        tmp_path / "walmart-roundtrip",
+        days=-364,
+    )
+    roundtrip_primary = execute_walmart_pandas(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        roundtrip_bundle,
+    )
+    roundtrip_oracle = execute_walmart_duckdb(
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+        roundtrip_bundle,
+    )
+    assert_oracle_runs_match(roundtrip_primary, roundtrip_oracle)
+    assert roundtrip_primary == base_primary
+    assert roundtrip_oracle == base_oracle
 
 
 def test_bdg2_recovery_shuffle_and_date_shift_preserve_semantics(
@@ -642,9 +1059,9 @@ def test_bdg2_recovery_shuffle_and_date_shift_preserve_semantics(
             pd.read_csv(bundle.bundle_dir / bundle.table_roles[role])["timestamp"]
         )
         shifted_timestamps = pd.to_datetime(
-            pd.read_csv(
-                shifted_bundle.bundle_dir / shifted_bundle.table_roles[role]
-            )["timestamp"]
+            pd.read_csv(shifted_bundle.bundle_dir / shifted_bundle.table_roles[role])[
+                "timestamp"
+            ]
         )
         assert (shifted_timestamps - original_timestamps).eq(shift).all()
 
@@ -680,12 +1097,10 @@ def test_bdg2_recovery_shuffle_and_date_shift_preserve_semantics(
         assert shifted.full_answer[field] == base.full_answer[field]
 
     base_by_entity = {
-        (row["primaryspaceusage"], row["building_id"]): row
-        for row in base_relation
+        (row["primaryspaceusage"], row["building_id"]): row for row in base_relation
     }
     shifted_by_entity = {
-        (row["primaryspaceusage"], row["building_id"]): row
-        for row in shifted_relation
+        (row["primaryspaceusage"], row["building_id"]): row for row in shifted_relation
     }
     assert set(shifted_by_entity) == set(base_by_entity)
     for entity, base_row in base_by_entity.items():
@@ -694,28 +1109,22 @@ def test_bdg2_recovery_shuffle_and_date_shift_preserve_semantics(
             pd.Timestamp(base_row["shock_date"]) + shift
         )
         assert {
-            key: value
-            for key, value in shifted_row.items()
-            if key != "shock_date"
-        } == {
-            key: value
-            for key, value in base_row.items()
-            if key != "shock_date"
-        }
+            key: value for key, value in shifted_row.items() if key != "shock_date"
+        } == {key: value for key, value in base_row.items() if key != "shock_date"}
 
     assert shifted.candidate_relation_sha256 != base.candidate_relation_sha256
-    assert shifted.full_answer["candidate_relation_sha256"] != (
-        base.full_answer["candidate_relation_sha256"]
+    assert (
+        shifted.full_answer["candidate_relation_sha256"]
+        != (base.full_answer["candidate_relation_sha256"])
     )
     normalized = normalize_shifted_oracle_run(
         BDG2_WEATHER_SHOCK_RECOVERY,
         shifted,
     )
-    assert normalized.candidate_relation_sha256 == (
-        shifted.candidate_relation_sha256
-    )
-    assert normalized.full_answer["candidate_relation_sha256"] == (
-        shifted.full_answer["candidate_relation_sha256"]
+    assert normalized.candidate_relation_sha256 == (shifted.candidate_relation_sha256)
+    assert (
+        normalized.full_answer["candidate_relation_sha256"]
+        == (shifted.full_answer["candidate_relation_sha256"])
     )
     assert _without_hash_fields(oracle_run_to_payload(normalized)) == (
         _without_hash_fields(oracle_run_to_payload(base))
@@ -777,14 +1186,10 @@ def test_real_rel_stack_competing_shift_is_dual_verified_and_round_trips(
         tmp_path / "shuffled-real",
         seed=917,
     )
-    shuffled = execute_rel_stack_pandas(
-        REL_STACK_COMPETING_OUTCOME, shuffled_bundle
-    )
+    shuffled = execute_rel_stack_pandas(REL_STACK_COMPETING_OUTCOME, shuffled_bundle)
     assert_oracle_runs_match(
         shuffled,
-        execute_rel_stack_duckdb(
-            REL_STACK_COMPETING_OUTCOME, shuffled_bundle
-        ),
+        execute_rel_stack_duckdb(REL_STACK_COMPETING_OUTCOME, shuffled_bundle),
     )
     assert shuffled == base
 
@@ -793,24 +1198,19 @@ def test_real_rel_stack_competing_shift_is_dual_verified_and_round_trips(
         base_bundle,
         tmp_path / "shifted-real",
     )
-    shifted = execute_rel_stack_pandas(
-        REL_STACK_COMPETING_OUTCOME, shifted_bundle
-    )
+    shifted = execute_rel_stack_pandas(REL_STACK_COMPETING_OUTCOME, shifted_bundle)
     assert_oracle_runs_match(
         shifted,
-        execute_rel_stack_duckdb(
-            REL_STACK_COMPETING_OUTCOME, shifted_bundle
-        ),
+        execute_rel_stack_duckdb(REL_STACK_COMPETING_OUTCOME, shifted_bundle),
     )
     assert shifted_bundle.diagnostics["source_snapshot_date"] == "2027-09-12"
-    assert shifted_bundle.diagnostics["source_retrieved_at_utc"] == (
-        base_bundle.diagnostics["source_retrieved_at_utc"]
+    assert (
+        shifted_bundle.diagnostics["source_retrieved_at_utc"]
+        == (base_bundle.diagnostics["source_retrieved_at_utc"])
     )
     assert shifted.candidate_relation_sha256 != base.candidate_relation_sha256
 
-    normalized = normalize_shifted_oracle_run(
-        REL_STACK_COMPETING_OUTCOME, shifted
-    )
+    normalized = normalize_shifted_oracle_run(REL_STACK_COMPETING_OUTCOME, shifted)
     relation_hash_fields = {
         "stage1_relation_sha256",
         "stage2_relation_sha256",
@@ -836,13 +1236,9 @@ def test_real_rel_stack_competing_shift_is_dual_verified_and_round_trips(
         tmp_path / "restored-real",
         days=-1461,
     )
-    restored = execute_rel_stack_pandas(
-        REL_STACK_COMPETING_OUTCOME, restored_bundle
-    )
+    restored = execute_rel_stack_pandas(REL_STACK_COMPETING_OUTCOME, restored_bundle)
     assert_oracle_runs_match(
         restored,
-        execute_rel_stack_duckdb(
-            REL_STACK_COMPETING_OUTCOME, restored_bundle
-        ),
+        execute_rel_stack_duckdb(REL_STACK_COMPETING_OUTCOME, restored_bundle),
     )
     assert restored == base
