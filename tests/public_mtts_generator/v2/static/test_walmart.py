@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from dataclasses import replace
 from datetime import date, timedelta
@@ -13,6 +14,177 @@ import pytest
 
 
 WALMART_FAMILY = "walmart_markdown_delayed_rebound_cascade"
+
+WALMART_REAL_COMPONENT_SHA256 = {
+    "features.csv.zip": (
+        "8b54e6b20da0d1217fe731f37ad8b45656865877fb7b8671d5c792ce3e3f9403"
+    ),
+    "sampleSubmission.csv.zip": (
+        "ed74026bec7fc83e4ca3d0dc534f6a4896e3b9b69b0e5763025429d0837ed7a4"
+    ),
+    "stores.csv": ("88d146882923f04c85a24e0e0260a06ec09a173f3fb976a41b77b0d6003044d3"),
+    "test.csv.zip": (
+        "656b9285044fa1ac89d85d0a1f065377829518c25c5e589a1bd47ed4d43136fb"
+    ),
+    "train.csv.zip": (
+        "21c9589eb7b33277b43a3d08877af599b12f772456dddb62f85acd5c2bfa5d34"
+    ),
+}
+WALMART_REAL_RAW_SHA256 = {
+    "train.csv": ("65834f65a2ddccc85d8f4bf6544f73625be553f8ca5f8fdee976b9d0c900e95d"),
+    "features.csv": (
+        "56f4892cbfcd018afcb8703f8885bd520ef4bfdc4ee5d2f856cac6a1a3330de6"
+    ),
+    "stores.csv": ("88d146882923f04c85a24e0e0260a06ec09a173f3fb976a41b77b0d6003044d3"),
+}
+WALMART_REAL_CALIBRATED_ROWS = (
+    {
+        "context": {
+            "window_start": "2011-11-04",
+            "window_end": "2012-02-24",
+            "horizon_start": "2011-10-07",
+            "horizon_end": "2012-03-16",
+        },
+        "visible_answer": {
+            "event_date": "2012-02-03",
+            "store": 22,
+            "dept": 5,
+            "delayed_rebound": 6965.855,
+        },
+        "stage2_complete_department_count": 67,
+        "production_relation_sha256": {
+            "stage1": (
+                "f4bff8272d39297cc1743f6a239f86e0c5d30f67979871722180f5f905112a3e"
+            ),
+            "stage2_by_stage1": (
+                "7ff891a4feb5a16d687527b7805c0ca25d6548b2e668b46e73b55f50d8f5e7dc"
+            ),
+            "candidate_relation_sha256": (
+                "0a167a9316f66bbde23ee5d4345f7ecf70b86737b65448f0bb3b0cfdf657aa0e"
+            ),
+        },
+    },
+    {
+        "context": {
+            "window_start": "2012-02-10",
+            "window_end": "2012-06-01",
+            "horizon_start": "2012-01-13",
+            "horizon_end": "2012-06-22",
+        },
+        "visible_answer": {
+            "event_date": "2012-02-17",
+            "store": 35,
+            "dept": 38,
+            "delayed_rebound": 3398.0,
+        },
+        "stage2_complete_department_count": 65,
+        "production_relation_sha256": {
+            "stage1": (
+                "0b7fd5ea631efabc91b01eb11485fead9d6d34e0544b5dd69a081dac10ea4f0c"
+            ),
+            "stage2_by_stage1": (
+                "1c4fdfc6c8e60a035e258e7b06bba51a7b289a54977a95d708ca26ca0df846f3"
+            ),
+            "candidate_relation_sha256": (
+                "ac4cec56bddc4dae035bf6a7e41fa4cee6683394ba25fad7279d645df1d77763"
+            ),
+        },
+    },
+    {
+        "context": {
+            "window_start": "2012-02-24",
+            "window_end": "2012-06-15",
+            "horizon_start": "2012-01-27",
+            "horizon_end": "2012-07-06",
+        },
+        "visible_answer": {
+            "event_date": "2012-02-24",
+            "store": 40,
+            "dept": 38,
+            "delayed_rebound": 4508.55,
+        },
+        "stage2_complete_department_count": 69,
+        "production_relation_sha256": {
+            "stage1": (
+                "a6fcf5430195b8301dca1e289e4a3c3e83dec7eb8d0d0de2eb8e273586615a94"
+            ),
+            "stage2_by_stage1": (
+                "2b1e6d144e610c3703ba5b55045ab22e87938b030f7410b0075e23d73806805e"
+            ),
+            "candidate_relation_sha256": (
+                "9dfeb736a5ded5e5cb52f1407526d39d0c6703e9cb3208b1ccbd8eff2bfcdefb"
+            ),
+        },
+    },
+    {
+        "context": {
+            "window_start": "2012-03-02",
+            "window_end": "2012-06-22",
+            "horizon_start": "2012-02-03",
+            "horizon_end": "2012-07-13",
+        },
+        "visible_answer": {
+            "event_date": "2012-04-20",
+            "store": 14,
+            "dept": 92,
+            "delayed_rebound": 28419.605,
+        },
+        "stage2_complete_department_count": 70,
+        "production_relation_sha256": {
+            "stage1": (
+                "393728b7b3517b41befc04db2b5e97ef3e810058a3a3b9904ef58b04e9c4fa40"
+            ),
+            "stage2_by_stage1": (
+                "3079807fe520a0f9eac92a336a257dc39ce2babd0bafdc8a40950bddb4864844"
+            ),
+            "candidate_relation_sha256": (
+                "78f5c23a851c789e1f3af2b5d8ce44ea12d3485a02543ffb9231dc0b3dc119c6"
+            ),
+        },
+    },
+    {
+        "context": {
+            "window_start": "2012-06-15",
+            "window_end": "2012-10-05",
+            "horizon_start": "2012-05-18",
+            "horizon_end": "2012-10-26",
+        },
+        "visible_answer": {
+            "event_date": "2012-07-13",
+            "store": 7,
+            "dept": 72,
+            "delayed_rebound": 5493.695,
+        },
+        "stage2_complete_department_count": 66,
+        "production_relation_sha256": {
+            "stage1": (
+                "9f3d9f0303f3412b0885499ea920678bb645649d6ff57a1608a95694b0cb2ca2"
+            ),
+            "stage2_by_stage1": (
+                "4ea0f344ee0bc87af2f264835622b882781394af864d2411c0292d4ed5e79aa6"
+            ),
+            "candidate_relation_sha256": (
+                "e5bfb77c1b9cde71d9d27931b1fc8cfeb4d17cb378634976bdefae4a83000e79"
+            ),
+        },
+    },
+    {
+        "context": {
+            "window_start": "2012-03-23",
+            "window_end": "2012-07-13",
+            "horizon_start": "2012-02-24",
+            "horizon_end": "2012-08-03",
+        },
+        "visible_answer": {
+            "event_date": "2012-07-06",
+            "store": 39,
+            "dept": 3,
+            "delayed_rebound": 18014.225,
+        },
+        "stage2_complete_department_count": 67,
+        "production_relation_sha256": None,
+    },
+)
 
 
 def _sha256(path: Path) -> str:
@@ -2718,3 +2890,175 @@ def test_walmart_duckdb_does_not_use_pandas_or_python_selection(
     run = module.execute_walmart_duckdb(WALMART_FAMILY, bundle)
     assert run.full_answer["delayed_rebound"] == 6965.855
     assert run.winner_key == (22, "2012-02-03")
+
+
+@pytest.mark.skipif(
+    not os.environ.get("WALMART_REAL_DATA_ROOT"),
+    reason="WALMART_REAL_DATA_ROOT is required for frozen Walmart gold",
+)
+def test_walmart_real_calibrated_contexts() -> None:
+    import stat
+    from tempfile import TemporaryDirectory
+    from zipfile import ZipFile
+
+    from public_mtts_generator.v2.static.datasets.walmart import (
+        WALMART_CONTEXTS,
+        WALMART_RESERVE_CONTEXT,
+        WalmartAdapter,
+    )
+    from public_mtts_generator.v2.static.operators.walmart import (
+        WALMART_MARKDOWN_DELAYED_REBOUND,
+    )
+    from public_mtts_generator.v2.static.oracles.walmart import (
+        execute_walmart_duckdb,
+        execute_walmart_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    raw_root = Path(os.environ["WALMART_REAL_DATA_ROOT"])
+    package_root = raw_root.parent
+    manifest_path = package_root / "source_manifest.json"
+    adapter = WalmartAdapter(raw_root)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    assert adapter.source_manifest_path == manifest_path
+    assert manifest["manifest_schema_version"] == "walmart_source_manifest_v1"
+    assert manifest["dataset"] == "walmart"
+    assert manifest["provenance_status"] == "authenticated_kaggle"
+    assert manifest["source_kind"] == "kaggle_competition_download_all"
+    assert manifest["source_ref"] == "walmart-recruiting-store-sales-forecasting"
+    assert manifest["authenticated_kaggle_download"] is True
+    assert manifest["component_archives"] == WALMART_REAL_COMPONENT_SHA256
+    assert manifest["raw_files"] == WALMART_REAL_RAW_SHA256
+    assert manifest["rules_capture"] is None
+    assert (
+        manifest["redistribution_status"]
+        == "internal_only_do_not_commit_raw_or_materialized_rows"
+    )
+    assert adapter.source_hashes() == {
+        **{
+            f"archive/{name}": digest
+            for name, digest in WALMART_REAL_COMPONENT_SHA256.items()
+        },
+        **{f"raw/{name}": digest for name, digest in WALMART_REAL_RAW_SHA256.items()},
+    }
+
+    for archive_name, raw_name in (
+        ("features.csv.zip", "features.csv"),
+        ("train.csv.zip", "train.csv"),
+    ):
+        with ZipFile(package_root / "archive" / archive_name) as archive:
+            regular_members = [
+                member
+                for member in archive.infolist()
+                if stat.S_ISREG(member.external_attr >> 16)
+            ]
+            assert len(regular_members) == 1
+            member = regular_members[0]
+            assert Path(member.filename).name == raw_name
+            assert archive.read(member) == (raw_root / raw_name).read_bytes()
+
+    archive_stores = (package_root / "archive" / "stores.csv").read_bytes()
+    raw_stores = (raw_root / "stores.csv").read_bytes()
+    assert archive_stores == raw_stores
+    assert (
+        hashlib.sha256(archive_stores).hexdigest()
+        == (WALMART_REAL_COMPONENT_SHA256["stores.csv"])
+    )
+    assert (
+        hashlib.sha256(raw_stores).hexdigest() == WALMART_REAL_RAW_SHA256["stores.csv"]
+    )
+
+    expected_contexts = tuple(
+        row["context"] for row in WALMART_REAL_CALIBRATED_ROWS[:5]
+    )
+    expected_reserve = WALMART_REAL_CALIBRATED_ROWS[5]["context"]
+    assert WALMART_CONTEXTS == expected_contexts
+    assert WALMART_RESERVE_CONTEXT == expected_reserve
+    assert adapter.contexts(WALMART_MARKDOWN_DELAYED_REBOUND) == expected_contexts
+    contexts = [
+        *adapter.contexts(WALMART_MARKDOWN_DELAYED_REBOUND),
+        WALMART_RESERVE_CONTEXT,
+    ]
+    assert contexts == [*expected_contexts, expected_reserve]
+    assert len(contexts) == 6
+    assert len({tuple(sorted(context.items())) for context in contexts}) == 6
+
+    visible_fields = ("event_date", "store", "dept", "delayed_rebound")
+    digest_pattern = re.compile(r"[0-9a-f]{64}\Z")
+    with TemporaryDirectory(
+        prefix="walmart-real-calibrated-", dir="/private/tmp"
+    ) as temp_dir:
+        for index, (context, expected) in enumerate(
+            zip(contexts, WALMART_REAL_CALIBRATED_ROWS, strict=True)
+        ):
+            bundle = adapter.materialize(
+                WALMART_MARKDOWN_DELAYED_REBOUND,
+                context,
+                Path(temp_dir) / f"context-{index}",
+            )
+            assert tuple(bundle.table_roles) == ("train", "features", "stores")
+            pandas_run = execute_walmart_pandas(
+                WALMART_MARKDOWN_DELAYED_REBOUND, bundle
+            )
+            duckdb_run = execute_walmart_duckdb(
+                WALMART_MARKDOWN_DELAYED_REBOUND, bundle
+            )
+
+            assert_oracle_runs_match(pandas_run, duckdb_run)
+            assert pandas_run == duckdb_run
+            assert pandas_run.full_answer == duckdb_run.full_answer
+            full = pandas_run.full_answer
+            assert (
+                full["stage_relations_sha256"]
+                == duckdb_run.full_answer["stage_relations_sha256"]
+            )
+            assert pandas_run.candidate_relation_sha256 == (
+                duckdb_run.candidate_relation_sha256
+            )
+            assert pandas_run.candidate_count == full["stage1_candidate_count"]
+            assert pandas_run.winner_key == tuple(full["stage1_winner_key"])
+            assert pandas_run.runner_up_key == tuple(full["stage1_runner_up_key"])
+            assert pandas_run.winner_margin == full["stage1_winner_margin"]
+
+            stage_hashes = full["stage_relations_sha256"]
+            assert set(stage_hashes) == {"stage1", "stage2_by_stage1"}
+            assert (
+                pandas_run.candidate_relation_sha256
+                == full["candidate_relation_sha256"]
+            )
+            assert all(
+                digest_pattern.fullmatch(digest)
+                for digest in (
+                    stage_hashes["stage1"],
+                    stage_hashes["stage2_by_stage1"],
+                    full["candidate_relation_sha256"],
+                )
+            )
+
+            assert full["stage1_candidate_count"] >= 30
+            assert full["stage1_store_count"] >= 10
+            assert full["stage1_date_count"] >= 8
+            assert full["stage1_winner_markdown_intensity_delta"] > 0
+            assert full["stage1_winner_margin"] >= 10.0
+            assert full["stage2_complete_department_count"] >= 20
+            assert full["delayed_rebound"] > 0
+            assert full["stage2_winner_margin"] >= 500.0
+            assert {field: full[field] for field in visible_fields} == expected[
+                "visible_answer"
+            ]
+            assert (
+                full["stage2_complete_department_count"]
+                == expected["stage2_complete_department_count"]
+            )
+
+            expected_hashes = expected["production_relation_sha256"]
+            if index < 5:
+                assert expected_hashes is not None
+                assert {
+                    "stage1": stage_hashes["stage1"],
+                    "stage2_by_stage1": stage_hashes["stage2_by_stage1"],
+                    "candidate_relation_sha256": full["candidate_relation_sha256"],
+                } == expected_hashes
+            else:
+                assert expected_hashes is None
