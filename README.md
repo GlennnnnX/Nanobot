@@ -321,7 +321,7 @@ baseline 默认混入 metamorphic duplicates。Recruit 的 context pool 是
 `enumerated_recipe_pool`，BDG2/rel-stack 是明确标注的
 `frozen_calibrated_anchor_pool`，不把 calibrated anchors 伪装成 exhaustive mining。
 Gold-validity 自动通过后仍需跑 no-skill baseline 和三次 stable-hard admission；
-不能直接把 30 条都当成 hard set。详细 contract 与 artifact 说明见
+不能直接把 35 条都当成 hard set。详细 contract 与 artifact 说明见
 `public_mtts_generator/v2/README.md`。
 首轮使用 `hybrid_benchmark.scripts.select_stable_hard repeat-queue` 排除
 pass、runner/provider 和 contract-only failures；三次 fresh baseline 后使用
