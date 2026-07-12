@@ -415,6 +415,30 @@ def _mutate_csv(raw: Path, role: str, mutate) -> None:
     (frame if mutated is None else mutated).to_csv(path, index=False)
 
 
+def test_walmart_adapter_rejects_stores_without_type(
+    walmart_source: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from public_mtts_generator.v2.static.datasets.walmart import WalmartAdapter
+
+    _mutate_csv(
+        walmart_source,
+        "stores",
+        lambda frame: frame.drop(columns="Type"),
+    )
+    _trust_fixture(monkeypatch, walmart_source)
+
+    adapter = WalmartAdapter(walmart_source)
+    context = adapter.contexts(WALMART_FAMILY)[0]
+    with pytest.raises(ValueError, match="stores.csv missing columns: Type"):
+        adapter.materialize(
+            WALMART_FAMILY,
+            context,
+            tmp_path / "missing-store-type",
+        )
+
+
 @pytest.mark.parametrize(
     ("mutator", "message"),
     [

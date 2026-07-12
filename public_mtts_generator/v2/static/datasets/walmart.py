@@ -56,7 +56,7 @@ _REQUIRED_COLUMNS = {
         "MarkDown5",
         "IsHoliday",
     ),
-    "stores": ("Store", "Size"),
+    "stores": ("Store", "Type", "Size"),
 }
 _POSITIVE_INTEGER = re.compile(r"[1-9]\d*\Z")
 _MONEY = re.compile(r"-?\d+(?:\.\d{1,2})?\Z")
