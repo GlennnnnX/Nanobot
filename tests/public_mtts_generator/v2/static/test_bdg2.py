@@ -1084,8 +1084,9 @@ def test_bdg2_recovery_dual_oracles_require_exact_weather_daily_hour_grid(
     assert primary.full_answer["weather_candidate_count"] == 40
 
 
+@pytest.mark.parametrize("padded_usage", ["  Office  ", "\tOffice\t"])
 def test_bdg2_recovery_dual_oracles_normalize_primaryspaceusage_whitespace(
-    bdg2_source: Path, tmp_path: Path
+    bdg2_source: Path, tmp_path: Path, padded_usage: str
 ) -> None:
     from public_mtts_generator.v2.static.operators.bdg2 import (
         BDG2_WEATHER_SHOCK_RECOVERY,
@@ -1103,7 +1104,7 @@ def test_bdg2_recovery_dual_oracles_normalize_primaryspaceusage_whitespace(
     metadata = pd.read_csv(metadata_path)
     metadata.loc[
         metadata["primaryspaceusage"].eq("Office"), "primaryspaceusage"
-    ] = "  Office  "
+    ] = padded_usage
     metadata.to_csv(metadata_path, index=False)
 
     primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)

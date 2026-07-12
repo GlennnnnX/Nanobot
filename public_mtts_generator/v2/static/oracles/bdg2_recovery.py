@@ -396,8 +396,12 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                 values.finite_count,
                 values.zero_count,
                 COALESCE(runs.longest_run, 0) AS longest_run,
-                TRIM(CAST(metadata.primaryspaceusage AS VARCHAR))
-                    AS primaryspaceusage,
+                REGEXP_REPLACE(
+                    CAST(metadata.primaryspaceusage AS VARCHAR),
+                    '^[[:space:]]+|[[:space:]]+$',
+                    '',
+                    'g'
+                ) AS primaryspaceusage,
                 CAST(metadata.sqm AS DOUBLE) AS sqm
             FROM value_summary AS values
             JOIN recovery_metadata_raw AS metadata
