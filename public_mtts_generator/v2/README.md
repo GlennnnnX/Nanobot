@@ -38,6 +38,34 @@ Walmart runtime 使用 `frozen_calibrated_anchor_pool`，其 exact Pandas primar
 independent DuckDB oracle 都从同一组三张 source-shaped CSV tables 计算完整两阶段
 relation。
 
+Walmart 当前 `source status` 是 `authenticated_kaggle / internal_only`。Production
+trust root 是 authenticated Kaggle Download All：user attestation 已 capture，五个
+download components 均有 frozen SHA256，official `train/features/stores` bytes 匹配
+`WALMART_RAW_SHA256`；三个 core raw files 也与 independent Europe PMC mirror
+byte-identical，但该 mirror 只提供 corroborating evidence，不是 production trust
+root。这组 evidence 不是 Kaggle cryptographic signature。当前 source manifest 仍是
+`rules_capture=null`，且
+`redistribution_status=internal_only_do_not_commit_raw_or_materialized_rows`。
+
+当前 `allowed now`：
+
+- internal generation；
+- human gold audit；
+- no-skill hardness mining。
+
+当前 `not allowed now`：
+
+- formal/headline claim；
+- public release of raw data、materialized rows 或 generated tasks；
+- publication provenance promotion。
+
+Promotion 前还需完成下面的 checklist；它描述 release review，不是新增 code gate：
+
+1. capture competition rules/license page 或 export，并记录 URL、timestamp、SHA256；
+2. populate `rules_capture`，完成 redistribution review；
+3. 从 clean commit regenerate，并重复 dual-oracle、metamorphic、human audit；
+4. 完成以上步骤后，才 review formal/headline/public-release status。
+
 新增的 `bdg2_weather_shock_recovery_cascade` 使用三个 source-shaped tables，先
 冻结 weather shock，再在 8-day building trajectories 上选择 impacted
 `primaryspaceusage`，最后比较 building recovery。它采用真正的 first-hitting time
@@ -52,6 +80,12 @@ relation hash 只进入 evaluator-only gold。
 `Panther 2017-08-07`、`Fox 2017-09-11`、`Peacock 2017-10-02`、
 `Fox 2017-04-24`；`Panther 2017-06-26` 仅作为 reserve。它们属于
 `frozen_calibrated_anchor_pool`，不是 exhaustive mining claim。
+
+从 clean commit 生成 internal static40。Required acceptance counts 是 8 families、
+40 base tasks、80 metamorphic tasks、40/40 base dual-oracle、80/80 variant
+dual-oracle、120/120 correct-answer scorer、480/480 invalid scorer mutations rejected
+和 150/150 logical required-role deletions rejected；同时必须保持
+`automated_validity_pass=true`、`publishable=false`、`git.dirty=false`：
 
 ```bash
 if test -n "$(git status --porcelain)"; then
@@ -68,7 +102,7 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python \
   --dataset-root walmart=/private/tmp/nanobot-benchmark-data/walmart/official/raw \
   --per-operator 5 \
   --context-timeout-seconds 600 \
-  --output-root "/private/tmp/public_mtts_static40_${COMMIT}_${RUN_DATE}"
+  --output-root "/private/tmp/public_mtts_static40_internal_${COMMIT}_${RUN_DATE}"
 ```
 
 Pipeline 会完整扫描 59 个 contexts，再按

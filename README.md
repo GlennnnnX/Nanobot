@@ -288,6 +288,34 @@ contexts 再统一排名，目标生成 40 个 base tasks（每 family 5 条）�
 metamorphic variants。Walmart 使用 `frozen_calibrated_anchor_pool`，gold 由 exact
 Pandas primary 与 independent DuckDB oracle 计算。
 
+Walmart 当前 `source status` 是 `authenticated_kaggle / internal_only`。Production
+trust root 是 authenticated Kaggle Download All：user attestation 已 capture，五个
+download components 均有 frozen SHA256，official `train/features/stores` bytes 匹配
+`WALMART_RAW_SHA256`；三个 core raw files 也与 independent Europe PMC mirror
+byte-identical，但该 mirror 只提供 corroborating evidence，不是 production trust
+root。这组 evidence 不是 Kaggle cryptographic signature。当前 source manifest 仍是
+`rules_capture=null`，且
+`redistribution_status=internal_only_do_not_commit_raw_or_materialized_rows`。
+
+当前 `allowed now`：
+
+- internal generation；
+- human gold audit；
+- no-skill hardness mining。
+
+当前 `not allowed now`：
+
+- formal/headline claim；
+- public release of raw data、materialized rows 或 generated tasks；
+- publication provenance promotion。
+
+Promotion 前还需完成下面的 checklist；它描述 release review，不是新增 code gate：
+
+1. capture competition rules/license page 或 export，并记录 URL、timestamp、SHA256；
+2. populate `rules_capture`，完成 redistribution review；
+3. 从 clean commit regenerate，并重复 dual-oracle、metamorphic、human audit；
+4. 完成以上步骤后，才 review formal/headline/public-release status。
+
 Recovery family 在五个 frozen 84-day anchors 上先选 weather shock 和 impacted
 `primaryspaceusage`，再以真正的 first-hitting time 查找首次连续两天回到
 building-specific half-acute threshold 的 `recovery_lag_days`。五个 anchors 是
@@ -296,7 +324,11 @@ building-specific half-acute threshold 的 `recovery_lag_days`。五个 anchors 
 `shock_date`、`primaryspaceusage`、`building_id`、`recovery_lag_days`、
 `recovery_burden`；完整 trajectory 和 selection evidence 留在 evaluator-only gold。
 
-从 clean commit 生成 formal static40：
+从 clean commit 生成 internal static40。Required acceptance counts 是 8 families、
+40 base tasks、80 metamorphic tasks、40/40 base dual-oracle、80/80 variant
+dual-oracle、120/120 correct-answer scorer、480/480 invalid scorer mutations rejected
+和 150/150 logical required-role deletions rejected；同时必须保持
+`automated_validity_pass=true`、`publishable=false`、`git.dirty=false`：
 
 ```bash
 if test -n "$(git status --porcelain)"; then
@@ -313,7 +345,7 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python \
   --dataset-root walmart=/private/tmp/nanobot-benchmark-data/walmart/official/raw \
   --per-operator 5 \
   --context-timeout-seconds 600 \
-  --output-root "/private/tmp/public_mtts_static40_${COMMIT}_${RUN_DATE}"
+  --output-root "/private/tmp/public_mtts_static40_internal_${COMMIT}_${RUN_DATE}"
 ```
 
 该 pipeline 使用 per-context subprocess timeout、Pandas/DuckDB independent
