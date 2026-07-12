@@ -5,6 +5,7 @@ import json
 import re
 from dataclasses import replace
 from datetime import date, timedelta
+from decimal import getcontext, localcontext
 from pathlib import Path
 
 import pandas as pd
@@ -1022,6 +1023,23 @@ def test_walmart_exact_cent_parser_accepts_only_the_frozen_money_grammar() -> No
             _parse_money_cents(invalid, allow_na=True)
     with pytest.raises(ValueError, match="money"):
         _parse_money_cents("NA")
+
+
+def test_walmart_exact_cent_parser_preserves_all_digits_in_long_valid_token() -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import _parse_money_cents
+
+    token = "123456789012345678901234567890.12"
+    assert _parse_money_cents(token) == 12345678901234567890123456789012
+
+
+def test_walmart_exact_cent_parser_ignores_ambient_decimal_precision() -> None:
+    from public_mtts_generator.v2.static.oracles.walmart import _parse_money_cents
+
+    original_precision = getcontext().prec
+    with localcontext() as context:
+        context.prec = 4
+        assert _parse_money_cents("160510.61") == 16_051_061
+    assert getcontext().prec == original_precision
 
 
 def test_walmart_relation_hashes_are_exact_order_invariant_and_loser_sensitive() -> (

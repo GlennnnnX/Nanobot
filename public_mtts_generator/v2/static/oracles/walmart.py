@@ -123,7 +123,12 @@ def _parse_money_cents(value: str, *, allow_na: bool = False) -> int | None:
         return None
     if not isinstance(value, str) or _MONEY.fullmatch(value) is None:
         raise ValueError(f"invalid Walmart money token: {value!r}")
-    return int(Decimal(value) * 100)
+    sign, digits, exponent = Decimal(value).as_tuple()
+    coefficient = 0
+    for digit in digits:
+        coefficient = coefficient * 10 + digit
+    cents = coefficient * 10 ** (exponent + 2)
+    return -cents if sign else cents
 
 
 def _canonical_date(value: Any, *, label: str) -> str:
