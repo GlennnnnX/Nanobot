@@ -922,13 +922,51 @@ def test_bdg2_recovery_pandas_covers_full_relation_and_two_stage_rank(
     )
 
 
+def test_bdg2_recovery_dual_oracles_agree(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2_recovery import (
+        execute_bdg2_recovery_duckdb,
+    )
+
+    assert callable(execute_bdg2_recovery_duckdb)
+    bundle = _materialize_recovery_fixture(
+        bdg2_source, tmp_path / "recovery-dual-bundle"
+    )
+    pandas_run = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    duckdb_run = execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+    assert pandas_run.full_answer == duckdb_run.full_answer
+    assert pandas_run.candidate_count == duckdb_run.candidate_count
+    assert pandas_run.winner_key == duckdb_run.winner_key
+    assert pandas_run.runner_up_key == duckdb_run.runner_up_key
+    assert pandas_run.winner_margin == duckdb_run.winner_margin
+    assert (
+        pandas_run.candidate_relation_sha256
+        == duckdb_run.candidate_relation_sha256
+    )
+    assert duckdb_run.candidate_count == 25
+    assert duckdb_run.full_answer["selected_group_recovery_count"] == 4
+
+
 def test_bdg2_recovery_missing_positive_reference_rejects_only_building(
     bdg2_source: Path, tmp_path: Path
 ) -> None:
     from public_mtts_generator.v2.static.operators.bdg2 import (
         BDG2_WEATHER_SHOCK_RECOVERY,
     )
-    from public_mtts_generator.v2.static.oracles.bdg2 import execute_bdg2_pandas
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
 
     bundle = _materialize_recovery_fixture(
         bdg2_source, tmp_path / "recovery-no-positive-reference-bundle"
@@ -939,7 +977,9 @@ def test_bdg2_recovery_missing_positive_reference_rejects_only_building(
     electricity.to_csv(electricity_path, index=False)
 
     primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    oracle = execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
 
+    assert_oracle_runs_match(primary, oracle)
     assert primary.winner_key == ("Office", "Fox_meter_05")
     assert primary.candidate_count == 24
     assert primary.full_answer["cohort_size"] == 30
@@ -953,6 +993,95 @@ def test_bdg2_recovery_missing_positive_reference_rejects_only_building(
         "baseline_cv": 1,
     }
     assert primary.full_answer["selected_group_recovery_count"] == 4
+
+
+def test_bdg2_recovery_dual_oracles_preserve_zero_cohort_exclusion_keys(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _materialize_recovery_fixture(
+        bdg2_source, tmp_path / "recovery-zero-cohort-exclusion-bundle"
+    )
+    metadata_path = bundle.bundle_dir / bundle.table_roles["metadata"]
+    metadata = pd.read_csv(metadata_path)
+    metadata.loc[
+        metadata["building_id"].eq("Fox_meter_30"), "primaryspaceusage"
+    ] = "Parking"
+    metadata.to_csv(metadata_path, index=False)
+
+    primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    oracle = execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+    assert_oracle_runs_match(primary, oracle)
+    assert primary.full_answer["cohort_exclusion_counts"] == {
+        "finite_count": 1,
+        "zero_share": 1,
+        "identical_run": 1,
+        "primaryspaceusage": 0,
+    }
+
+
+def test_bdg2_recovery_relation_hash_is_shuffle_invariant_and_loser_sensitive(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import (
+        execute_bdg2_duckdb,
+        execute_bdg2_pandas,
+    )
+    from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
+
+    bundle = _materialize_recovery_fixture(
+        bdg2_source, tmp_path / "recovery-relation-bundle"
+    )
+    original = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    assert_oracle_runs_match(
+        original,
+        execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle),
+    )
+
+    for random_state, role in enumerate(
+        ("electricity", "metadata", "weather"), start=41
+    ):
+        path = bundle.bundle_dir / bundle.table_roles[role]
+        table = pd.read_csv(path)
+        table.sample(frac=1, random_state=random_state).reset_index(drop=True).to_csv(
+            path, index=False
+        )
+
+    shuffled_primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    shuffled_oracle = execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    assert_oracle_runs_match(shuffled_primary, shuffled_oracle)
+    assert shuffled_primary == original
+
+    electricity_path = bundle.bundle_dir / bundle.table_roles["electricity"]
+    electricity = pd.read_csv(electricity_path)
+    loser_day = pd.to_datetime(electricity["timestamp"]).dt.normalize().eq(
+        pd.Timestamp("2017-10-22")
+    )
+    electricity.loc[loser_day, "Fox_meter_19"] *= 1.01
+    electricity.to_csv(electricity_path, index=False)
+
+    changed_primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    changed_oracle = execute_bdg2_duckdb(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+    assert_oracle_runs_match(changed_primary, changed_oracle)
+    assert changed_primary.winner_key == original.winner_key
+    assert changed_primary.runner_up_key == original.runner_up_key
+    assert changed_primary.candidate_count == original.candidate_count
+    assert (
+        changed_primary.candidate_relation_sha256
+        != original.candidate_relation_sha256
+    )
 
 
 def test_bdg2_recovery_serializer_canonicalizes_signed_zero() -> None:

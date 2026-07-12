@@ -17,6 +17,7 @@ from public_mtts_generator.v2.static.operators.bdg2 import (
     ndjson_fixed12_v1,
 )
 from public_mtts_generator.v2.static.oracles.bdg2_recovery import (
+    execute_bdg2_recovery_duckdb,
     execute_bdg2_recovery_pandas,
 )
 
@@ -1648,4 +1649,6 @@ def execute_bdg2_duckdb(
         return _execute_post_shock_duckdb(bundle)
     if operator_family == BDG2_LOAD_SHAPE_DIVERGENCE:
         return _execute_load_shape_duckdb(bundle)
+    if operator_family == BDG2_WEATHER_SHOCK_RECOVERY:
+        return execute_bdg2_recovery_duckdb(bundle)
     raise ValueError(f"unknown or unsupported BDG2 operator family: {operator_family}")

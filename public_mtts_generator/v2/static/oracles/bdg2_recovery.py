@@ -6,10 +6,12 @@ import math
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+import duckdb
 import numpy as np
 import pandas as pd
 
 from public_mtts_generator.v2.static.contracts import MaterializedBundle, OracleRun
+from public_mtts_generator.v2.static.operators.bdg2 import BDG2_RECOVERY_METADATA
 
 
 _BASELINE_OFFSETS = (14, 21, 28, 35)
@@ -133,6 +135,972 @@ def recovery_relation_ndjson_fixed12_v1(
         for row in normalized
     ).encode("utf-8")
     return payload, hashlib.sha256(payload).hexdigest()
+
+
+def _duckdb_round12(value: Any, *, field: str) -> float:
+    if isinstance(value, bool):
+        raise ValueError(f"{field} must be a finite number")
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{field} must be a finite number") from exc
+    if not math.isfinite(numeric):
+        raise ValueError(f"{field} must be finite")
+    rounded = float(f"{numeric:.12f}")
+    return 0.0 if rounded == 0 else rounded
+
+
+def _duckdb_bundle_paths(bundle: MaterializedBundle) -> dict[str, Path]:
+    required = {"electricity", "metadata", "weather"}
+    if set(bundle.table_roles) != required:
+        raise ValueError("BDG2 bundle requires electricity, metadata, and weather")
+    paths = {
+        role: bundle.bundle_dir / bundle.table_roles[role]
+        for role in sorted(required)
+    }
+    missing = [role for role, path in paths.items() if not path.is_file()]
+    if missing:
+        raise ValueError("BDG2 bundle missing roles: " + ", ".join(missing))
+    return paths
+
+
+def _duckdb_dict_rows(cursor: Any) -> list[dict[str, Any]]:
+    fields = [column[0] for column in cursor.description]
+    return [dict(zip(fields, values, strict=True)) for values in cursor.fetchall()]
+
+
+def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
+    """Execute the recovery cascade independently over raw CSV relations."""
+
+    paths = _duckdb_bundle_paths(bundle)
+    site_id = bundle.context.get("site_id")
+    start = bundle.context.get("start")
+    end = bundle.context.get("end")
+    if not isinstance(site_id, str) or not site_id:
+        raise ValueError("BDG2 recovery context requires site_id")
+    if not isinstance(start, str) or not isinstance(end, str):
+        raise ValueError("BDG2 recovery context requires start and end")
+
+    connection = duckdb.connect()
+    try:
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_electricity_raw AS
+            SELECT *
+            FROM read_csv_auto(?, header = true)
+            """,
+            [str(paths["electricity"])],
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_metadata_raw AS
+            SELECT *
+            FROM read_csv_auto(?, header = true, all_varchar = true)
+            """,
+            [str(paths["metadata"])],
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_weather_raw AS
+            SELECT *
+            FROM read_csv_auto(?, header = true)
+            """,
+            [str(paths["weather"])],
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_electricity_long AS
+            SELECT
+                CAST(timestamp AS TIMESTAMP) AS timestamp,
+                CAST(building_id AS VARCHAR) AS building_id,
+                CAST(load AS DOUBLE) AS load
+            FROM recovery_electricity_raw
+            UNPIVOT INCLUDE NULLS (
+                load FOR building_id IN (COLUMNS(* EXCLUDE timestamp))
+            )
+            WHERE CAST(timestamp AS TIMESTAMP) >= CAST(? AS TIMESTAMP)
+              AND CAST(timestamp AS TIMESTAMP) < CAST(? AS TIMESTAMP)
+            """,
+            [start, end],
+        )
+
+        raw_meter_count = int(
+            connection.execute(
+                "SELECT COUNT(DISTINCT building_id) FROM recovery_electricity_long"
+            ).fetchone()[0]
+        )
+        if raw_meter_count == 0:
+            raise ValueError("BDG2 electricity contains no raw meters")
+
+        duplicate_or_null_metadata = int(
+            connection.execute(
+                """
+                SELECT COUNT(*)
+                FROM (
+                    SELECT building_id
+                    FROM recovery_metadata_raw
+                    GROUP BY building_id
+                    HAVING building_id IS NULL OR COUNT(*) != 1
+                )
+                """
+            ).fetchone()[0]
+        )
+        if duplicate_or_null_metadata:
+            raise ValueError("BDG2 metadata building_id must be unique and non-null")
+
+        metadata_mismatch = int(
+            connection.execute(
+                """
+                SELECT COUNT(*)
+                FROM (
+                    (SELECT DISTINCT building_id
+                     FROM recovery_electricity_long
+                     EXCEPT
+                     SELECT CAST(building_id AS VARCHAR)
+                     FROM recovery_metadata_raw
+                     WHERE CAST(electricity AS VARCHAR) = 'Yes')
+                    UNION ALL
+                    (SELECT CAST(building_id AS VARCHAR)
+                     FROM recovery_metadata_raw
+                     WHERE CAST(electricity AS VARCHAR) = 'Yes'
+                     EXCEPT
+                     SELECT DISTINCT building_id
+                     FROM recovery_electricity_long)
+                )
+                """
+            ).fetchone()[0]
+        )
+        if metadata_mismatch:
+            raise ValueError(
+                "BDG2 raw meters and electricity metadata require exact bijection"
+            )
+
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_meter_quality AS
+            WITH previous_values AS (
+                SELECT
+                    building_id,
+                    timestamp,
+                    load,
+                    LAG(load) OVER (
+                        PARTITION BY building_id ORDER BY timestamp
+                    ) AS previous_load
+                FROM recovery_electricity_long
+            ), boundaries AS (
+                SELECT
+                    *,
+                    CASE
+                        WHEN isfinite(load)
+                         AND COALESCE(isfinite(previous_load), FALSE)
+                         AND load = previous_load
+                        THEN 0 ELSE 1
+                    END AS starts_run
+                FROM previous_values
+            ), segmented AS (
+                SELECT
+                    *,
+                    SUM(starts_run) OVER (
+                        PARTITION BY building_id
+                        ORDER BY timestamp
+                        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                    ) AS run_id
+                FROM boundaries
+            ), finite_runs AS (
+                SELECT building_id, run_id, COUNT(*) AS run_length
+                FROM segmented
+                WHERE isfinite(load)
+                GROUP BY building_id, run_id
+            ), run_summary AS (
+                SELECT building_id, MAX(run_length) AS longest_run
+                FROM finite_runs
+                GROUP BY building_id
+            ), value_summary AS (
+                SELECT
+                    building_id,
+                    SUM(CASE WHEN isfinite(load) THEN 1 ELSE 0 END) AS finite_count,
+                    SUM(
+                        CASE WHEN isfinite(load) AND load = 0 THEN 1 ELSE 0 END
+                    ) AS zero_count
+                FROM recovery_electricity_long
+                GROUP BY building_id
+            )
+            SELECT
+                values.building_id,
+                values.finite_count,
+                values.zero_count,
+                COALESCE(runs.longest_run, 0) AS longest_run,
+                CAST(metadata.primaryspaceusage AS VARCHAR) AS primaryspaceusage,
+                CAST(metadata.sqm AS DOUBLE) AS sqm
+            FROM value_summary AS values
+            JOIN recovery_metadata_raw AS metadata
+              ON CAST(metadata.building_id AS VARCHAR) = values.building_id
+             AND CAST(metadata.electricity AS VARCHAR) = 'Yes'
+            LEFT JOIN run_summary AS runs
+              ON runs.building_id = values.building_id
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_cohort AS
+            SELECT building_id, primaryspaceusage, sqm
+            FROM recovery_meter_quality
+            WHERE finite_count >= 1996
+              AND CASE
+                      WHEN finite_count = 0 THEN FALSE
+                      ELSE zero_count::DOUBLE / finite_count <= 0.01
+                  END
+              AND longest_run < 168
+              AND primaryspaceusage IS NOT NULL
+              AND TRIM(primaryspaceusage) != ''
+              AND isfinite(sqm)
+              AND sqm > 0
+            """
+        )
+
+        exclusion_values = connection.execute(
+            """
+            SELECT
+                SUM(CASE WHEN finite_count < 1996 THEN 1 ELSE 0 END),
+                SUM(CASE
+                        WHEN finite_count = 0
+                          OR zero_count::DOUBLE / finite_count > 0.01
+                        THEN 1 ELSE 0
+                    END),
+                SUM(CASE WHEN longest_run >= 168 THEN 1 ELSE 0 END),
+                SUM(CASE
+                        WHEN primaryspaceusage IS NULL
+                          OR TRIM(primaryspaceusage) = ''
+                        THEN 1 ELSE 0
+                    END)
+            FROM recovery_meter_quality
+            """
+        ).fetchone()
+        cohort_exclusion_counts = {
+            name: int(value)
+            for name, value in zip(
+                (
+                    "finite_count",
+                    "zero_share",
+                    "identical_run",
+                    "primaryspaceusage",
+                ),
+                exclusion_values,
+                strict=True,
+            )
+        }
+        cohort_size, cohort_sqm, raw_sqm = connection.execute(
+            """
+            SELECT
+                (SELECT COUNT(*) FROM recovery_cohort),
+                (SELECT SUM(sqm) FROM recovery_cohort),
+                (SELECT SUM(CAST(sqm AS DOUBLE))
+                 FROM recovery_metadata_raw
+                 WHERE CAST(electricity AS VARCHAR) = 'Yes')
+            """
+        ).fetchone()
+        cohort_size = int(cohort_size)
+        if cohort_size < 30:
+            raise ValueError("BDG2 recovery requires at least 30 cohort meters")
+        meter_retention_raw = cohort_size / raw_meter_count
+        sqm_retention_raw = float(cohort_sqm) / float(raw_sqm)
+        if meter_retention_raw < 0.9 or sqm_retention_raw < 0.9:
+            raise ValueError("BDG2 recovery cohort retention below 0.9")
+
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_weather_daily AS
+            SELECT
+                CAST(CAST(timestamp AS TIMESTAMP) AS DATE) AS weather_date,
+                ROUND(AVG(CAST(airTemperature AS DOUBLE)), 12) AS daily_mean
+            FROM recovery_weather_raw
+            WHERE CAST(site_id AS VARCHAR) = ?
+              AND CAST(timestamp AS TIMESTAMP) >= CAST(? AS TIMESTAMP)
+              AND CAST(timestamp AS TIMESTAMP) < CAST(? AS TIMESTAMP)
+            GROUP BY weather_date
+            HAVING COUNT(*) = 24
+               AND COUNT(DISTINCT CAST(timestamp AS TIMESTAMP)) = 24
+               AND SUM(CASE
+                           WHEN isfinite(CAST(airTemperature AS DOUBLE))
+                           THEN 1 ELSE 0
+                       END) = 24
+            """,
+            [site_id, start, end],
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_weather_candidates AS
+            WITH dates AS (
+                SELECT CAST(candidate_date AS DATE) AS shock_date
+                FROM generate_series(
+                    CAST(? AS DATE) + INTERVAL 35 DAY,
+                    CAST(? AS DATE) - INTERVAL 9 DAY,
+                    INTERVAL 1 DAY
+                ) AS generated(candidate_date)
+            ), candidate_components AS (
+                SELECT
+                    dates.shock_date,
+                    shock.daily_mean AS shock_daily_mean,
+                    ROUND(MEDIAN(prior.daily_mean), 12) AS prior_median,
+                    COUNT(prior.weather_date) AS prior_day_count
+                FROM dates
+                JOIN recovery_weather_daily AS shock
+                  ON shock.weather_date = dates.shock_date
+                CROSS JOIN range(1, 8) AS offsets(day_offset)
+                LEFT JOIN recovery_weather_daily AS prior
+                  ON prior.weather_date = dates.shock_date
+                                         - offsets.day_offset * INTERVAL 1 DAY
+                GROUP BY dates.shock_date, shock.daily_mean
+            )
+            SELECT
+                shock_date,
+                shock_daily_mean,
+                prior_median,
+                ROUND(ABS(shock_daily_mean - prior_median), 12) AS shock_score
+            FROM candidate_components
+            WHERE prior_day_count = 7
+            """,
+            [start, end],
+        )
+        weather_candidate_count = int(
+            connection.execute(
+                "SELECT COUNT(*) FROM recovery_weather_candidates"
+            ).fetchone()[0]
+        )
+        if weather_candidate_count == 0:
+            raise ValueError("BDG2 recovery has no complete weather candidates")
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_shock AS
+            SELECT *
+            FROM recovery_weather_candidates
+            ORDER BY shock_score DESC, shock_date ASC
+            LIMIT 1
+            """
+        )
+        shock_date, shock_score = connection.execute(
+            "SELECT shock_date, shock_score FROM recovery_shock"
+        ).fetchone()
+        shock_tie_count = int(
+            connection.execute(
+                """
+                SELECT COUNT(*)
+                FROM recovery_weather_candidates AS candidates
+                CROSS JOIN recovery_shock AS shock
+                WHERE candidates.shock_score = shock.shock_score
+                """
+            ).fetchone()[0]
+        )
+
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_building_daily AS
+            SELECT
+                loads.building_id,
+                CAST(loads.timestamp AS DATE) AS load_date,
+                COUNT(*) AS row_count,
+                COUNT(DISTINCT loads.timestamp) AS timestamp_count,
+                SUM(CASE WHEN isfinite(loads.load) THEN 1 ELSE 0 END) AS finite_count,
+                SUM(CASE
+                        WHEN isfinite(loads.load) AND loads.load > 0
+                        THEN 1 ELSE 0
+                    END) AS positive_count,
+                ROUND(AVG(loads.load) FILTER (WHERE isfinite(loads.load)), 12)
+                    AS daily_mean
+            FROM recovery_electricity_long AS loads
+            JOIN recovery_cohort AS cohort USING (building_id)
+            GROUP BY loads.building_id, load_date
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_reference AS
+            SELECT
+                building_id,
+                ROUND(MEDIAN(daily_mean), 12) AS reference_median
+            FROM recovery_building_daily
+            WHERE row_count = 24
+              AND timestamp_count = 24
+              AND finite_count = 24
+              AND daily_mean > 0
+            GROUP BY building_id
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_day_grid AS
+            SELECT
+                cohort.building_id,
+                cohort.primaryspaceusage,
+                cohort.sqm,
+                days.day_index,
+                CAST(shock.shock_date + days.day_index * INTERVAL 1 DAY AS DATE)
+                    AS response_date
+            FROM recovery_cohort AS cohort
+            CROSS JOIN range(1, 9) AS days(day_index)
+            CROSS JOIN recovery_shock AS shock
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_day_metrics AS
+            WITH components AS (
+                SELECT
+                    grid.building_id,
+                    grid.primaryspaceusage,
+                    grid.sqm,
+                    grid.day_index,
+                    response.row_count AS response_row_count,
+                    response.timestamp_count AS response_timestamp_count,
+                    response.finite_count AS response_finite_count,
+                    response.positive_count AS response_positive_count,
+                    response.daily_mean AS response_mean,
+                    reference.reference_median,
+                    SUM(CASE
+                            WHEN baseline.row_count = 24
+                             AND baseline.timestamp_count = 24
+                             AND baseline.finite_count = 24
+                            THEN 1 ELSE 0
+                        END) AS complete_baseline_count,
+                    SUM(COALESCE(baseline.positive_count, 0))
+                        AS baseline_positive_count,
+                    MIN(baseline.daily_mean) AS minimum_baseline_mean,
+                    ROUND(AVG(baseline.daily_mean), 12) AS baseline_mean,
+                    ROUND(
+                        STDDEV_POP(baseline.daily_mean)
+                        / NULLIF(AVG(baseline.daily_mean), 0),
+                        12
+                    ) AS baseline_cv
+                FROM recovery_day_grid AS grid
+                LEFT JOIN recovery_building_daily AS response
+                  ON response.building_id = grid.building_id
+                 AND response.load_date = grid.response_date
+                LEFT JOIN recovery_reference AS reference
+                  ON reference.building_id = grid.building_id
+                CROSS JOIN (VALUES (14), (21), (28), (35)) AS offsets(day_offset)
+                LEFT JOIN recovery_building_daily AS baseline
+                  ON baseline.building_id = grid.building_id
+                 AND baseline.load_date = grid.response_date
+                                          - offsets.day_offset * INTERVAL 1 DAY
+                GROUP BY
+                    grid.building_id,
+                    grid.primaryspaceusage,
+                    grid.sqm,
+                    grid.day_index,
+                    response.row_count,
+                    response.timestamp_count,
+                    response.finite_count,
+                    response.positive_count,
+                    response.daily_mean,
+                    reference.reference_median
+            ), gates AS (
+                SELECT
+                    *,
+                    COALESCE(
+                        response_row_count = 24
+                        AND response_timestamp_count = 24
+                        AND response_finite_count = 24,
+                        FALSE
+                    ) AS response_complete,
+                    COALESCE(response_positive_count >= 23, FALSE)
+                        AS response_positive,
+                    complete_baseline_count = 4 AS baseline_complete,
+                    baseline_positive_count >= 92 AS baseline_positive,
+                    COALESCE(
+                        minimum_baseline_mean
+                            >= ROUND(0.5 * reference_median, 12),
+                        FALSE
+                    ) AS baseline_above_floor,
+                    COALESCE(baseline_cv <= 0.25, FALSE) AS baseline_stable
+                FROM components
+            )
+            SELECT
+                *,
+                CASE
+                    WHEN reference_median IS NOT NULL
+                     AND response_complete
+                     AND response_positive
+                     AND baseline_complete
+                     AND baseline_positive
+                     AND baseline_above_floor
+                     AND baseline_stable
+                    THEN ROUND(response_mean / baseline_mean - 1, 12)
+                    ELSE NULL
+                END AS residual
+            FROM gates
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_trajectory_status AS
+            WITH flags AS (
+                SELECT
+                    building_id,
+                    primaryspaceusage,
+                    sqm,
+                    MAX(reference_median) AS reference_median,
+                    MIN(CASE WHEN response_complete THEN 1 ELSE 0 END)
+                        AS all_response_complete,
+                    MIN(CASE WHEN response_positive THEN 1 ELSE 0 END)
+                        AS all_response_positive,
+                    MIN(CASE WHEN baseline_complete THEN 1 ELSE 0 END)
+                        AS all_baseline_complete,
+                    MIN(CASE WHEN baseline_positive THEN 1 ELSE 0 END)
+                        AS all_baseline_positive,
+                    MIN(CASE WHEN baseline_above_floor THEN 1 ELSE 0 END)
+                        AS all_baselines_above_floor,
+                    MIN(CASE WHEN baseline_stable THEN 1 ELSE 0 END)
+                        AS all_baselines_stable,
+                    MAX(residual) FILTER (WHERE day_index = 1) AS residual_1,
+                    MAX(residual) FILTER (WHERE day_index = 2) AS residual_2,
+                    MAX(residual) FILTER (WHERE day_index = 3) AS residual_3,
+                    MAX(residual) FILTER (WHERE day_index = 4) AS residual_4,
+                    MAX(residual) FILTER (WHERE day_index = 5) AS residual_5,
+                    MAX(residual) FILTER (WHERE day_index = 6) AS residual_6,
+                    MAX(residual) FILTER (WHERE day_index = 7) AS residual_7,
+                    MAX(residual) FILTER (WHERE day_index = 8) AS residual_8
+                FROM recovery_day_metrics
+                GROUP BY building_id, primaryspaceusage, sqm
+            )
+            SELECT
+                *,
+                CASE
+                    WHEN reference_median IS NULL THEN 'baseline_median_floor'
+                    WHEN all_response_complete = 0 THEN 'response_completeness'
+                    WHEN all_response_positive = 0 THEN 'response_positivity'
+                    WHEN all_baseline_complete = 0 THEN 'baseline_completeness'
+                    WHEN all_baseline_positive = 0 THEN 'baseline_positivity'
+                    WHEN all_baselines_above_floor = 0 THEN 'baseline_median_floor'
+                    WHEN all_baselines_stable = 0 THEN 'baseline_cv'
+                    ELSE NULL
+                END AS exclusion_reason
+            FROM flags
+            """
+        )
+        trajectory_count_rows = dict(
+            connection.execute(
+                """
+                SELECT exclusion_reason, COUNT(*)
+                FROM recovery_trajectory_status
+                WHERE exclusion_reason IS NOT NULL
+                GROUP BY exclusion_reason
+                """
+            ).fetchall()
+        )
+        trajectory_exclusion_counts = {
+            name: int(trajectory_count_rows.get(name, 0))
+            for name in (
+                "response_completeness",
+                "response_positivity",
+                "baseline_completeness",
+                "baseline_positivity",
+                "baseline_median_floor",
+                "baseline_cv",
+            )
+        }
+        valid_trajectory_count = int(
+            connection.execute(
+                """
+                SELECT COUNT(*)
+                FROM recovery_trajectory_status
+                WHERE exclusion_reason IS NULL
+                """
+            ).fetchone()[0]
+        )
+
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_group_support AS
+            WITH raw_support AS (
+                SELECT
+                    primaryspaceusage,
+                    COUNT(*) AS group_meter_count,
+                    SUM(sqm) AS group_sqm,
+                    ROUND(
+                        SUM(sqm) / (SELECT SUM(sqm) FROM recovery_cohort),
+                        12
+                    ) AS group_sqm_share
+                FROM recovery_cohort
+                GROUP BY primaryspaceusage
+            )
+            SELECT *
+            FROM raw_support
+            WHERE group_meter_count >= 3
+              AND group_sqm_share >= 0.05
+            """
+        )
+        supported_group_count = int(
+            connection.execute(
+                "SELECT COUNT(*) FROM recovery_group_support"
+            ).fetchone()[0]
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_scored_trajectories AS
+            SELECT
+                trajectories.building_id,
+                trajectories.primaryspaceusage,
+                trajectories.residual_1,
+                trajectories.residual_2,
+                trajectories.residual_3,
+                trajectories.residual_4,
+                trajectories.residual_5,
+                trajectories.residual_6,
+                trajectories.residual_7,
+                trajectories.residual_8,
+                ROUND(
+                    GREATEST(
+                        ABS(trajectories.residual_1),
+                        ABS(trajectories.residual_2)
+                    ),
+                    12
+                ) AS acute_ratio,
+                support.group_meter_count,
+                support.group_sqm_share
+            FROM recovery_trajectory_status AS trajectories
+            JOIN recovery_group_support AS support USING (primaryspaceusage)
+            WHERE trajectories.exclusion_reason IS NULL
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_impact_groups AS
+            WITH group_scores AS (
+                SELECT
+                    support.primaryspaceusage,
+                    support.group_meter_count,
+                    support.group_sqm_share,
+                    SUM(CASE
+                            WHEN trajectories.acute_ratio >= 0.05
+                            THEN 1 ELSE 0
+                        END) AS impacted_count,
+                    ROUND(
+                        MEDIAN(trajectories.acute_ratio)
+                            FILTER (WHERE trajectories.acute_ratio >= 0.05),
+                        12
+                    ) AS group_impact_score
+                FROM recovery_group_support AS support
+                LEFT JOIN recovery_scored_trajectories AS trajectories
+                  USING (primaryspaceusage)
+                GROUP BY
+                    support.primaryspaceusage,
+                    support.group_meter_count,
+                    support.group_sqm_share
+            )
+            SELECT *
+            FROM group_scores
+            WHERE impacted_count >= GREATEST(
+                    3,
+                    CAST(CEIL(0.25 * group_meter_count) AS BIGINT)
+                  )
+            """
+        )
+        impact_group_count = int(
+            connection.execute(
+                "SELECT COUNT(*) FROM recovery_impact_groups"
+            ).fetchone()[0]
+        )
+        if impact_group_count < 2:
+            raise ValueError("BDG2 recovery requires at least two impact groups")
+        stage1_rows = _duckdb_dict_rows(
+            connection.execute(
+                """
+                SELECT *
+                FROM recovery_impact_groups
+                ORDER BY
+                    group_impact_score DESC,
+                    impacted_count DESC,
+                    primaryspaceusage ASC
+                LIMIT 2
+                """
+            )
+        )
+        stage1_winner, stage1_runner = stage1_rows
+        stage1_margin = _duckdb_round12(
+            stage1_winner["group_impact_score"]
+            - stage1_runner["group_impact_score"],
+            field="stage1_margin",
+        )
+        if stage1_margin < 0.005:
+            raise ValueError("BDG2 recovery Stage-1 margin below 0.005")
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_stage1_winner AS
+            SELECT *
+            FROM recovery_impact_groups
+            ORDER BY
+                group_impact_score DESC,
+                impacted_count DESC,
+                primaryspaceusage ASC
+            LIMIT 1
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_relation_with_lag AS
+            WITH relation_base AS (
+                SELECT
+                    shock.shock_date,
+                    trajectories.primaryspaceusage,
+                    trajectories.building_id,
+                    groups.group_meter_count,
+                    groups.group_sqm_share,
+                    groups.impacted_count,
+                    groups.group_impact_score,
+                    trajectories.residual_1,
+                    trajectories.residual_2,
+                    trajectories.residual_3,
+                    trajectories.residual_4,
+                    trajectories.residual_5,
+                    trajectories.residual_6,
+                    trajectories.residual_7,
+                    trajectories.residual_8,
+                    trajectories.acute_ratio,
+                    ROUND(0.5 * trajectories.acute_ratio, 12)
+                        AS recovery_threshold,
+                    trajectories.primaryspaceusage = winner.primaryspaceusage
+                        AND trajectories.acute_ratio >= 0.05
+                        AS recovery_eligible
+                FROM recovery_scored_trajectories AS trajectories
+                JOIN recovery_impact_groups AS groups USING (primaryspaceusage)
+                CROSS JOIN recovery_stage1_winner AS winner
+                CROSS JOIN recovery_shock AS shock
+            )
+            SELECT
+                *,
+                CASE
+                    WHEN recovery_eligible
+                     AND ABS(residual_3) <= recovery_threshold
+                     AND ABS(residual_4) <= recovery_threshold THEN 3
+                    WHEN recovery_eligible
+                     AND ABS(residual_4) <= recovery_threshold
+                     AND ABS(residual_5) <= recovery_threshold THEN 4
+                    WHEN recovery_eligible
+                     AND ABS(residual_5) <= recovery_threshold
+                     AND ABS(residual_6) <= recovery_threshold THEN 5
+                    WHEN recovery_eligible
+                     AND ABS(residual_6) <= recovery_threshold
+                     AND ABS(residual_7) <= recovery_threshold THEN 6
+                    WHEN recovery_eligible
+                     AND ABS(residual_7) <= recovery_threshold
+                     AND ABS(residual_8) <= recovery_threshold THEN 7
+                    ELSE NULL
+                END AS recovery_lag_days
+            FROM relation_base
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE recovery_full_relation AS
+            SELECT
+                * EXCLUDE (recovery_eligible),
+                CASE recovery_lag_days
+                    WHEN 3 THEN ROUND(
+                        ABS(residual_1) + ABS(residual_2) + ABS(residual_3), 12
+                    )
+                    WHEN 4 THEN ROUND(
+                        ABS(residual_1) + ABS(residual_2) + ABS(residual_3)
+                        + ABS(residual_4), 12
+                    )
+                    WHEN 5 THEN ROUND(
+                        ABS(residual_1) + ABS(residual_2) + ABS(residual_3)
+                        + ABS(residual_4) + ABS(residual_5), 12
+                    )
+                    WHEN 6 THEN ROUND(
+                        ABS(residual_1) + ABS(residual_2) + ABS(residual_3)
+                        + ABS(residual_4) + ABS(residual_5) + ABS(residual_6), 12
+                    )
+                    WHEN 7 THEN ROUND(
+                        ABS(residual_1) + ABS(residual_2) + ABS(residual_3)
+                        + ABS(residual_4) + ABS(residual_5) + ABS(residual_6)
+                        + ABS(residual_7), 12
+                    )
+                    ELSE NULL
+                END AS recovery_burden
+            FROM recovery_relation_with_lag
+            """
+        )
+
+        candidate_count = int(
+            connection.execute(
+                "SELECT COUNT(*) FROM recovery_full_relation"
+            ).fetchone()[0]
+        )
+        minimum_candidate_count = (
+            BDG2_RECOVERY_METADATA.difficulty_policy.minimum_candidate_count
+        )
+        if candidate_count < minimum_candidate_count:
+            raise ValueError(
+                "BDG2 recovery requires at least "
+                f"{minimum_candidate_count} full-relation rows"
+            )
+        selected_group_recovery_count = int(
+            connection.execute(
+                """
+                SELECT COUNT(*)
+                FROM recovery_full_relation
+                WHERE recovery_lag_days IS NOT NULL
+                """
+            ).fetchone()[0]
+        )
+        if selected_group_recovery_count < 2:
+            raise ValueError("BDG2 recovery requires at least two recovered buildings")
+        recovery_exclusion_row = connection.execute(
+            """
+            SELECT
+                SUM(CASE
+                        WHEN relation.primaryspaceusage != winner.primaryspaceusage
+                        THEN 1 ELSE 0
+                    END),
+                SUM(CASE
+                        WHEN relation.primaryspaceusage = winner.primaryspaceusage
+                         AND relation.acute_ratio < 0.05
+                        THEN 1 ELSE 0
+                    END),
+                SUM(CASE
+                        WHEN relation.primaryspaceusage = winner.primaryspaceusage
+                         AND relation.acute_ratio >= 0.05
+                         AND relation.recovery_lag_days IS NULL
+                        THEN 1 ELSE 0
+                    END)
+            FROM recovery_full_relation AS relation
+            CROSS JOIN recovery_stage1_winner AS winner
+            """
+        ).fetchone()
+        recovery_exclusion_counts = {
+            name: int(value)
+            for name, value in zip(
+                ("not_selected_group", "not_impacted", "no_sustained_recovery"),
+                recovery_exclusion_row,
+                strict=True,
+            )
+        }
+        ranked_recovery = _duckdb_dict_rows(
+            connection.execute(
+                """
+                SELECT *
+                FROM recovery_full_relation
+                WHERE recovery_lag_days IS NOT NULL
+                ORDER BY
+                    recovery_lag_days DESC,
+                    recovery_burden DESC,
+                    acute_ratio DESC,
+                    building_id ASC
+                LIMIT 2
+                """
+            )
+        )
+        winner, runner = ranked_recovery
+        if winner["recovery_lag_days"] == runner["recovery_lag_days"]:
+            winner_margin = _duckdb_round12(
+                winner["recovery_burden"] - runner["recovery_burden"],
+                field="winner_margin",
+            )
+            if winner_margin < 0.02:
+                raise ValueError("BDG2 recovery burden margin below 0.02")
+        else:
+            winner_margin = float(
+                winner["recovery_lag_days"] - runner["recovery_lag_days"]
+            )
+
+        relation_rows = _duckdb_dict_rows(
+            connection.execute(
+                """
+                SELECT
+                    shock_date,
+                    primaryspaceusage,
+                    building_id,
+                    group_meter_count,
+                    group_sqm_share,
+                    impacted_count,
+                    group_impact_score,
+                    residual_1,
+                    residual_2,
+                    residual_3,
+                    residual_4,
+                    residual_5,
+                    residual_6,
+                    residual_7,
+                    residual_8,
+                    acute_ratio,
+                    recovery_threshold,
+                    recovery_lag_days,
+                    recovery_burden
+                FROM recovery_full_relation
+                """
+            )
+        )
+        serializer_rows: list[dict[str, Any]] = []
+        for row in relation_rows:
+            serializer_rows.append(
+                {
+                    **row,
+                    "shock_date": row["shock_date"].isoformat(),
+                    "group_meter_count": int(row["group_meter_count"]),
+                    "impacted_count": int(row["impacted_count"]),
+                    "recovery_lag_days": (
+                        None
+                        if row["recovery_lag_days"] is None
+                        else int(row["recovery_lag_days"])
+                    ),
+                }
+            )
+        _, relation_hash = recovery_relation_ndjson_fixed12_v1(serializer_rows)
+
+        winner_residuals = {
+            field: _duckdb_round12(winner[field], field=field)
+            for field in _RESIDUAL_FIELDS
+        }
+        full_answer = {
+            "shock_date": shock_date.isoformat(),
+            "primaryspaceusage": str(winner["primaryspaceusage"]),
+            "building_id": str(winner["building_id"]),
+            "recovery_lag_days": int(winner["recovery_lag_days"]),
+            "recovery_burden": _duckdb_round12(
+                winner["recovery_burden"], field="recovery_burden"
+            ),
+            "raw_meter_count": raw_meter_count,
+            "cohort_size": cohort_size,
+            "meter_retention": _duckdb_round12(
+                meter_retention_raw, field="meter_retention"
+            ),
+            "sqm_retention": _duckdb_round12(
+                sqm_retention_raw, field="sqm_retention"
+            ),
+            "cohort_exclusion_counts": cohort_exclusion_counts,
+            "weather_candidate_count": weather_candidate_count,
+            "shock_score": _duckdb_round12(shock_score, field="shock_score"),
+            "shock_tie_count": shock_tie_count,
+            "valid_trajectory_count": valid_trajectory_count,
+            "trajectory_exclusion_counts": trajectory_exclusion_counts,
+            "supported_group_count": supported_group_count,
+            "impact_group_count": impact_group_count,
+            "stage1_winner_key": str(stage1_winner["primaryspaceusage"]),
+            "stage1_runner_up_key": str(stage1_runner["primaryspaceusage"]),
+            "stage1_margin": stage1_margin,
+            "selected_group_recovery_count": selected_group_recovery_count,
+            "recovery_exclusion_counts": recovery_exclusion_counts,
+            "winner_residuals": winner_residuals,
+            "candidate_count": candidate_count,
+            "winner_margin": winner_margin,
+            "candidate_relation_sha256": relation_hash,
+        }
+        return OracleRun(
+            full_answer=full_answer,
+            candidate_count=candidate_count,
+            winner_key=(
+                str(winner["primaryspaceusage"]),
+                str(winner["building_id"]),
+            ),
+            runner_up_key=(
+                str(runner["primaryspaceusage"]),
+                str(runner["building_id"]),
+            ),
+            winner_margin=winner_margin,
+            candidate_relation_sha256=relation_hash,
+        )
+    finally:
+        connection.close()
 
 
 def _round12(value: Any, *, field: str) -> float:
