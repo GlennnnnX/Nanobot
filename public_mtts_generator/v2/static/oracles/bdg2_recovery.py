@@ -46,7 +46,8 @@ def _fixed12(value: Any, *, field: str) -> str:
         raise ValueError(f"{field} must be a finite number") from exc
     if not math.isfinite(numeric):
         raise ValueError(f"{field} must be finite")
-    return f"{numeric:.12f}"
+    fixed = f"{numeric:.12f}"
+    return "0.000000000000" if fixed == "-0.000000000000" else fixed
 
 
 def recovery_relation_ndjson_fixed12_v1(
@@ -372,7 +373,7 @@ def _day_values(
 def _reference_median(
     values: np.ndarray,
     indices_by_date: Mapping[pd.Timestamp, np.ndarray],
-) -> float:
+) -> float | None:
     complete_positive_means: list[float] = []
     for indices in indices_by_date.values():
         day_values = values[indices]
@@ -385,7 +386,7 @@ def _reference_median(
         if daily_mean > 0:
             complete_positive_means.append(daily_mean)
     if not complete_positive_means:
-        raise ValueError("BDG2 recovery meter has no complete positive-mean day")
+        return None
     return _round12(
         float(np.median(complete_positive_means)), field="reference_median"
     )
@@ -398,6 +399,8 @@ def _trajectory(
     shock_date: pd.Timestamp,
 ) -> tuple[list[float] | None, str | None]:
     reference_median = _reference_median(values, indices_by_date)
+    if reference_median is None:
+        return None, "baseline_median_floor"
     reference_floor = _round12(
         0.5 * reference_median, field="reference_floor"
     )

@@ -922,6 +922,74 @@ def test_bdg2_recovery_pandas_covers_full_relation_and_two_stage_rank(
     )
 
 
+def test_bdg2_recovery_missing_positive_reference_rejects_only_building(
+    bdg2_source: Path, tmp_path: Path
+) -> None:
+    from public_mtts_generator.v2.static.operators.bdg2 import (
+        BDG2_WEATHER_SHOCK_RECOVERY,
+    )
+    from public_mtts_generator.v2.static.oracles.bdg2 import execute_bdg2_pandas
+
+    bundle = _materialize_recovery_fixture(
+        bdg2_source, tmp_path / "recovery-no-positive-reference-bundle"
+    )
+    electricity_path = bundle.bundle_dir / bundle.table_roles["electricity"]
+    electricity = pd.read_csv(electricity_path)
+    electricity["Fox_meter_09"] = -electricity["Fox_meter_09"].abs()
+    electricity.to_csv(electricity_path, index=False)
+
+    primary = execute_bdg2_pandas(BDG2_WEATHER_SHOCK_RECOVERY, bundle)
+
+    assert primary.winner_key == ("Office", "Fox_meter_05")
+    assert primary.candidate_count == 24
+    assert primary.full_answer["cohort_size"] == 30
+    assert primary.full_answer["valid_trajectory_count"] == 26
+    assert primary.full_answer["trajectory_exclusion_counts"] == {
+        "response_completeness": 1,
+        "response_positivity": 0,
+        "baseline_completeness": 0,
+        "baseline_positivity": 0,
+        "baseline_median_floor": 2,
+        "baseline_cv": 1,
+    }
+    assert primary.full_answer["selected_group_recovery_count"] == 4
+
+
+def test_bdg2_recovery_serializer_canonicalizes_signed_zero() -> None:
+    from public_mtts_generator.v2.static.oracles.bdg2_recovery import (
+        recovery_relation_ndjson_fixed12_v1,
+    )
+
+    row = {
+        "shock_date": "2017-10-21",
+        "primaryspaceusage": "Office",
+        "building_id": "Fox_meter_09",
+        "group_meter_count": 15,
+        "group_sqm_share": 0.5,
+        "impacted_count": 5,
+        "group_impact_score": 0.55,
+        "residual_1": 0.0,
+        "residual_2": 0.0,
+        "residual_3": 0.0,
+        "residual_4": 0.0,
+        "residual_5": 0.0,
+        "residual_6": 0.0,
+        "residual_7": 0.0,
+        "residual_8": 0.0,
+        "acute_ratio": 0.0,
+        "recovery_threshold": 0.0,
+        "recovery_lag_days": None,
+        "recovery_burden": None,
+    }
+    expected = recovery_relation_ndjson_fixed12_v1([row])
+
+    assert b'"residual_1":"0.000000000000"' in expected[0]
+    for signed_zero in (-0.0, -1e-14):
+        assert recovery_relation_ndjson_fixed12_v1(
+            [{**row, "residual_1": signed_zero}]
+        ) == expected
+
+
 def test_bdg2_post_shock_pandas_covers_quality_and_temporal_gates(
     bdg2_source: Path, tmp_path: Path
 ) -> None:
