@@ -1,41 +1,41 @@
 {
   "automated_validity_pass": true,
-  "candidate_inventory_sha256": "fef34ca66f7037618e7e46074cd29a6160f18c405ee2a929368a9d55c34d7fd7",
+  "candidate_inventory_sha256": "f78db78c7f84f233748db0986dc16d5fa9fc35360bbac5f2e97332fd02def8db",
   "checks": {
     "agent_artifact_leakage_findings": 0,
     "dual_oracle_base": {
-      "expected": 43,
-      "passed": 43
+      "expected": 44,
+      "passed": 44
     },
     "dual_oracle_variant": {
-      "expected": 86,
-      "passed": 86
+      "expected": 88,
+      "passed": 88
     },
     "metamorphic_relation": {
-      "expected": 86,
-      "passed": 86
+      "expected": 88,
+      "passed": 88
     },
     "missing_table_rejection": {
-      "expected": 156,
-      "passed": 156
+      "expected": 161,
+      "passed": 161
     },
     "scorer_correct_answer": {
-      "expected": 129,
-      "passed": 129
+      "expected": 132,
+      "passed": 132
     },
     "scorer_invalid_mutations_rejected": {
-      "expected": 516,
-      "passed": 516
+      "expected": 528,
+      "passed": 528
     }
   },
   "deficient_families": [],
   "expected": {
-    "base_tasks": 43,
+    "base_tasks": 44,
     "by_family": {
       "bdg2_post_shock_load_deviation": 8,
       "bdg2_temperature_matched_load_shape_divergence": 5,
       "bdg2_weather_shock_recovery_cascade": 6,
-      "recruit_cross_platform_disagreement": 5,
+      "recruit_cross_platform_disagreement": 6,
       "recruit_holiday_genre_leadtime_cascade": 4,
       "rel_stack_competing_outcome": 5,
       "rel_stack_ordered_lifecycle": 5,
@@ -43,7 +43,7 @@
     },
     "default_per_family": 5,
     "family_count": 8,
-    "variant_tasks": 86
+    "variant_tasks": 88
   },
   "human_review_status": "pending",
   "inventory": {
@@ -72,8 +72,8 @@
       "recruit_cross_platform_disagreement": {
         "declared": 14,
         "rejected": 8,
-        "reserve": 1,
-        "selected": 5,
+        "reserve": 0,
+        "selected": 6,
         "timeout": 0
       },
       "recruit_holiday_genre_leadtime_cascade": {
@@ -107,8 +107,8 @@
     },
     "declared_contexts": 61,
     "rejected": 16,
-    "reserve": 2,
-    "selected": 43,
+    "reserve": 1,
+    "selected": 44,
     "timeout": 0
   },
   "publishable": false,

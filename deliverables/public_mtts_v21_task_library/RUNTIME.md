@@ -25,7 +25,7 @@
 
 ## 一条命令运行
 
-默认使用 28 条 starter suite、`timeout=600`、`parallel_workers=5`：
+默认使用 29 条 starter suite、`timeout=600`、`parallel_workers=5`：
 
 ```bash
 ./deliverables/public_mtts_v21_task_library/run.sh \
@@ -33,7 +33,7 @@
   --config /path/to/nanobot-config.json
 ```
 
-运行全部 46 条：
+运行全部 48 条：
 
 ```bash
 ./deliverables/public_mtts_v21_task_library/run.sh \
@@ -72,7 +72,7 @@ export VOLCENGINE_MODEL=deepseek-v4-flash
 python3 scripts/package_public_mtts_v21_data.py \
   --tasks deliverables/public_mtts_v21_task_library/agent_tasks.jsonl \
   --input-manifest deliverables/public_mtts_v21_task_library/input_manifest.jsonl \
-  --static-root /path/to/static43-generation-root \
+  --static-root /path/to/static44-generation-root \
   --favorita-root /path/to/favorita-generation-root \
   --output-root /path/to/public_mtts_v21_runtime_data
 ```

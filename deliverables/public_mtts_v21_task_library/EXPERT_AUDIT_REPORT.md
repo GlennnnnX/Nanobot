@@ -2,9 +2,9 @@
 
 ## Technical summary
 
-- 已完成 46/46 题的 model-assisted expert audit；这不是独立真人 reviewer 签字。
-- `32` 题 `approved`，`14` 题 `approved_with_caveat`，`0` 题 `needs_revision`。
-- 全部题从 frozen source-shaped inputs 重新执行 Pandas primary 与 DuckDB Oracle；43 条 static tasks 的 winner、runner-up、margin、candidate relation、full answer 与冻结 gold 一致，3 条 Favorita tasks 的 winner 与 full answer经双 Oracle 确认。
+- 已完成 48/48 题的 model-assisted expert audit；这不是独立真人 reviewer 签字。
+- `33` 题 `approved`，`15` 题 `approved_with_caveat`，`0` 题 `needs_revision`。
+- 全部题从 frozen source-shaped inputs 重新执行 Pandas primary 与 DuckDB Oracle；44 条 static tasks 的 winner、runner-up、margin、candidate relation、full answer 与冻结 gold 一致，4 条 Favorita tasks 的 winner 与 full answer 经双 Oracle 确认。
 - caveat 涉及 causal-adjacent 术语解释，以及 Favorita 旧 validation contract 未冻结完整 candidate-relation hash；均不改变当前 gold 或 strict scorer。
 
 ## Findings by family
@@ -14,8 +14,8 @@
 | `bdg2_post_shock_load_deviation` | 8 | 8 | 0 |
 | `bdg2_temperature_matched_load_shape_divergence` | 5 | 5 | 0 |
 | `bdg2_weather_shock_recovery_cascade` | 6 | 0 | 6 |
-| `favorita_promotion_transaction_cascade` | 3 | 0 | 3 |
-| `recruit_cross_platform_disagreement` | 5 | 5 | 0 |
+| `favorita_promotion_transaction_cascade` | 4 | 0 | 4 |
+| `recruit_cross_platform_disagreement` | 6 | 6 | 0 |
 | `recruit_holiday_genre_leadtime_cascade` | 4 | 4 | 0 |
 | `rel_stack_competing_outcome` | 5 | 5 | 0 |
 | `rel_stack_ordered_lifecycle` | 5 | 5 | 0 |
@@ -23,14 +23,14 @@
 
 ## Scope and definitions
 
-审计对象是交付包中的 46 条 base tasks。每题检查题面与 schema、题面与 Oracle 等价性、原始输入复算、gold leakage、grain/join、context/candidate coverage、winner/runner-up/margin、checkpoint arithmetic、boundary/tie-break、dual Oracle、table necessity、metamorphic relations 和 causal wording。`approved_with_caveat` 表示题目计算与评分可用，但对外描述必须保留非因果解释。
+审计对象是交付包中的 48 条 base tasks。每题检查题面与 schema、题面与 Oracle 等价性、原始输入复算、gold leakage、grain/join、context/candidate coverage、winner/runner-up/margin、checkpoint arithmetic、boundary/tie-break、dual Oracle、table necessity、metamorphic relations 和 causal wording。`approved_with_caveat` 表示题目计算与评分可用，但对外描述必须保留非因果解释。
 
 ## Methodology
 
-1. 对 frozen runtime bundle 的 168 个唯一输入文件执行 manifest SHA256 verification。
-2. 对 43 条 static tasks 重新执行独立 Pandas 与 DuckDB full-candidate search，并与冻结 candidate relation、winner、runner-up、margin 和 full answer 比较。
-3. 对 3 条 Favorita tasks 重新执行 Pandas 与 DuckDB cascade，并额外抽取 Stage-1 full candidate ranking 和 Stage-2 window ranking。
-4. 核对 92 条 metamorphic variants（static 86 + 当前 3 条 Favorita 对应 6 条）以及 missing-table rejection、scorer mutation rejection 和 leakage checks。
+1. 对 frozen runtime bundle 的全部 manifest-bound 唯一输入文件执行 SHA256 verification。
+2. 对 44 条 static tasks 重新执行独立 Pandas 与 DuckDB full-candidate search，并与冻结 candidate relation、winner、runner-up、margin 和 full answer 比较。
+3. 对 4 条 Favorita tasks 重新执行 Pandas 与 DuckDB cascade，并额外抽取 Stage-1 full candidate ranking 和 Stage-2 window ranking。
+4. 核对 96 条与本 catalog 对应的 metamorphic variants，以及 missing-table rejection、scorer mutation rejection 和 leakage checks。
 5. 按 family 人工式语义审查题面、operator contract、join grain、时间边界、tie-break 和因果措辞。
 
 ## Limitations and caveats
@@ -47,7 +47,7 @@
 
 1. 将本报告和逐题 `expert_audit.jsonl` 作为 benchmark freeze evidence。
 2. 对外报告把 causal-adjacent families 统一描述为 descriptive temporal association / decomposition。
-3. 补齐 diversity-capped portfolio 的第 12 条不同 family stable-hard 后，对新增题运行同一 audit。
+3. diversity-capped portfolio 已达到 12/12；冻结 publication version 前完成 redistribution review，并按投稿规范决定是否增加独立真人复核。
 
 ## Further questions
 

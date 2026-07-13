@@ -1,26 +1,27 @@
 {
   "schema_version": "public_mtts_v21_delivery_v1",
   "created_date": "2026-07-13",
-  "status": "review_ready_not_final_benchmark",
-  "task_count": 46,
+  "status": "review_ready_diversity_complete_not_publishable",
+  "task_count": 48,
   "track_counts": {
-    "stable-hard": 13,
+    "stable-hard": 14,
     "near-stable": 2,
     "budget-hard": 2,
     "contract-stress": 3,
-    "easy-control": 26
+    "easy-control": 27
   },
-  "starter_suite_count": 28,
+  "starter_suite_count": 29,
   "starter_easy_control_count": 8,
   "family_count": 9,
   "dataset_count": 5,
   "human_review_status": "completed_by_model_assisted_expert_audit",
-  "strict_portfolio_status": "NO-GO_11_of_12_after_family_cap",
+  "strict_portfolio_status": "GO_12_of_12_after_family_cap",
   "source_roots": {
-    "static_generation": "/private/tmp/public_mtts_static43_internal_working_20260713",
+    "static_generation": "/private/tmp/public_mtts_static44_complete_working_20260713",
     "favorita_generation": "/private/tmp/public_mtts_v21_candidate_20260711_e",
     "static_repeat_evidence": "/private/tmp/public_mtts_static40_reasoning_repeats_970cfdd2_20260713",
     "new_repeat_evidence": "/private/tmp/public_mtts_static43_new3_repeats_working_20260713",
-    "favorita_repeat_evidence": "/private/tmp/public_mtts_v21_favorita3_frozen_b5d2cf62_20260713"
+    "favorita_repeat_evidence": "/private/tmp/public_mtts_v21_favorita3_frozen_b5d2cf62_20260713",
+    "favorita_completion_evidence": "/private/tmp/public_mtts_v21_favorita4_completion_20260713"
   }
 }

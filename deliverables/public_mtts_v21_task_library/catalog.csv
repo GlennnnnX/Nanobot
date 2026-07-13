@@ -1,6 +1,7 @@
 task_id,track,dataset,family,in_starter_suite,human_review_status,evidence_summary
 public_mtts:v2:3553195a732cb792f4f0e66a,stable-hard,favorita,favorita_promotion_transaction_cascade,True,completed_by_model_assisted_expert_audit,0/3 pass；3 次 admitted reasoning failures；primary=temporal_window_mismatch
 public_mtts:v2:4f15d13f08473406658a8314,stable-hard,favorita,favorita_promotion_transaction_cascade,True,completed_by_model_assisted_expert_audit,0/3 pass；3 次 admitted reasoning failures；primary=temporal_window_mismatch
+public_mtts:v2:878e69256635da850607e4fc,stable-hard,favorita,favorita_promotion_transaction_cascade,True,completed_by_model_assisted_expert_audit,0/3 pass；3 次 admitted reasoning failures；primary=temporal_window_mismatch
 public_mtts:v2:fd30dc016e61ed828d55c75f,stable-hard,favorita,favorita_promotion_transaction_cascade,True,completed_by_model_assisted_expert_audit,0/3 pass；3 次 admitted reasoning failures；primary=temporal_window_mismatch
 public_mtts:v2:static:0f70e7c88a155d27cdde7771,stable-hard,recruit,recruit_holiday_genre_leadtime_cascade,True,completed_by_model_assisted_expert_audit,0/3 pass；3 次 admitted reasoning failures；primary=selection_mismatch
 public_mtts:v2:static:1154c353e6ed48ade611e1b2,stable-hard,bdg2,bdg2_post_shock_load_deviation,True,completed_by_model_assisted_expert_audit,1/3 pass；2 次 admitted reasoning failures；primary=selection_mismatch
@@ -42,6 +43,7 @@ public_mtts:v2:static:a73c79e47d42935f38a68afc,easy-control,bdg2,bdg2_temperatur
 public_mtts:v2:static:c38c01cf85a4f86610175b2a,easy-control,rel_stack,rel_stack_ordered_lifecycle,False,completed_by_model_assisted_expert_audit,首轮 baseline strict pass；作为 intervention regression control。
 public_mtts:v2:static:cbf0c81ec7876744f333f85f,easy-control,walmart,walmart_markdown_delayed_rebound_cascade,False,completed_by_model_assisted_expert_audit,首轮 baseline strict pass；作为 intervention regression control。
 public_mtts:v2:static:d2ef3a8f33c81dcc15cd8d3f,easy-control,walmart,walmart_markdown_delayed_rebound_cascade,True,completed_by_model_assisted_expert_audit,首轮 baseline strict pass；作为 intervention regression control。
+public_mtts:v2:static:d4cc07705f1c5033439ee6e0,easy-control,recruit,recruit_cross_platform_disagreement,False,completed_by_model_assisted_expert_audit,首轮 baseline strict pass；作为 intervention regression control。
 public_mtts:v2:static:eb62d885a853e48a44d502ff,easy-control,recruit,recruit_cross_platform_disagreement,True,completed_by_model_assisted_expert_audit,首轮 baseline strict pass；作为 intervention regression control。
 public_mtts:v2:static:f8c8caf5ee20bf790498bb25,easy-control,recruit,recruit_cross_platform_disagreement,False,completed_by_model_assisted_expert_audit,首轮 baseline strict pass；作为 intervention regression control。
 public_mtts:v2:static:fb5a631950bab0524f147d46,easy-control,bdg2,bdg2_temperature_matched_load_shape_divergence,True,completed_by_model_assisted_expert_audit,首轮 baseline strict pass；作为 intervention regression control。

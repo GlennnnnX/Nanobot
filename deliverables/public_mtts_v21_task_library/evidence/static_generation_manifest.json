@@ -11,9 +11,9 @@
     "walmart_markdown_delayed_rebound_cascade": "frozen_calibrated_anchor_pool"
   },
   "counts": {
-    "base_tasks": 43,
+    "base_tasks": 44,
     "declared_contexts": 61,
-    "variant_tasks": 86
+    "variant_tasks": 88
   },
   "datasets": [
     "bdg2",
@@ -40,22 +40,22 @@
   ],
   "generator_version": "2.1-static.2",
   "git": {
-    "commit_sha": "970cfdd28410296db2059126f99ff7cc32c29c21",
-    "dirty": true,
-    "dirty_sha256": "f922cb048ed95eec6b52a8c27e35252377fc5cf91db6e778f629814b17d03a36"
+    "commit_sha": "02802ba36555bb2b9288449e7e05e656c12a23de",
+    "dirty": false,
+    "dirty_sha256": "9c7c5ad4496e3444784cf96580cd452769c58e995a10ef189ccb421b45b75b0e"
   },
   "hashes": {
     "artifact_files": {
-      "agent_tasks.jsonl": "4a726269b880b6fdd0b928d838c9bd21510ed2612ae2aa1642b2eb742c95e43f",
-      "candidate_inventory.jsonl": "fef34ca66f7037618e7e46074cd29a6160f18c405ee2a929368a9d55c34d7fd7",
-      "gold_key.jsonl": "c9ba5d9774ccf1fee0d279c49976bbbd861db7e7d1f2f4fe172ca04642a4a480",
-      "human_audit_checklist.csv": "2e7fd31b31e97b53a3ab77f7b852e112806f727a1ded05b691bae957f181bb1c",
-      "metamorphic_agent_tasks.jsonl": "88994fb15b009b96ad4c9755f36747d19e9d784bd1d2b3732e363a323559b70a",
-      "metamorphic_gold_key.jsonl": "fd3d6620163d83353c64bead4d232dfd1102c2dc05c7c13646027123090c2ed5",
-      "validation_report.json": "2353219a5c8867310b133749021a51c03a42cf6a35258bb74f878a2045a2bacd"
+      "agent_tasks.jsonl": "e1c4f6fb37d669323e20ba0aae31d8fc7a9bc863b76c3d2b36eaded83ff21c02",
+      "candidate_inventory.jsonl": "f78db78c7f84f233748db0986dc16d5fa9fc35360bbac5f2e97332fd02def8db",
+      "gold_key.jsonl": "40e944adc12ffdd11694addaeedfa90bcb916b58024181b024a36437c9d517dc",
+      "human_audit_checklist.csv": "3b5ce04378901b18d7e6bec1044be0c73e2b626ac025d2739152c51d2e8f2788",
+      "metamorphic_agent_tasks.jsonl": "20ea044f280b660b1e19eae7fae97595cea749e9d31bed62c6dc57f2dcb6367f",
+      "metamorphic_gold_key.jsonl": "4275f1ada31acc2610fd16ed31f2c16c049d1990c2da619c98f7667f2a781897",
+      "validation_report.json": "e069fc25ef55102294bd70ad66f9a61d0e6f22b16bdf74692fb5f8abcdb83f06"
     },
     "dependency_set_sha256": "aa96ecc31d15d52e51c2658181d97d5af2dc274523c497547c9998253c95b96a",
-    "generator_code_tree_sha256": "d540240e6a42667df5f1778ffb8747b9f25de210b0fb8ee26dc8bd3aaf8f0f49",
+    "generator_code_tree_sha256": "258b2bcff6939fc817a7a246a11d5f6c6468957d566ffd80000d501a737f367e",
     "operator_contract_by_family": {
       "bdg2_post_shock_load_deviation": "127a7c4957445b24264919adfaf7a82d99d01ec40d1feac125d622acea000a1d",
       "bdg2_temperature_matched_load_shape_divergence": "a4fb6fa905d4150a1e7cbba746cc5ee457f1873e89753a519cf33fe4a96e2673",
@@ -148,11 +148,11 @@
         "source_manifest.json": "657d8830c71881a6721e01b5292a6e63e5d367c6cff0b9c5159b3b0f3466ab19"
       }
     },
-    "task_data_tree_sha256": "eb4cc8b0b637d327446a8d18efc0946d4596a8d50fcdbd62e1ff31788a2df281",
-    "task_ids_sha256": "bc1463479e606b407f9ae0cc1f1a9cf1878fe0b2e392804d322e498a92eb818f"
+    "task_data_tree_sha256": "0c959519c8a37a032a041ca692e231165cacab77e3ac2931fd40c55edbc7e4eb",
+    "task_ids_sha256": "75c68dec91fe85ebab839eecba9a5428a66db7cc84b3913da3d7f999306b7ca9"
   },
   "human_review_status": "pending",
-  "identity_sha256": "6cea4e1b18c5fa72d4d204c9260ee2e04a060405101b5b854ca17de63d3a852a",
+  "identity_sha256": "53d788d2354adda1be409a1f9da2722bd3950a9e656d91598fb6a00c0c64835d",
   "manifest_schema_version": "public_mtts_static_generation_manifest_v1",
   "protocol": "static_v1",
   "publishable": false,
@@ -160,7 +160,7 @@
     "bdg2_post_shock_load_deviation": 8,
     "bdg2_temperature_matched_load_shape_divergence": 5,
     "bdg2_weather_shock_recovery_cascade": 6,
-    "recruit_cross_platform_disagreement": 5,
+    "recruit_cross_platform_disagreement": 6,
     "recruit_holiday_genre_leadtime_cascade": 4,
     "rel_stack_competing_outcome": 5,
     "rel_stack_ordered_lifecycle": 5,
@@ -177,7 +177,7 @@
   },
   "seed": 20260711,
   "selection_policy": "winner_margin_desc,candidate_count_desc,canonical_context_key_asc",
-  "semantic_identity_sha256": "00c1020dc5cec5fd3d31db32af242a9a1f67a992b17307f97823a3f91e8b4921",
+  "semantic_identity_sha256": "923abe5de9a0c1698cf23ebe470731d6f8e23d93d12b50f9a54680cffe5c26af",
   "variant_policy": [
     "row_order_shuffle",
     "date_shift"

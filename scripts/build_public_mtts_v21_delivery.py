@@ -73,6 +73,7 @@ STATIC_STABLE = {
 FAVORITA_STABLE = {
     "public_mtts:v2:3553195a732cb792f4f0e66a",
     "public_mtts:v2:4f15d13f08473406658a8314",
+    "public_mtts:v2:878e69256635da850607e4fc",
     "public_mtts:v2:fd30dc016e61ed828d55c75f",
 }
 
@@ -239,6 +240,16 @@ def render_fragment(catalog: list[dict], path: Path) -> None:
     track_counts = Counter(row["track"] for row in catalog)
     family_counts = Counter(row["family"] for row in catalog)
     maximum = max(track_counts.values())
+    starter_count = sum(row["in_starter_suite"] for row in catalog)
+    starter_easy_count = sum(
+        row["track"] == "easy-control" and row["in_starter_suite"]
+        for row in catalog
+    )
+    zero_of_three_count = sum(
+        row["track"] == "stable-hard" and row["evidence_summary"].startswith("0/3")
+        for row in catalog
+    )
+    one_of_three_count = track_counts["stable-hard"] - zero_of_three_count
     bars = []
     for track in TRACK_ORDER:
         width = 100 * track_counts[track] / maximum
@@ -280,16 +291,16 @@ def render_fragment(catalog: list[dict], path: Path) -> None:
     }}
   </style>
   <div class="viz-grid ptl-stats" aria-label="题库摘要">
-    <div class="card viz-stat"><span class="text-muted">完整 catalog</span><span class="viz-stat-value">46</span><span class="text-small">5 个互斥 tracks</span></div>
-    <div class="card viz-stat"><span class="text-muted">严格 stable-hard</span><span class="viz-stat-value">13</span><span class="text-small">9 条 0/3 pass，4 条 1/3 pass</span></div>
-    <div class="card viz-stat"><span class="text-muted">Starter suite</span><span class="viz-stat-value">28</span><span class="text-small">13 + 2 + 2 + 3 + 8 controls</span></div>
+    <div class="card viz-stat"><span class="text-muted">完整 catalog</span><span class="viz-stat-value">{len(catalog)}</span><span class="text-small">5 个互斥 tracks</span></div>
+    <div class="card viz-stat"><span class="text-muted">严格 stable-hard</span><span class="viz-stat-value">{track_counts['stable-hard']}</span><span class="text-small">{zero_of_three_count} 条 0/3 pass，{one_of_three_count} 条 1/3 pass</span></div>
+    <div class="card viz-stat"><span class="text-muted">Starter suite</span><span class="viz-stat-value">{starter_count}</span><span class="text-small">{track_counts['stable-hard']} + 2 + 2 + 3 + {starter_easy_count} controls</span></div>
   </div>
   <div class="ptl-bars" aria-label="按 track 分布">{''.join(bars)}</div>
   <div class="viz-controls">
     <label class="form-label">Family
       <select id="ptl-family" class="form-select"><option value="">全部 family</option>{family_options}</select>
     </label>
-    <label class="form-check"><input id="ptl-starter" class="form-check-input" type="checkbox"><span class="form-check-label">只看 28 条 starter suite</span></label>
+    <label class="form-check"><input id="ptl-starter" class="form-check-input" type="checkbox"><span class="form-check-label">只看 {starter_count} 条 starter suite</span></label>
   </div>
   <div class="ptl-layout">
     <section aria-label="题目网格"><p id="ptl-count" class="text-small text-muted"></p><div id="ptl-grid" class="ptl-grid"></div></section>
@@ -380,9 +391,10 @@ def render_fragment(catalog: list[dict], path: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--static-root", type=Path, default=Path("/private/tmp/public_mtts_static43_internal_working_20260713"))
+    parser.add_argument("--static-root", type=Path, default=Path("/private/tmp/public_mtts_static44_complete_working_20260713"))
     parser.add_argument("--favorita-root", type=Path, default=Path("/private/tmp/public_mtts_v21_candidate_20260711_e"))
     parser.add_argument("--favorita-evidence-root", type=Path, default=Path("/private/tmp/public_mtts_v21_favorita3_frozen_b5d2cf62_20260713"))
+    parser.add_argument("--favorita-completion-root", type=Path, default=Path("/private/tmp/public_mtts_v21_favorita4_completion_20260713"))
     parser.add_argument("--static-repeat-root", type=Path, default=Path("/private/tmp/public_mtts_static40_reasoning_repeats_970cfdd2_20260713"))
     parser.add_argument("--new-repeat-root", type=Path, default=Path("/private/tmp/public_mtts_static43_new3_repeats_working_20260713"))
     parser.add_argument("--output-root", type=Path, required=True)
@@ -416,24 +428,30 @@ def main() -> None:
                 row["task_id"]: row for row in csv.DictReader(handle)
             }
 
-    if len(static_tasks) != 43 or len(tasks) != 46:
+    if len(static_tasks) != 44 or len(tasks) != 48:
         raise SystemExit(f"unexpected task counts: static={len(static_tasks)} total={len(tasks)}")
     classified = STATIC_STABLE | FAVORITA_STABLE | NEAR_STABLE | BUDGET_HARD | CONTRACT_STRESS
     if not classified <= all_ids:
         raise SystemExit(f"classified task ids missing from task sources: {sorted(classified - all_ids)}")
 
-    stable_rows = read_jsonl(args.new_repeat_root / "qualified_pool.jsonl") + read_jsonl(args.favorita_evidence_root / "stable_hard.jsonl")
+    stable_rows = (
+        read_jsonl(args.new_repeat_root / "qualified_pool.jsonl")
+        + read_jsonl(args.favorita_evidence_root / "stable_hard.jsonl")
+        + read_jsonl(args.favorita_completion_root / "frozen" / "stable_hard.jsonl")
+    )
     stable_by_id = index_by_task(stable_rows)
     if set(stable_by_id) != STATIC_STABLE | FAVORITA_STABLE:
-        raise SystemExit("stable-hard evidence does not match the frozen 13-task set")
+        raise SystemExit("stable-hard evidence does not match the frozen 14-task set")
 
     run_dirs = [
         Path("/private/tmp/public_mtts_static40_nonwalmart_firstpass_serial_970cfdd2_20260713"),
         Path("/private/tmp/public_mtts_static40_walmart_firstpass_970cfdd2_20260713"),
         Path("/private/tmp/public_mtts_static43_new4_firstpass_working_20260713"),
+        *(Path("/private/tmp/public_mtts_static44_completion_runs_20260713") / name for name in ("firstpass", "firstpass_valid", "firstpass_live")),
         *(args.static_repeat_root / name for name in ("r1", "r2", "r3", "r4_clean")),
         *(args.new_repeat_root / name for name in ("r1", "r2", "r3", "r4_contract_replacement")),
         *(args.favorita_evidence_root / name for name in ("r1", "r2", "r3", "r4_task1_replacement")),
+        *(args.favorita_completion_root / name for name in ("r1", "r2", "r3", "r4")),
     ]
     attempts = collect_attempts(run_dirs, all_ids)
     attempts_by_id: dict[str, list[dict]] = defaultdict(list)
@@ -490,11 +508,11 @@ def main() -> None:
         })
 
     counts = Counter(row["track"] for row in catalog)
-    expected_counts = {"stable-hard": 13, "near-stable": 2, "budget-hard": 2, "contract-stress": 3, "easy-control": 26}
+    expected_counts = {"stable-hard": 14, "near-stable": 2, "budget-hard": 2, "contract-stress": 3, "easy-control": 27}
     if dict(counts) != expected_counts:
         raise SystemExit(f"unexpected track counts: {dict(counts)}")
     starter = [row for row in catalog if row["in_starter_suite"]]
-    if len(starter) != 28:
+    if len(starter) != 29:
         raise SystemExit(f"unexpected starter suite count: {len(starter)}")
 
     catalog_without_answers = [
@@ -539,7 +557,7 @@ def main() -> None:
     write_jsonl(evidence_dir / "run_attempts.jsonl", attempts)
     capped_rows = read_jsonl(args.new_repeat_root / "capped_portfolio.jsonl")
     capped_rows.extend(stable_by_id[task_id] for task_id in sorted(FAVORITA_STABLE))
-    if len(capped_rows) != 11:
+    if len(capped_rows) != 12:
         raise SystemExit(f"unexpected diversity-capped portfolio count: {len(capped_rows)}")
     write_jsonl(evidence_dir / "capped_portfolio.jsonl", capped_rows)
     shutil.copyfile(args.static_root / "validation_report.json", evidence_dir / "static_validation_report.json")
@@ -559,7 +577,7 @@ def main() -> None:
     summary = {
         "schema_version": "public_mtts_v21_delivery_v1",
         "created_date": "2026-07-13",
-        "status": "review_ready_not_final_benchmark",
+        "status": "review_ready_diversity_complete_not_publishable",
         "task_count": len(catalog),
         "track_counts": {track: counts[track] for track in TRACK_ORDER},
         "starter_suite_count": len(starter),
@@ -576,13 +594,14 @@ def main() -> None:
             )
             else "pending"
         ),
-        "strict_portfolio_status": "NO-GO_11_of_12_after_family_cap",
+        "strict_portfolio_status": "GO_12_of_12_after_family_cap",
         "source_roots": {
             "static_generation": str(args.static_root),
             "favorita_generation": str(args.favorita_root),
             "static_repeat_evidence": str(args.static_repeat_root),
             "new_repeat_evidence": str(args.new_repeat_root),
             "favorita_repeat_evidence": str(args.favorita_evidence_root),
+            "favorita_completion_evidence": str(args.favorita_completion_root),
         },
     }
     (output / "delivery_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

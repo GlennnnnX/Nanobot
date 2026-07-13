@@ -2,13 +2,13 @@
   "schema_version": "public_mtts_v21_expert_audit_v1",
   "reviewer": "Codex expert audit (model-assisted; not a human reviewer)",
   "review_date": "2026-07-13",
-  "task_count": 46,
-  "approved_count": 32,
-  "approved_with_caveat_count": 14,
+  "task_count": 48,
+  "approved_count": 33,
+  "approved_with_caveat_count": 15,
   "needs_revision_count": 0,
   "status": "complete_model_assisted_not_independent_human_review",
-  "static_dual_oracle_base_pass": 43,
-  "static_metamorphic_pass": 86,
+  "static_dual_oracle_base_pass": 44,
+  "static_metamorphic_pass": 88,
   "favorita_dual_oracle_base_pass": 8,
   "favorita_metamorphic_pass": 16
 }

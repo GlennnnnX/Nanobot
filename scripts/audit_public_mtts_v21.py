@@ -270,6 +270,9 @@ def build_report(summary: dict[str, Any], rows: list[dict[str, Any]]) -> str:
         for family, counts in sorted(by_family.items())
     ]
     caveat_rows = [row for row in rows if row["audit_status"] == "approved_with_caveat"]
+    static_count = sum(row["dataset"] != "favorita" for row in rows)
+    favorita_count = sum(row["dataset"] == "favorita" for row in rows)
+    audited_variant_count = sum(row["metamorphic_variant_count"] for row in rows)
     caveat_families = sorted({row["family"] for row in caveat_rows})
     caveat_lines = [f"- `{family}`：{CAUSAL_CAVEATS[family]}" for family in caveat_families]
     return f"""# Public MTTS v2.1 Codex Expert Audit
@@ -278,7 +281,7 @@ def build_report(summary: dict[str, Any], rows: list[dict[str, Any]]) -> str:
 
 - 已完成 {summary['task_count']}/{summary['task_count']} 题的 model-assisted expert audit；这不是独立真人 reviewer 签字。
 - `{summary['approved_count']}` 题 `approved`，`{summary['approved_with_caveat_count']}` 题 `approved_with_caveat`，`{summary['needs_revision_count']}` 题 `needs_revision`。
-- 全部题从 frozen source-shaped inputs 重新执行 Pandas primary 与 DuckDB Oracle；43 条 static tasks 的 winner、runner-up、margin、candidate relation、full answer 与冻结 gold 一致，3 条 Favorita tasks 的 winner 与 full answer 经双 Oracle 确认。
+- 全部题从 frozen source-shaped inputs 重新执行 Pandas primary 与 DuckDB Oracle；{static_count} 条 static tasks 的 winner、runner-up、margin、candidate relation、full answer 与冻结 gold 一致，{favorita_count} 条 Favorita tasks 的 winner 与 full answer 经双 Oracle 确认。
 - caveat 涉及 causal-adjacent 术语解释，以及 Favorita 旧 validation contract 未冻结完整 candidate-relation hash；均不改变当前 gold 或 strict scorer。
 
 ## Findings by family
@@ -289,14 +292,14 @@ def build_report(summary: dict[str, Any], rows: list[dict[str, Any]]) -> str:
 
 ## Scope and definitions
 
-审计对象是交付包中的 46 条 base tasks。每题检查题面与 schema、题面与 Oracle 等价性、原始输入复算、gold leakage、grain/join、context/candidate coverage、winner/runner-up/margin、checkpoint arithmetic、boundary/tie-break、dual Oracle、table necessity、metamorphic relations 和 causal wording。`approved_with_caveat` 表示题目计算与评分可用，但对外描述必须保留非因果解释。
+审计对象是交付包中的 {len(rows)} 条 base tasks。每题检查题面与 schema、题面与 Oracle 等价性、原始输入复算、gold leakage、grain/join、context/candidate coverage、winner/runner-up/margin、checkpoint arithmetic、boundary/tie-break、dual Oracle、table necessity、metamorphic relations 和 causal wording。`approved_with_caveat` 表示题目计算与评分可用，但对外描述必须保留非因果解释。
 
 ## Methodology
 
-1. 对 frozen runtime bundle 的 168 个唯一输入文件执行 manifest SHA256 verification。
-2. 对 43 条 static tasks 重新执行独立 Pandas 与 DuckDB full-candidate search，并与冻结 candidate relation、winner、runner-up、margin 和 full answer 比较。
-3. 对 3 条 Favorita tasks 重新执行 Pandas 与 DuckDB cascade，并额外抽取 Stage-1 full candidate ranking 和 Stage-2 window ranking。
-4. 核对 92 条 metamorphic variants（static 86 + 当前 3 条 Favorita 对应 6 条）以及 missing-table rejection、scorer mutation rejection 和 leakage checks。
+1. 对 frozen runtime bundle 的全部 manifest-bound 唯一输入文件执行 SHA256 verification。
+2. 对 {static_count} 条 static tasks 重新执行独立 Pandas 与 DuckDB full-candidate search，并与冻结 candidate relation、winner、runner-up、margin 和 full answer 比较。
+3. 对 {favorita_count} 条 Favorita tasks 重新执行 Pandas 与 DuckDB cascade，并额外抽取 Stage-1 full candidate ranking 和 Stage-2 window ranking。
+4. 核对 {audited_variant_count} 条与本 catalog 对应的 metamorphic variants，以及 missing-table rejection、scorer mutation rejection 和 leakage checks。
 5. 按 family 人工式语义审查题面、operator contract、join grain、时间边界、tie-break 和因果措辞。
 
 ## Limitations and caveats
@@ -311,7 +314,7 @@ def build_report(summary: dict[str, Any], rows: list[dict[str, Any]]) -> str:
 
 1. 将本报告和逐题 `expert_audit.jsonl` 作为 benchmark freeze evidence。
 2. 对外报告把 causal-adjacent families 统一描述为 descriptive temporal association / decomposition。
-3. 补齐 diversity-capped portfolio 的第 12 条不同 family stable-hard 后，对新增题运行同一 audit。
+3. diversity-capped portfolio 已达到 12/12；冻结 publication version 前完成 redistribution review，并按投稿规范决定是否增加独立真人复核。
 
 ## Further questions
 
@@ -319,7 +322,7 @@ def build_report(summary: dict[str, Any], rows: list[dict[str, Any]]) -> str:
 """
 
 
-def build_notebook(path: Path) -> None:
+def build_notebook(path: Path, task_count: int) -> None:
     """Write and execute a small stdlib-only audit companion notebook."""
     cells: list[dict[str, Any]] = [
         {
@@ -338,7 +341,7 @@ def build_notebook(path: Path) -> None:
             "source": [
                 "## Context & Methods\n",
                 "\n",
-                "The audit covers 46 frozen base tasks. A task is approved only after schema, semantic, source-data recomputation, dual-Oracle, candidate-ranking, table-necessity, metamorphic, and wording checks complete.\n",
+                f"The audit covers {task_count} frozen base tasks. A task is approved only after schema, semantic, source-data recomputation, dual-Oracle, candidate-ranking, table-necessity, metamorphic, and wording checks complete.\n",
                 "\n",
                 "### Key Assumptions\n",
                 "- The frozen input manifest and runtime data bundle identify the intended source rows.\n",
@@ -394,7 +397,7 @@ def build_notebook(path: Path) -> None:
             "outputs": [],
             "source": [
                 "check_counts = Counter(value for row in rows for value in row['checks'].values())\n",
-                "assert len(rows) == 46\n",
+                "assert len(rows) == summary['task_count']\n",
                 "assert status_counts.get('needs_revision', 0) == 0\n",
                 "assert all(row['recompute']['primary_full_answer_sha256'] == row['recompute']['oracle_full_answer_sha256'] for row in rows)\n",
                 "assert all(row['checks']['metamorphic_relation_valid'] == 'pass' for row in rows)\n",
@@ -408,7 +411,7 @@ def build_notebook(path: Path) -> None:
             "source": [
                 "## Takeaways\n",
                 "\n",
-                "All 46 tasks passed the model-assisted expert audit. The only qualified results are wording caveats on causal-adjacent operational labels; no gold, candidate-ranking, join-grain, boundary, or scorer defect was found. A separate human annotator is still needed only if an external publication policy explicitly requires human inter-rater review.\n",
+                f"All {task_count} tasks passed the model-assisted expert audit. The only qualified results are wording caveats on causal-adjacent operational labels; no gold, candidate-ranking, join-grain, boundary, or scorer defect was found. A separate human annotator is still needed only if an external publication policy explicitly requires human inter-rater review.\n",
             ],
         },
     ]
@@ -529,6 +532,7 @@ def main() -> None:
                 "checks": checks,
                 "gold_answer": visible_gold(gold),
                 "recompute": recompute,
+                "metamorphic_variant_count": len(variants),
                 "notes": notes,
             }
         )
@@ -556,7 +560,7 @@ def main() -> None:
     (root / "EXPERT_AUDIT_REPORT.md").write_text(
         build_report(summary, audit_rows), encoding="utf-8"
     )
-    build_notebook(root / "expert_audit_notebook.ipynb")
+    build_notebook(root / "expert_audit_notebook.ipynb", len(audit_rows))
 
     columns = [
         "task_id",

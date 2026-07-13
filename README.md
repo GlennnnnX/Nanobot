@@ -386,19 +386,19 @@ diversity constraints。完整命令见 `hybrid_benchmark/README.md`。
 ### Generator v2.1 分层题库交付包
 
 2026-07-13 的 review package 位于
-`deliverables/public_mtts_v21_task_library/`。它把当前 46 条已运行题目整理为
-`13 stable-hard + 2 near-stable + 2 budget-hard + 3 contract-stress + 26 easy-control`，
-并提供完整 catalog、28 条默认 starter suite、agent-facing tasks、evaluator-only gold、
+`deliverables/public_mtts_v21_task_library/`。它把当前 48 条已运行题目整理为
+`14 stable-hard + 2 near-stable + 2 budget-hard + 3 contract-stress + 27 easy-control`，
+并提供完整 catalog、29 条默认 starter suite、agent-facing tasks、evaluator-only gold、
 紧凑 baseline evidence、human audit checklist、SHA256 manifest、离线 HTML 审计页和
 同事机器的一键 `verify → run → evaluate → summarize` 入口。拿到合规传递的 runtime
 data bundle 后，运行 `deliverables/public_mtts_v21_task_library/run.sh` 即可；默认跑
-28 条 starter suite，也支持 `--suite full` 跑全部 46 条。HTML 审计页逐题展示 exact
+29 条 starter suite，也支持 `--suite full` 跑全部 48 条。HTML 审计页逐题展示 exact
 gold answer、每次 baseline final output、逐字段 scorer failure 和判错原因；这些
 evaluator-only 内容不得放入 Agent workspace 或 prompt。
 
-这不是 final benchmark：strict stable-hard 虽有 13 条，但 `max 4 tasks per family`
-后 portfolio 只有 11/12。46/46 已完成 Codex model-assisted expert audit；它不能冒充
-independent human annotation。辅助 tracks 必须单独报告，不能和
+strict portfolio 已按预先声明的 `max 4 tasks per family` 达到 12/12；48/48 已完成
+Codex model-assisted expert audit。它仍不能冒充 independent human annotation，且在
+dataset redistribution review 完成前不能称为 final publishable benchmark。辅助 tracks 必须单独报告，不能和
 reasoning stable-hard 合并成 headline pass/fail。完整口径与验收命令见
 `deliverables/public_mtts_v21_task_library/README.md`。
 
