@@ -450,6 +450,54 @@ def test_three_repeat_rejects_runner_or_contract_failures() -> None:
     assert _unit_select(contract_runs) == []
 
 
+def test_runner_invalid_attempt_may_be_replaced_without_rerolling_valid_results() -> None:
+    runs = _three_runs("candidate", ("fail", "pass", "fail"))
+    runs[0].result["run_status"] = "failed"
+    runs[0].result["run_error"] = "timeout"
+    runs.append(
+        _evidence(
+            "candidate",
+            4,
+            score_status="fail",
+            failure_type="selection_mismatch",
+        )
+    )
+
+    selected = _unit_select(runs)
+
+    assert len(selected) == 1
+    assert selected[0]["attempt_count"] == 4
+    assert selected[0]["valid_attempt_count"] == 3
+    assert selected[0]["runner_invalid_attempt_count"] == 1
+    assert selected[0]["contract_invalid_attempt_count"] == 0
+    assert selected[0]["pass_count"] == 1
+    assert selected[0]["reasoning_failure_count"] == 2
+
+
+def test_extra_runner_valid_attempt_cannot_be_used_to_cherry_pick_results() -> None:
+    runs = _three_runs("candidate", ("fail", "pass", "fail"))
+    runs.append(_evidence("candidate", 4, score_status="fail"))
+
+    assert _unit_select(runs) == []
+
+
+def test_contract_invalid_attempt_may_be_replaced_but_remains_reported() -> None:
+    runs = _three_runs("candidate", ("fail", "fail", "fail"))
+    runs[0].score["failure_type"] = "parse_mismatch"
+    runs[0].score["failure_types"] = ["parse_mismatch"]
+    runs.append(_evidence("candidate", 4, score_status="pass"))
+
+    selected = _unit_select(runs)
+
+    assert len(selected) == 1
+    assert selected[0]["attempt_count"] == 4
+    assert selected[0]["valid_attempt_count"] == 3
+    assert selected[0]["runner_invalid_attempt_count"] == 0
+    assert selected[0]["contract_invalid_attempt_count"] == 1
+    assert selected[0]["pass_count"] == 1
+    assert selected[0]["reasoning_failure_count"] == 2
+
+
 def test_portfolio_enforces_coverage_caps_episode_uniqueness_and_failure_diversity() -> None:
     runs: list[RunEvidence] = []
     layout = [

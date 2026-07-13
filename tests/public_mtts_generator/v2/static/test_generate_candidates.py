@@ -18,6 +18,7 @@ from public_mtts_generator.v2.static.generate_candidates import (
     _assert_scorer_contract,
     _parse_args,
     _registered_runtimes,
+    _resolve_family_targets,
     _source_hashes,
     generate_static_candidates,
 )
@@ -312,6 +313,58 @@ def test_cli_rejects_duplicate_dataset_root_names(tmp_path: Path) -> None:
                 f"recruit={tmp_path / 'a'}",
                 "--dataset-root",
                 f"recruit={tmp_path / 'b'}",
+                "--output-root",
+                str(tmp_path / "output"),
+            ]
+        )
+
+
+def test_family_targets_override_only_named_families(tmp_path: Path) -> None:
+    runtimes = _default_runtimes(tmp_path)
+    overridden = runtimes[0].family
+
+    targets = _resolve_family_targets(
+        runtimes,
+        per_operator=5,
+        overrides={overridden: 9},
+    )
+
+    assert targets[overridden] == 9
+    assert all(
+        count == 5 for family, count in targets.items() if family != overridden
+    )
+
+
+def test_family_targets_reject_unknown_or_nonpositive_values(tmp_path: Path) -> None:
+    runtimes = _default_runtimes(tmp_path)
+    with pytest.raises(ValueError, match="unknown family target"):
+        _resolve_family_targets(
+            runtimes,
+            per_operator=5,
+            overrides={"unknown-family": 1},
+        )
+    with pytest.raises(ValueError, match="positive integers"):
+        _resolve_family_targets(
+            runtimes,
+            per_operator=5,
+            overrides={runtimes[0].family: 0},
+        )
+
+
+def test_cli_rejects_duplicate_family_targets(tmp_path: Path) -> None:
+    dataset_args = [
+        item
+        for name in ("recruit", "bdg2", "rel_stack", "walmart")
+        for item in ("--dataset-root", f"{name}={tmp_path / name}")
+    ]
+    with pytest.raises(SystemExit):
+        _parse_args(
+            [
+                *dataset_args,
+                "--family-target",
+                "fixture=4",
+                "--family-target",
+                "fixture=5",
                 "--output-root",
                 str(tmp_path / "output"),
             ]

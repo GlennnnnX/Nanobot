@@ -50,6 +50,8 @@ BDG2_POST_SHOCK_CONTEXTS = (
     _context("Panther", "2016-11-14"),
     _context("Panther", "2017-06-26"),
     _context("Wolf", "2017-03-06"),
+    _context("Wolf", "2017-06-26"),
+    _context("Robin", "2016-11-14"),
     _context("Fox", "2017-09-11"),
     _context("Robin", "2017-05-08"),
 )

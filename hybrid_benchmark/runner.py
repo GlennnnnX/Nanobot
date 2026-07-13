@@ -146,7 +146,21 @@ def _build_timeout_diagnostics(
     prompt_persisted = any(row.get("role") == "user" for row in new_messages)
     assistant_rows = sum(row.get("role") == "assistant" for row in new_messages)
     tool_rows = sum(row.get("role") == "tool" for row in new_messages)
-    logged_tool_calls = len(re.findall(r"(?m)\bTool call:", stderr))
+    tool_call_lines = re.findall(r"(?m)^.*\bTool call:\s*([^\n]+)$", stderr)
+    logged_tool_calls = len(tool_call_lines)
+    tool_call_types = [
+        match.group(1)
+        for line in tool_call_lines
+        if (match := re.match(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(", line))
+    ]
+    tool_call_type_counts = {
+        tool_name: tool_call_types.count(tool_name)
+        for tool_name in sorted(set(tool_call_types))
+    }
+    repeated_tool_call_count = logged_tool_calls - len(set(tool_call_lines))
+    provider_transient_error_count = len(
+        re.findall(r"(?im)\bLLM transient error\b", stderr)
+    )
 
     def runtime_checkpoint(rows: list[dict[str, Any]]) -> dict[str, Any]:
         checkpoint: dict[str, Any] = {}
@@ -198,6 +212,23 @@ def _build_timeout_diagnostics(
     else:
         last_observable_phase = "subprocess_startup"
 
+    if not observable_trajectory:
+        likely_attribution = (
+            "provider_or_transport_wait"
+            if provider_transient_error_count
+            else "startup_or_initial_response_wait"
+        )
+    elif repeated_tool_call_count >= 3:
+        likely_attribution = (
+            "mixed_agent_loop_and_provider_delay"
+            if provider_transient_error_count
+            else "agent_loop_or_nonconvergence"
+        )
+    elif provider_transient_error_count:
+        likely_attribution = "mixed_long_trajectory_and_provider_delay"
+    else:
+        likely_attribution = "long_running_agent_trajectory"
+
     return {
         "classification": (
             "timeout_with_observable_trajectory"
@@ -209,6 +240,10 @@ def _build_timeout_diagnostics(
         "checkpoint_phase": checkpoint_phase,
         "checkpoint_iteration": checkpoint_iteration,
         "logged_tool_call_count": logged_tool_calls,
+        "tool_call_type_counts": tool_call_type_counts,
+        "repeated_tool_call_count": repeated_tool_call_count,
+        "provider_transient_error_count": provider_transient_error_count,
+        "likely_timeout_attribution": likely_attribution,
         "stdout_model_output_present": stdout_model_output,
         "session_assistant_row_count": assistant_rows,
         "session_tool_row_count": tool_rows,

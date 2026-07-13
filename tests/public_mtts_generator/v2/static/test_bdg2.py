@@ -364,6 +364,8 @@ def test_bdg2_adapter_enumerates_frozen_contexts_and_reserve(
         ("Panther", "2016-11-14"),
         ("Panther", "2017-06-26"),
         ("Wolf", "2017-03-06"),
+        ("Wolf", "2017-06-26"),
+        ("Robin", "2016-11-14"),
         ("Fox", "2017-09-11"),
         ("Robin", "2017-05-08"),
     ]

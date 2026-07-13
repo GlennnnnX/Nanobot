@@ -43,8 +43,8 @@ def _index(rows: list[dict[str, Any]], *, side: str) -> dict[str, dict[str, Any]
 
 
 def _load_runs(run_dirs: list[Path], gold_path: Path) -> list[RunEvidence]:
-    if len(run_dirs) != 3:
-        raise ValueError("stable-hard selection requires exactly three --run-dir values")
+    if len(run_dirs) < 3:
+        raise ValueError("stable-hard selection requires at least three --run-dir values")
     gold_by_id = _index(read_jsonl(gold_path), side="gold")
     runs: list[RunEvidence] = []
     for run_dir in run_dirs:

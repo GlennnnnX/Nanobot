@@ -227,9 +227,11 @@ def build_result_summary_markdown(
             timeout_suffix = ""
             if isinstance(diagnostics, dict):
                 timeout_suffix = (
-                    " timeout_class=`{classification}` timeout_phase=`{phase}`".format(
+                    " timeout_class=`{classification}` timeout_phase=`{phase}` timeout_attribution=`{attribution}`".format(
                         classification=diagnostics.get("classification") or "unknown",
                         phase=diagnostics.get("last_observable_phase") or "unknown",
+                        attribution=diagnostics.get("likely_timeout_attribution")
+                        or "unknown",
                     )
                 )
             lines.append(

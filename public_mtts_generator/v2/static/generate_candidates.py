@@ -56,7 +56,7 @@ from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
 from public_mtts_generator.v2.validation import assert_agent_artifacts_safe
 
 
-GENERATOR_VERSION = "2.1-static.1"
+GENERATOR_VERSION = "2.1-static.2"
 DEFAULT_SEED = 20260711
 
 
@@ -612,7 +612,7 @@ def _failure_publish(
     records: Sequence[CandidateRecord],
     runtimes: Sequence[FamilyRuntime],
     source_hashes: Mapping[str, Any],
-    per_operator: int,
+    targets: Mapping[str, int],
     reason: str,
 ) -> None:
     runtime_by_family = {runtime.family: runtime for runtime in runtimes}
@@ -627,7 +627,7 @@ def _failure_publish(
             record.status == "selected" and record.family == runtime.family
             for record in records
         )
-        < per_operator
+        < targets[runtime.family]
     ]
     report = {
         "schema_version": "public_mtts_static_validation_report_v1",
@@ -646,7 +646,7 @@ def _failure_publish(
         "generator_version": GENERATOR_VERSION,
         "publishable": False,
         "failure_reason": reason,
-        "requested_per_family": per_operator,
+        "requested_by_family": dict(sorted(targets.items())),
         "context_pool_policy": {
             runtime.family: runtime.context_pool_policy for runtime in runtimes
         },
@@ -660,11 +660,36 @@ def _failure_publish(
     os.replace(staging_root, output_root)
 
 
+def _resolve_family_targets(
+    runtimes: Sequence[FamilyRuntime],
+    *,
+    per_operator: int,
+    overrides: Mapping[str, int] | None,
+) -> dict[str, int]:
+    families = {runtime.family for runtime in runtimes}
+    requested = dict(overrides or {})
+    unknown = sorted(set(requested) - families)
+    if unknown:
+        raise ValueError("unknown family target: " + ", ".join(unknown))
+    invalid = sorted(
+        family
+        for family, count in requested.items()
+        if isinstance(count, bool) or not isinstance(count, int) or count < 1
+    )
+    if invalid:
+        raise ValueError("family targets must be positive integers: " + ", ".join(invalid))
+    return {
+        runtime.family: requested.get(runtime.family, per_operator)
+        for runtime in runtimes
+    }
+
+
 def generate_static_candidates(
     *,
     dataset_roots: Mapping[str, Path],
     output_root: Path,
     per_operator: int = 5,
+    family_targets: Mapping[str, int] | None = None,
     context_timeout_seconds: float = 300.0,
     seed: int = DEFAULT_SEED,
 ) -> GenerationResult:
@@ -685,6 +710,11 @@ def generate_static_candidates(
     try:
         roots = {name: Path(path).resolve() for name, path in dataset_roots.items()}
         runtimes = build_default_runtimes(roots)
+        targets = _resolve_family_targets(
+            runtimes,
+            per_operator=per_operator,
+            overrides=family_targets,
+        )
         runtime_by_family = {runtime.family: runtime for runtime in runtimes}
         start_code_hash = _code_tree_sha256()
         source_hashes = _source_hashes(runtimes)
@@ -699,7 +729,7 @@ def generate_static_candidates(
                 scan_family_candidates(
                     family=runtime.family,
                     adapter=runtime.adapter,
-                    per_operator=per_operator,
+                    per_operator=targets[runtime.family],
                     timeout_seconds=context_timeout_seconds,
                     scratch_root=scan_root,
                 )
@@ -711,7 +741,7 @@ def generate_static_candidates(
                 and record.family == runtime.family
                 for record in records
             )
-            < per_operator
+            < targets[runtime.family]
             for runtime in runtimes
         )
         if fatal or under_quota:
@@ -722,7 +752,7 @@ def generate_static_candidates(
                 records=records,
                 runtimes=runtimes,
                 source_hashes=source_hashes,
-                per_operator=per_operator,
+                targets=targets,
                 reason=reason,
             )
             raise GenerationFailed(reason, output_root=output_root)
@@ -730,6 +760,7 @@ def generate_static_candidates(
         validated: dict[tuple[str, str], ValidatedCandidate] = {}
         updated: dict[tuple[str, str], CandidateRecord] = {}
         for runtime in runtimes:
+            target = targets[runtime.family]
             admitted = sorted(
                 (
                     record
@@ -740,10 +771,19 @@ def generate_static_candidates(
                 key=lambda record: record.rank or 10**9,
             )
             passing_rank = 0
+            seen_episodes: set[str] = set()
             for record in admitted:
                 identity = (record.family, record.canonical_context_key)
                 episode = semantic_episode_key(runtime.metadata, record.primary_run)
-                if passing_rank >= per_operator:
+                if episode in seen_episodes:
+                    updated[identity] = replace(
+                        record,
+                        status="reserve",
+                        reject_code="duplicate_semantic_episode",
+                        semantic_episode_key=episode,
+                    )
+                    continue
+                if passing_rank >= target:
                     updated[identity] = replace(
                         record,
                         status="reserve",
@@ -768,6 +808,7 @@ def generate_static_candidates(
                     )
                     continue
                 passing_rank += 1
+                seen_episodes.add(episode)
                 post_validation = {
                     "missing_role_checks": checks,
                     "row_shuffle_exact": True,
@@ -776,9 +817,9 @@ def generate_static_candidates(
                 }
                 normalized_record = replace(
                     record,
-                    status=("selected" if passing_rank <= per_operator else "reserve"),
+                    status=("selected" if passing_rank <= target else "reserve"),
                     selected_slot=(
-                        passing_rank if passing_rank <= per_operator else None
+                        passing_rank if passing_rank <= target else None
                     ),
                     semantic_episode_key=episode,
                     post_validation=post_validation,
@@ -802,7 +843,7 @@ def generate_static_candidates(
                 record.family == runtime.family and record.status == "selected"
                 for record in records
             )
-            < per_operator
+            < targets[runtime.family]
         ]
         if deficient:
             _failure_publish(
@@ -811,7 +852,7 @@ def generate_static_candidates(
                 records=records,
                 runtimes=runtimes,
                 source_hashes=source_hashes,
-                per_operator=per_operator,
+                targets=targets,
                 reason="post_validation_quota_failure",
             )
             raise GenerationFailed(
@@ -914,7 +955,7 @@ def generate_static_candidates(
             for record in records
         ]
         assert_agent_artifacts_safe([*base_agents, *variant_agents])
-        expected_base = len(runtimes) * per_operator
+        expected_base = sum(targets.values())
         expected_variants = expected_base * 2
         if (
             len(base_agents) != expected_base
@@ -961,7 +1002,8 @@ def generate_static_candidates(
             "automated_validity_pass": True,
             "expected": {
                 "family_count": len(runtimes),
-                "per_family": per_operator,
+                "default_per_family": per_operator,
+                "by_family": dict(sorted(targets.items())),
                 "base_tasks": expected_base,
                 "variant_tasks": expected_variants,
             },
@@ -985,7 +1027,8 @@ def generate_static_candidates(
                 "missing_table_rejection": {
                     "passed": missing_role_checks,
                     "expected": sum(
-                        len(runtime.metadata.required_table_roles) * per_operator
+                        len(runtime.metadata.required_table_roles)
+                        * targets[runtime.family]
                         for runtime in runtimes
                     ),
                 },
@@ -1021,7 +1064,8 @@ def generate_static_candidates(
             "seed": seed,
             "families": [runtime.family for runtime in runtimes],
             "datasets": sorted({runtime.metadata.dataset for runtime in runtimes}),
-            "requested_per_family": per_operator,
+            "default_per_family": per_operator,
+            "requested_by_family": dict(sorted(targets.items())),
             "counts": {
                 "declared_contexts": len(inventory_rows),
                 "base_tasks": len(base_agents),
@@ -1103,6 +1147,21 @@ def _parse_dataset_root(raw: str) -> tuple[str, Path]:
     return name, Path(path)
 
 
+def _parse_family_target(raw: str) -> tuple[str, int]:
+    name, separator, count_text = raw.partition("=")
+    if not separator or not name or not count_text:
+        raise argparse.ArgumentTypeError("family target must be FAMILY=COUNT")
+    try:
+        count = int(count_text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "family target COUNT must be an integer"
+        ) from exc
+    if count < 1:
+        raise argparse.ArgumentTypeError("family target COUNT must be positive")
+    return name, count
+
+
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Generate the gold-reliable Public MTTS static30 candidate set."
@@ -1114,6 +1173,12 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         required=True,
     )
     parser.add_argument("--per-operator", type=int, default=5)
+    parser.add_argument(
+        "--family-target",
+        action="append",
+        type=_parse_family_target,
+        default=[],
+    )
     parser.add_argument("--context-timeout-seconds", type=float, default=300.0)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--output-root", type=Path, required=True)
@@ -1121,7 +1186,11 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     roots = dict(args.dataset_root)
     if len(roots) != len(args.dataset_root):
         parser.error("duplicate --dataset-root name")
+    targets = dict(args.family_target)
+    if len(targets) != len(args.family_target):
+        parser.error("duplicate --family-target name")
     args.dataset_roots = roots
+    args.family_targets = targets
     return args
 
 
@@ -1131,6 +1200,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         dataset_roots=args.dataset_roots,
         output_root=args.output_root,
         per_operator=args.per_operator,
+        family_targets=args.family_targets,
         context_timeout_seconds=args.context_timeout_seconds,
         seed=args.seed,
     )

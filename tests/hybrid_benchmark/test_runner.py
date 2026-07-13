@@ -455,6 +455,10 @@ def test_run_task_with_nanobot_returns_timeout_result(
         "checkpoint_phase": None,
         "checkpoint_iteration": None,
         "logged_tool_call_count": 0,
+        "tool_call_type_counts": {},
+        "repeated_tool_call_count": 0,
+        "provider_transient_error_count": 0,
+        "likely_timeout_attribution": "startup_or_initial_response_wait",
         "stdout_model_output_present": False,
         "session_assistant_row_count": 0,
         "session_tool_row_count": 0,
@@ -508,6 +512,10 @@ def test_run_task_with_nanobot_reports_observable_tool_loop_timeout(
         "checkpoint_phase": "tools_completed",
         "checkpoint_iteration": 12,
         "logged_tool_call_count": 2,
+        "tool_call_type_counts": {"exec": 1, "grep": 1},
+        "repeated_tool_call_count": 0,
+        "provider_transient_error_count": 0,
+        "likely_timeout_attribution": "long_running_agent_trajectory",
         "stdout_model_output_present": False,
         "session_assistant_row_count": 0,
         "session_tool_row_count": 0,
@@ -636,6 +644,43 @@ def test_timeout_diagnostics_detect_partial_streamed_model_output(
     assert diagnostics["classification"] == "timeout_with_observable_trajectory"
     assert diagnostics["last_observable_phase"] == "model_stream_output"
     assert diagnostics["stdout_model_output_present"] is True
+
+
+def test_timeout_diagnostics_flag_repeated_agent_loop_and_provider_retries(
+    monkeypatch, tmp_path: Path
+) -> None:
+    def fake_run(*args, **kwargs):
+        raise subprocess.TimeoutExpired(
+            args[0],
+            timeout=5,
+            output="Using config: config.json\n\nNB Nanobot\nStill checking candidates",
+            stderr=(
+                "Tool call: grep({\"pattern\": \"same\"})\n"
+                "Tool call: grep({\"pattern\": \"same\"})\n"
+                "Tool call: grep({\"pattern\": \"same\"})\n"
+                "Tool call: grep({\"pattern\": \"same\"})\n"
+                "LLM transient error (attempt 1/3), retrying: connection error\n"
+            ),
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:mixed-timeout"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=5,
+    )
+
+    diagnostics = result["timeout_diagnostics"]
+    assert diagnostics["classification"] == "timeout_with_observable_trajectory"
+    assert diagnostics["tool_call_type_counts"] == {"grep": 4}
+    assert diagnostics["repeated_tool_call_count"] == 3
+    assert diagnostics["provider_transient_error_count"] == 1
+    assert (
+        diagnostics["likely_timeout_attribution"]
+        == "mixed_agent_loop_and_provider_delay"
+    )
 
 
 def test_run_task_with_nanobot_marks_llm_errors_as_failed(
