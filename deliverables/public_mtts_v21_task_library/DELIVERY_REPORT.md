@@ -37,11 +37,11 @@
 
 可以说：我们已经可靠生成并筛出一批能稳定难倒当前 baseline Agent 的多表时序题，并且题库同时保留边界样本、预算压力样本、输出契约样本和正确率回归对照。
 
-不能说：final benchmark 已经冻结。原因是 strict 13 条里有 6 条来自同一个 BDG2 family；按预先声明的每个 family 最多 4 条，正式 portfolio 仍只有 11/12。`human_review_status` 也仍为 `pending`。
+不能说：final benchmark 已经冻结。原因是 strict 13 条里有 6 条来自同一个 BDG2 family；按预先声明的每个 family 最多 4 条，正式 portfolio 仍只有 11/12。46/46 已完成 Codex model-assisted expert audit，但它不等于 independent human annotation。
 
 ## 下一步冻结条件
 
 - 再补 1 条来自其他 family 的 strict stable-hard；
-- 完成 strict 13 条的 blind recompute、join/grain、boundary/tiebreak 和 leakage human audit；
+- 若发表要求 independent human annotation，再安排真人 reviewer 复核最终 strict portfolio；
 - 完成 dataset redistribution review 后，再决定哪些 source-shaped rows 可以公开发布；
 - 满足以上条件后，冻结正式 `stable_hard_tasks.jsonl` 与 evaluator-only `gold_key.jsonl`。

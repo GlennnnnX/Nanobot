@@ -8,13 +8,18 @@
     },
     {
       "path": "DELIVERY_REPORT.md",
-      "sha256": "dc98bab75fee2d8842371c58c6a821cc82e2c10e2023c4f5fabc1d0e67feae1b",
-      "bytes": 2350
+      "sha256": "4055e6f656ba903ec12b298d8989b07a51d073d0a636ff392f3343de1e098869",
+      "bytes": 2410
+    },
+    {
+      "path": "EXPERT_AUDIT_REPORT.md",
+      "sha256": "e310669c5c2b85537614ecc7c6dfef5c55f163022929cab9d0bcd45c27981256",
+      "bytes": 4040
     },
     {
       "path": "README.md",
-      "sha256": "1043afd3eae355ca87ca1e741d3954372a6cbf2490f4dc609cf3d7403c3447da",
-      "bytes": 5090
+      "sha256": "4f4c62bb84ab301224c95ac4c5e97de6875b53fc6c948314f4bc6b9b2577b673",
+      "bytes": 5697
     },
     {
       "path": "RUNTIME.md",
@@ -28,23 +33,33 @@
     },
     {
       "path": "catalog.csv",
-      "sha256": "44072f3f8e3a7f9f919fa47a9da3d298f79c8027b4354dd85c11d4ac95e17963",
-      "bytes": 8797
+      "sha256": "9fbbdfcbc1d91235b287ac222dc7b747e493b1e0ac8d9ce0ba80a8cd933c906b",
+      "bytes": 10315
     },
     {
       "path": "catalog.jsonl",
-      "sha256": "7bba05fa5582bebace90dfd9e76fa4142043594a8515b5f004f8493091dbaf03",
-      "bytes": 123173
+      "sha256": "370b6542b8e98de383ba638c70269eb11b40bab1e332b0296b105ecb15fc5109",
+      "bytes": 124691
     },
     {
       "path": "delivery_summary.json",
-      "sha256": "87c98cee89c6d54125ed6edcdd401dab5eff1a5ba7fc604bb63e64feebdaee5b",
-      "bytes": 990
+      "sha256": "df1c57fa4c7d72f65af5d013de50c5991be0295e0c5b41067044704a2bade4ef",
+      "bytes": 1023
     },
     {
       "path": "evidence/capped_portfolio.jsonl",
       "sha256": "f04e39aac126f61d90644a522bf8fcf1b7a1488d16cf14c50b976ffcd6e3a330",
       "bytes": 13763
+    },
+    {
+      "path": "evidence/expert_audit.jsonl",
+      "sha256": "936fab4d6a5944a606cd6e05408624655e0c2f5a2c079fe96226eaeecb5a7cd6",
+      "bytes": 80338
+    },
+    {
+      "path": "evidence/expert_audit_summary.json",
+      "sha256": "5fe908609c9ee767d04f9a76553488a5e0c28392f394c05dffd3567f9f6cfe6b",
+      "bytes": 486
     },
     {
       "path": "evidence/favorita_generation_manifest.json",
@@ -72,14 +87,19 @@
       "bytes": 2959
     },
     {
+      "path": "expert_audit_notebook.ipynb",
+      "sha256": "5ec67ba32fc3a75187b02cacde6d8a123db03bc96ad7cac3406fb2df10d92df8",
+      "bytes": 4927
+    },
+    {
       "path": "gold_key.jsonl",
       "sha256": "8ae2af3936a7ab4f07e7d98551dd40c853e2cb89dabb6f7bfb3382112446863c",
       "bytes": 270880
     },
     {
       "path": "human_audit_checklist.csv",
-      "sha256": "e9caf461a36a2435f893a14b3ef0568164de95903da13cc220b5886906f52e18",
-      "bytes": 9979
+      "sha256": "000311be29a072ab96721c48239f494e5d61dffc1598a380caf7ffe4b849b2bd",
+      "bytes": 30079
     },
     {
       "path": "input_manifest.jsonl",
@@ -118,13 +138,13 @@
     },
     {
       "path": "starter_suite.jsonl",
-      "sha256": "8a8183cbc4a26a0771c498e1fd4aa96d812b0a8e8dcc60dc5877b1f0ca8eafb6",
-      "bytes": 75331
+      "sha256": "5bf13684a88e2b1d402ff53cb620784625feddc6799b0b0e1da6b25ee3fcf33a",
+      "bytes": 76255
     },
     {
       "path": "task-library.html",
-      "sha256": "13a71a11279c7fefd4e470377f00f356664242028a2405f845a5155a4fcc3a76",
-      "bytes": 358030
+      "sha256": "d34bc6318e3710fc82217bdb2e47fb2651121c37d6d17278ad6f00b048ae9037",
+      "bytes": 359639
     }
   ]
 }

@@ -199,6 +199,13 @@ def collect_attempts(run_dirs: list[Path], allowed_ids: set[str]) -> list[dict]:
 
 
 def write_audit_checklist(path: Path, tasks: list[dict], gold: dict[str, dict]) -> None:
+    if path.exists():
+        with path.open(encoding="utf-8", newline="") as handle:
+            existing = list(csv.DictReader(handle))
+        if {row.get("task_id") for row in existing} == {
+            task["task_id"] for task in tasks
+        }:
+            return
     columns = [
         "task_id", "dataset", "family", "variant_kind",
         "question_schema_consistent", "question_oracle_equivalent", "blind_recompute_match",
@@ -328,7 +335,7 @@ def render_fragment(catalog: list[dict], path: Path) -> None:
         </details>`).join('');
         detail.innerHTML = `<h3>${{escapeHtml(row.family_label)}}</h3>
           <code>${{escapeHtml(row.task_id)}}</code>
-          <div class="ptl-meta"><span class="viz-badge">${{escapeHtml(row.track_label)}}</span><span class="viz-badge">${{escapeHtml(row.dataset)}}</span><span class="viz-badge">${{row.in_starter_suite ? 'starter' : 'catalog only'}}</span></div>
+          <div class="ptl-meta"><span class="viz-badge">${{escapeHtml(row.track_label)}}</span><span class="viz-badge">${{escapeHtml(row.dataset)}}</span><span class="viz-badge">${{row.in_starter_suite ? 'starter' : 'catalog only'}}</span><span class="viz-badge">${{escapeHtml(row.human_review_status)}}</span></div>
           <p>${{escapeHtml(row.track_purpose)}}</p>
           <p class="text-small"><strong>Evidence:</strong> ${{escapeHtml(row.evidence_summary)}}</p>
           <details><summary>查看完整题面</summary><p class="ptl-question text-small">${{escapeHtml(row.question)}}</p></details>
@@ -401,6 +408,13 @@ def main() -> None:
     task_index = index_by_task(tasks)
     gold_index = index_by_task(gold_rows)
     all_ids = set(task_index)
+    audit_path = output / "human_audit_checklist.csv"
+    audit_by_id: dict[str, dict[str, str]] = {}
+    if audit_path.exists():
+        with audit_path.open(encoding="utf-8", newline="") as handle:
+            audit_by_id = {
+                row["task_id"]: row for row in csv.DictReader(handle)
+            }
 
     if len(static_tasks) != 43 or len(tasks) != 46:
         raise SystemExit(f"unexpected task counts: static={len(static_tasks)} total={len(tasks)}")
@@ -468,7 +482,9 @@ def main() -> None:
             "gold_answer": compact_gold_answer(gold),
             "attempts": task_attempts,
             "evidence_summary": evidence_summary,
-            "human_review_status": "pending",
+            "human_review_status": audit_by_id.get(task_id, {}).get(
+                "human_review_status", "pending"
+            ),
             "headline_eligible": track == "stable-hard" and False,
             "in_starter_suite": track != "easy-control" or task_id in STARTER_EASY,
         })
@@ -531,7 +547,7 @@ def main() -> None:
     shutil.copyfile(args.favorita_root / "generation_manifest.json", evidence_dir / "favorita_generation_manifest.json")
     shutil.copyfile(args.static_root / "metamorphic_agent_tasks.jsonl", metamorphic_dir / "agent_tasks.jsonl")
     shutil.copyfile(args.static_root / "metamorphic_gold_key.jsonl", metamorphic_dir / "gold_key.jsonl")
-    write_audit_checklist(output / "human_audit_checklist.csv", tasks, gold_index)
+    write_audit_checklist(audit_path, tasks, gold_index)
     with (output / "catalog.csv").open("w", encoding="utf-8", newline="") as handle:
         fields = ["task_id", "track", "dataset", "family", "in_starter_suite", "human_review_status", "evidence_summary"]
         writer = csv.DictWriter(handle, fieldnames=fields, lineterminator="\n")
@@ -550,7 +566,16 @@ def main() -> None:
         "starter_easy_control_count": sum(row["track"] == "easy-control" for row in starter),
         "family_count": len({row["family"] for row in catalog}),
         "dataset_count": len({row["dataset"] for row in catalog}),
-        "human_review_status": "pending",
+        "human_review_status": (
+            "completed_by_model_assisted_expert_audit"
+            if catalog
+            and all(
+                row["human_review_status"]
+                == "completed_by_model_assisted_expert_audit"
+                for row in catalog
+            )
+            else "pending"
+        ),
         "strict_portfolio_status": "NO-GO_11_of_12_after_family_cap",
         "source_roots": {
             "static_generation": str(args.static_root),

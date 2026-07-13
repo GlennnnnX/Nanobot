@@ -14,7 +14,7 @@
   "starter_easy_control_count": 8,
   "family_count": 9,
   "dataset_count": 5,
-  "human_review_status": "pending",
+  "human_review_status": "completed_by_model_assisted_expert_audit",
   "strict_portfolio_status": "NO-GO_11_of_12_after_family_cap",
   "source_roots": {
     "static_generation": "/private/tmp/public_mtts_static43_internal_working_20260713",

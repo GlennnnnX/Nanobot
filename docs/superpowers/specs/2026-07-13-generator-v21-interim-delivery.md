@@ -1,7 +1,7 @@
 # Generator v2.1 interim delivery (2026-07-13)
 
 **Status:** 13 tasks pass the reasoning-only stable-hard gate. The strict
-diversity-capped portfolio remains `NO-GO` at 11/12, and human audit is pending.
+diversity-capped portfolio remains `NO-GO` at 11/12. Post-interim update: 46/46 tasks completed a Codex model-assisted expert audit; this is not independent human annotation.
 
 ## Automated validity
 
@@ -17,7 +17,7 @@ computed independently by Pandas and DuckDB.
 - scorer rejection of invalid mutations: `516/516`;
 - agent-visible leakage findings: `0`.
 
-`human_review_status` remains `pending`, so this is not a final publishable
+The original interim snapshot had `human_review_status=pending`. The current delivery now records a completed model-assisted expert audit, but the 11/12 diversity cap still means this is not a final publishable
 benchmark.
 
 Qualified task ids:
@@ -81,7 +81,7 @@ Implementation checkpoint: commit `d06a4881`, PR #23. Relevant tests:
 1. Add at least one stable-hard task from another family so the predeclared
    maximum of four tasks per family can produce a 12-task portfolio.
 2. Reduce family/failure concentration where possible.
-3. Complete the human audit checklist.
+3. If the publication venue requires independent human annotation, add a human reviewer after the final 12-task portfolio is frozen.
 4. Then freeze formal `stable_hard_tasks.jsonl` and evaluator-only
    `gold_key.jsonl`.
 

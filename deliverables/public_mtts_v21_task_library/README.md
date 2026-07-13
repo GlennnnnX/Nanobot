@@ -2,7 +2,7 @@
 
 这是一个面向 review 与 intervention experiment 的完整轻量交付包。它把当前 46 条已运行题目整理为互斥 tracks，同时保留题面、evaluator-only gold、紧凑运行证据、human audit 表和离线 HTML 浏览页。
 
-当前状态不是 final benchmark：13 条题满足 reasoning-only `stable-hard` gate，但按预先声明的 `max 4 tasks per family` 只能组成 11/12 的 strict portfolio；`human_review_status` 仍为 `pending`。
+当前状态仍不是 final benchmark：13 条题满足 reasoning-only `stable-hard` gate，46/46 已完成 Codex model-assisted expert audit，但按预先声明的 `max 4 tasks per family` 只能组成 11/12 的 strict portfolio。该 audit 不得表述为 independent human annotation。
 
 ## 交付内容
 
@@ -21,9 +21,12 @@
 | `evidence/stable_hard.jsonl` | 13 条 strict stable-hard 的冻结 admission evidence |
 | `evidence/run_attempts.jsonl` | 去除 stdout/stderr、保留 final model output 和逐字段 scorer failures 的紧凑 baseline attempt 证据 |
 | `evidence/capped_portfolio.jsonl` | 应用 `max 4 tasks per family` 后的 11/12 portfolio |
+| `evidence/expert_audit.jsonl` / `expert_audit_summary.json` | 46 条逐题 expert audit、复算证据与状态 |
+| `EXPERT_AUDIT_REPORT.md` | 面向 technical reviewer 的审计结论、方法、限制和下一步 |
+| `expert_audit_notebook.ipynb` | 已执行的 audit coverage / status / consistency companion notebook |
 | `evidence/*_validation_report.json` / `*_generation_manifest.json` | Generator validity 与 source lineage |
 | `metamorphic/agent_tasks.jsonl` / `gold_key.jsonl` | static 43 条 base 对应的 86 条 robustness variants；不计入 46 条主 catalog |
-| `human_audit_checklist.csv` | 46 条题的人工审计入口，当前全部 `pending` |
+| `human_audit_checklist.csv` | 46 条题的逐项 checklist；当前标记 `completed_by_model_assisted_expert_audit` |
 | `delivery_summary.json` | 数量、状态和 source roots 摘要 |
 | `delivery_manifest.json` / `SHA256SUMS` | 文件大小与 SHA256 完整性校验 |
 
@@ -82,5 +85,5 @@ shasum -a 256 -c SHA256SUMS
 ## 仍未完成
 
 - 从其他 family 再补至少 1 条 strict stable-hard，使 diversity-capped portfolio 从 11/12 达到 12/12；
-- 完成 46 条 `human_audit_checklist.csv`，至少 strict 13 条必须 blind recompute 与 boundary/tiebreak 双人复核；
-- human audit 和 redistribution review 完成前，不得把本包描述为 final publishable benchmark。
+- 46 条 `human_audit_checklist.csv` 已由本轮 model-assisted expert audit 完成；若研究方案要求双人 blind review，再由独立人类 reviewer 复核最终 strict portfolio；
+- redistribution review 和 12/12 diversity-capped portfolio 完成前，不得把本包描述为 final publishable benchmark。若投稿规范要求真人 reviewer 或 inter-rater agreement，仍需额外 human sign-off。

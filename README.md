@@ -397,7 +397,8 @@ gold answer、每次 baseline final output、逐字段 scorer failure 和判错�
 evaluator-only 内容不得放入 Agent workspace 或 prompt。
 
 这不是 final benchmark：strict stable-hard 虽有 13 条，但 `max 4 tasks per family`
-后 portfolio 只有 11/12，且 human audit 尚未完成。辅助 tracks 必须单独报告，不能和
+后 portfolio 只有 11/12。46/46 已完成 Codex model-assisted expert audit；它不能冒充
+independent human annotation。辅助 tracks 必须单独报告，不能和
 reasoning stable-hard 合并成 headline pass/fail。完整口径与验收命令见
 `deliverables/public_mtts_v21_task_library/README.md`。
 
