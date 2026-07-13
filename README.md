@@ -383,6 +383,22 @@ pass、runner/provider 和 contract-only failures；三次 fresh baseline 后使
 lineage，再执行 dataset、family、failure type 和 `semantic_episode_key`
 diversity constraints。完整命令见 `hybrid_benchmark/README.md`。
 
+### Generator v2.1 分层题库交付包
+
+2026-07-13 的 review package 位于
+`deliverables/public_mtts_v21_task_library/`。它把当前 46 条已运行题目整理为
+`13 stable-hard + 2 near-stable + 2 budget-hard + 3 contract-stress + 26 easy-control`，
+并提供完整 catalog、28 条默认 starter suite、agent-facing tasks、evaluator-only gold、
+紧凑 baseline evidence、human audit checklist、SHA256 manifest、离线 HTML 浏览页和
+同事机器的一键 `verify → run → evaluate → summarize` 入口。拿到合规传递的 runtime
+data bundle 后，运行 `deliverables/public_mtts_v21_task_library/run.sh` 即可；默认跑
+28 条 starter suite，也支持 `--suite full` 跑全部 46 条。
+
+这不是 final benchmark：strict stable-hard 虽有 13 条，但 `max 4 tasks per family`
+后 portfolio 只有 11/12，且 human audit 尚未完成。辅助 tracks 必须单独报告，不能和
+reasoning stable-hard 合并成 headline pass/fail。完整口径与验收命令见
+`deliverables/public_mtts_v21_task_library/README.md`。
+
 直接运行这个 pilot 时，`input_files` 相对于 pilot directory，因此 runner 必须显式传 `--input-root`：
 
 ```bash

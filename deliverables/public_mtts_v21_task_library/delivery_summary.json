@@ -1,0 +1,26 @@
+{
+  "schema_version": "public_mtts_v21_delivery_v1",
+  "created_date": "2026-07-13",
+  "status": "review_ready_not_final_benchmark",
+  "task_count": 46,
+  "track_counts": {
+    "stable-hard": 13,
+    "near-stable": 2,
+    "budget-hard": 2,
+    "contract-stress": 3,
+    "easy-control": 26
+  },
+  "starter_suite_count": 28,
+  "starter_easy_control_count": 8,
+  "family_count": 9,
+  "dataset_count": 5,
+  "human_review_status": "pending",
+  "strict_portfolio_status": "NO-GO_11_of_12_after_family_cap",
+  "source_roots": {
+    "static_generation": "/private/tmp/public_mtts_static43_internal_working_20260713",
+    "favorita_generation": "/private/tmp/public_mtts_v21_candidate_20260711_e",
+    "static_repeat_evidence": "/private/tmp/public_mtts_static40_reasoning_repeats_970cfdd2_20260713",
+    "new_repeat_evidence": "/private/tmp/public_mtts_static43_new3_repeats_working_20260713",
+    "favorita_repeat_evidence": "/private/tmp/public_mtts_v21_favorita3_frozen_b5d2cf62_20260713"
+  }
+}

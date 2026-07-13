@@ -1,0 +1,185 @@
+{
+  "automated_validity_pass": true,
+  "context_pool_policy": {
+    "bdg2_post_shock_load_deviation": "frozen_calibrated_anchor_pool",
+    "bdg2_temperature_matched_load_shape_divergence": "frozen_calibrated_anchor_pool",
+    "bdg2_weather_shock_recovery_cascade": "frozen_calibrated_anchor_pool",
+    "recruit_cross_platform_disagreement": "enumerated_recipe_pool",
+    "recruit_holiday_genre_leadtime_cascade": "enumerated_recipe_pool",
+    "rel_stack_competing_outcome": "frozen_calibrated_anchor_pool",
+    "rel_stack_ordered_lifecycle": "frozen_calibrated_anchor_pool",
+    "walmart_markdown_delayed_rebound_cascade": "frozen_calibrated_anchor_pool"
+  },
+  "counts": {
+    "base_tasks": 43,
+    "declared_contexts": 61,
+    "variant_tasks": 86
+  },
+  "datasets": [
+    "bdg2",
+    "recruit",
+    "rel_stack",
+    "walmart"
+  ],
+  "default_per_family": 5,
+  "dependencies": {
+    "duckdb": "1.5.4",
+    "numpy": "2.5.0",
+    "pandas": "3.0.3",
+    "pyarrow": "24.0.0"
+  },
+  "families": [
+    "recruit_cross_platform_disagreement",
+    "recruit_holiday_genre_leadtime_cascade",
+    "bdg2_post_shock_load_deviation",
+    "bdg2_temperature_matched_load_shape_divergence",
+    "bdg2_weather_shock_recovery_cascade",
+    "rel_stack_ordered_lifecycle",
+    "rel_stack_competing_outcome",
+    "walmart_markdown_delayed_rebound_cascade"
+  ],
+  "generator_version": "2.1-static.2",
+  "git": {
+    "commit_sha": "970cfdd28410296db2059126f99ff7cc32c29c21",
+    "dirty": true,
+    "dirty_sha256": "f922cb048ed95eec6b52a8c27e35252377fc5cf91db6e778f629814b17d03a36"
+  },
+  "hashes": {
+    "artifact_files": {
+      "agent_tasks.jsonl": "4a726269b880b6fdd0b928d838c9bd21510ed2612ae2aa1642b2eb742c95e43f",
+      "candidate_inventory.jsonl": "fef34ca66f7037618e7e46074cd29a6160f18c405ee2a929368a9d55c34d7fd7",
+      "gold_key.jsonl": "c9ba5d9774ccf1fee0d279c49976bbbd861db7e7d1f2f4fe172ca04642a4a480",
+      "human_audit_checklist.csv": "2e7fd31b31e97b53a3ab77f7b852e112806f727a1ded05b691bae957f181bb1c",
+      "metamorphic_agent_tasks.jsonl": "88994fb15b009b96ad4c9755f36747d19e9d784bd1d2b3732e363a323559b70a",
+      "metamorphic_gold_key.jsonl": "fd3d6620163d83353c64bead4d232dfd1102c2dc05c7c13646027123090c2ed5",
+      "validation_report.json": "2353219a5c8867310b133749021a51c03a42cf6a35258bb74f878a2045a2bacd"
+    },
+    "dependency_set_sha256": "aa96ecc31d15d52e51c2658181d97d5af2dc274523c497547c9998253c95b96a",
+    "generator_code_tree_sha256": "d540240e6a42667df5f1778ffb8747b9f25de210b0fb8ee26dc8bd3aaf8f0f49",
+    "operator_contract_by_family": {
+      "bdg2_post_shock_load_deviation": "127a7c4957445b24264919adfaf7a82d99d01ec40d1feac125d622acea000a1d",
+      "bdg2_temperature_matched_load_shape_divergence": "a4fb6fa905d4150a1e7cbba746cc5ee457f1873e89753a519cf33fe4a96e2673",
+      "bdg2_weather_shock_recovery_cascade": "3ee016054c38151c79de64201f0b96536cd59e1e07bb325ebf71d9cf7c06eeb0",
+      "recruit_cross_platform_disagreement": "86d3b49690703b262937222d8c53498c96e8ff5015abe3ac48854db207a189ac",
+      "recruit_holiday_genre_leadtime_cascade": "6081777ae3e526590db3f84a2e49d588fbd91b6cfbae8a34b445e59fdacb4360",
+      "rel_stack_competing_outcome": "957683609f1adcd1cdd503bb2c0d03bb360dbb00fd32e9d1974844b0a5322a80",
+      "rel_stack_ordered_lifecycle": "70ebf043224d3940033367b51304c1d20bebb900c41fdd024803c46d41059c2e",
+      "walmart_markdown_delayed_rebound_cascade": "c0b19cd1a5d6333469f49b1542eaf33f4d504768cc026132ca5953c568c3e57b"
+    },
+    "oracle_implementation_by_family": {
+      "bdg2_post_shock_load_deviation": {
+        "module_sha256": "4fe1cf11492c571ee4534a26626f8463b12260bb447254f9d1451a388b71250d",
+        "oracle_qualname": "execute_bdg2_duckdb",
+        "primary_qualname": "execute_bdg2_pandas"
+      },
+      "bdg2_temperature_matched_load_shape_divergence": {
+        "module_sha256": "4fe1cf11492c571ee4534a26626f8463b12260bb447254f9d1451a388b71250d",
+        "oracle_qualname": "execute_bdg2_duckdb",
+        "primary_qualname": "execute_bdg2_pandas"
+      },
+      "bdg2_weather_shock_recovery_cascade": {
+        "module_sha256": "4fe1cf11492c571ee4534a26626f8463b12260bb447254f9d1451a388b71250d",
+        "oracle_qualname": "execute_bdg2_duckdb",
+        "primary_qualname": "execute_bdg2_pandas"
+      },
+      "recruit_cross_platform_disagreement": {
+        "module_sha256": "b3338eb8eb6db397c2bef93bbb89d43efcceed37be531bc7b2c708a85059cff9",
+        "oracle_qualname": "execute_recruit_duckdb",
+        "primary_qualname": "execute_recruit_pandas"
+      },
+      "recruit_holiday_genre_leadtime_cascade": {
+        "module_sha256": "b3338eb8eb6db397c2bef93bbb89d43efcceed37be531bc7b2c708a85059cff9",
+        "oracle_qualname": "execute_recruit_duckdb",
+        "primary_qualname": "execute_recruit_pandas"
+      },
+      "rel_stack_competing_outcome": {
+        "module_sha256": "a1681fd75d791942bb6591d38b7789553aa6f9055c4b8f2fc9ef6851b1b3ebfd",
+        "oracle_qualname": "execute_rel_stack_duckdb",
+        "primary_qualname": "execute_rel_stack_pandas"
+      },
+      "rel_stack_ordered_lifecycle": {
+        "module_sha256": "a1681fd75d791942bb6591d38b7789553aa6f9055c4b8f2fc9ef6851b1b3ebfd",
+        "oracle_qualname": "execute_rel_stack_duckdb",
+        "primary_qualname": "execute_rel_stack_pandas"
+      },
+      "walmart_markdown_delayed_rebound_cascade": {
+        "module_sha256": "9cde4c6b6af399b1300712b72190ae996073b5d60296421944e7da2822234825",
+        "oracle_qualname": "execute_walmart_duckdb",
+        "primary_qualname": "execute_walmart_pandas"
+      }
+    },
+    "source_by_dataset": {
+      "bdg2": {
+        "building-data-genome-project-2.zip": "f7609f5d3589b8275c6dc335747777f31511fdc5f647038fabe8a6676d9347c6",
+        "electricity.csv": "039d909d8981e2d69eaeb366144e6ab7e84fa5e7e216aee42bddd95384a66418",
+        "metadata.csv": "992d0b29f24f96ad4332bc4dbb534b7bdd7dd2689aad093f94e93068ecddca02",
+        "source_manifest.json": "5f5edc92b0f4fe609c72a31aeee836eff8e51e56b5572084fd9fc7c40385eb07",
+        "weather.csv": "a8189f1c6acdf3b9933a9e6354b8e7c1278cd56a7075929623a17565d44f04bd"
+      },
+      "recruit": {
+        "air_reserve.csv": "50c6ce5583e8938bf0f47cb9dca986a4916111c0921bcc5cfb04acf8fbbda0bc",
+        "air_store_info.csv": "355af01df53ba67d70a2bb762b18e76095a78245495cc14a3de3886834dc1d33",
+        "air_visit_data.csv": "6bbf58c94337cd60e483da9a1a7b214bb8f10ad8e39354ec75922b8fb406ab07",
+        "date_info.csv": "67fe2fdec775bdc9a1545bcf14400af9d8631c258e36ef7f28e7c616ce0691e7",
+        "hpg_reserve.csv": "ff0dbf85e798993eaef5c54433ffe154858e16b90817fdf3168f826c94cd0caf",
+        "source_manifest.json": "dabda123e7155f1098a6181a40fafa36f197c3951cdd193fbba87a9190e2ebb8",
+        "store_id_relation.csv": "5092ef7e83c98ed7300a79686ced75063e96e24f74eea2c267426c56aa341f33"
+      },
+      "rel_stack": {
+        "badges.parquet": "80c640b6f1a4620ef8da32800d22d6b50b3b39b7ccb0d16e20dc339fff28e2a1",
+        "comments.parquet": "3c739844b877483090895133ffbc5b3f1a1810b04e96fbea287b299f758cbaf3",
+        "db.zip": "5a97bf65a926529143e96f6413b2b0550ca55c01247f85156bfb999ee903e94e",
+        "postHistory.parquet": "0f80d82dbe3ed01ac6734b99cc98e3d7722029a67cd959ba37b2499d152ee098",
+        "postLinks.parquet": "dd83fcdd277838ea789262994dea18899c01027539687ecbadcd22fc7bbd60af",
+        "posts.parquet": "0bd8fbb7ae6c81b87e78de7c7458e27d51ed83d149c211703fd985b5d950e46c",
+        "source_manifest.json": "33a776742a6afbe2348c4d8ff4d25e927208b40e95c863295621340c2a6ab9b3",
+        "users.parquet": "4291061ceb88d8dfd82c48fc0c805abdec553ebf7a8c3c168e6e47b4c6e9f3a1",
+        "votes.parquet": "3805aa3eaa0330ec2a164a9ecfe139d51b999023f7dad3111fead6df8d9f3b18"
+      },
+      "walmart": {
+        "archive/features.csv.zip": "8b54e6b20da0d1217fe731f37ad8b45656865877fb7b8671d5c792ce3e3f9403",
+        "archive/sampleSubmission.csv.zip": "ed74026bec7fc83e4ca3d0dc534f6a4896e3b9b69b0e5763025429d0837ed7a4",
+        "archive/stores.csv": "88d146882923f04c85a24e0e0260a06ec09a173f3fb976a41b77b0d6003044d3",
+        "archive/test.csv.zip": "656b9285044fa1ac89d85d0a1f065377829518c25c5e589a1bd47ed4d43136fb",
+        "archive/train.csv.zip": "21c9589eb7b33277b43a3d08877af599b12f772456dddb62f85acd5c2bfa5d34",
+        "raw/features.csv": "56f4892cbfcd018afcb8703f8885bd520ef4bfdc4ee5d2f856cac6a1a3330de6",
+        "raw/stores.csv": "88d146882923f04c85a24e0e0260a06ec09a173f3fb976a41b77b0d6003044d3",
+        "raw/train.csv": "65834f65a2ddccc85d8f4bf6544f73625be553f8ca5f8fdee976b9d0c900e95d",
+        "source_manifest.json": "657d8830c71881a6721e01b5292a6e63e5d367c6cff0b9c5159b3b0f3466ab19"
+      }
+    },
+    "task_data_tree_sha256": "eb4cc8b0b637d327446a8d18efc0946d4596a8d50fcdbd62e1ff31788a2df281",
+    "task_ids_sha256": "bc1463479e606b407f9ae0cc1f1a9cf1878fe0b2e392804d322e498a92eb818f"
+  },
+  "human_review_status": "pending",
+  "identity_sha256": "6cea4e1b18c5fa72d4d204c9260ee2e04a060405101b5b854ca17de63d3a852a",
+  "manifest_schema_version": "public_mtts_static_generation_manifest_v1",
+  "protocol": "static_v1",
+  "publishable": false,
+  "requested_by_family": {
+    "bdg2_post_shock_load_deviation": 8,
+    "bdg2_temperature_matched_load_shape_divergence": 5,
+    "bdg2_weather_shock_recovery_cascade": 6,
+    "recruit_cross_platform_disagreement": 5,
+    "recruit_holiday_genre_leadtime_cascade": 4,
+    "rel_stack_competing_outcome": 5,
+    "rel_stack_ordered_lifecycle": 5,
+    "walmart_markdown_delayed_rebound_cascade": 5
+  },
+  "runtime": {
+    "context_timeout_seconds": 300.0,
+    "parallel_workers": 1,
+    "python_executable": "/private/tmp/nanobot-verifier-guided-mtts/.venv/bin/python",
+    "python_version": "3.14.6 (main, Jun 10 2026, 10:03:53) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "retries": 0,
+    "worker_mode": "serial_scan_one_fresh_subprocess_per_context",
+    "worker_protocol": "static_context_worker_v1"
+  },
+  "seed": 20260711,
+  "selection_policy": "winner_margin_desc,candidate_count_desc,canonical_context_key_asc",
+  "semantic_identity_sha256": "00c1020dc5cec5fd3d31db32af242a9a1f67a992b17307f97823a3f91e8b4921",
+  "variant_policy": [
+    "row_order_shuffle",
+    "date_shift"
+  ]
+}
