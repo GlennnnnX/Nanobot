@@ -627,10 +627,12 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
   --ids "$IDS" \
   --timeout-s 300 \
   --incremental \
-  --parallel-workers 3
+  --parallel-workers 5
 ```
 
 `--incremental` 会在每条 task 结束后立刻 append 到 `--out`，避免长跑中断后丢掉已完成结果。无论 `--parallel-workers` 是 1 还是更大，每题都使用 `<workspace>/runs/<run_id>/tasks/<hashed-task-slug>/` 和独立 session；这是 directory/session isolation，不是 OS sandbox。
+
+项目约定：独立 task 的 baseline、repeat 和 skill comparison 默认使用 `--parallel-workers 5`。同一 run 启动后不允许中途改并发；如因 provider/API capacity、quota 或 transport 异常降并发，必须新建 run lineage 并在报告中记录原因。
 
 中断后重跑同一命令并追加 `--resume`。Resume 不再只是看到相同 `task_id` 就跳过：runner 会重算 task/input/config/prompt/card/evaluator lineage，只有与既有 `experiment_manifest.json` identity 完全一致时才继续；任何 drift 都 fail fast。新的 run 必须使用新的 `--run-id`、manifest、results 和 workspace namespace。
 

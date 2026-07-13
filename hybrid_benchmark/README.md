@@ -151,9 +151,14 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
   --run-id public-mtts-v2-pilot-r1 \
   --manifest outputs/public_mtts_v2_pilot/baseline_experiment_manifest.json \
   --timeout-s 600 \
-  --parallel-workers 3 \
+  --parallel-workers 5 \
   --incremental
 ```
+
+Independent baseline/repeat tasks default to `--parallel-workers 5`. Each task
+still has an isolated workspace directory and session. Do not change concurrency
+inside an existing run; a provider-driven reduction requires a new run lineage
+and a recorded capacity/quota/transport reason.
 
 Useful filters:
 

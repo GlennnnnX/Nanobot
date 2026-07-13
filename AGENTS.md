@@ -11,6 +11,12 @@
 - Skill / prompt / framework 优化必须进入单独的 intervention profile、run id 或实验分支，并与固定 baseline 对照。
 - 如果一个改动只是让 benchmark 稳定、公平、可统计地运行，它属于 harness；如果一个改动教 agent 怎么更好解题，它属于 intervention，不能污染 baseline。
 
+## Benchmark Concurrency
+
+- 独立 task 的 baseline、repeat 和 skill comparison 默认使用 `--parallel-workers 5`；每题仍必须使用独立 workspace directory 和 session。
+- 不要在同一个已启动的 run 中途修改并发。需要改变 worker 数时，新建 run id、manifest、results 和 workspace namespace。
+- 只有出现可复现的 provider/API capacity、quota 或 transport 异常时才降低并发，并在 experiment report 中记录原并发、调整后并发和原因。不能把降并发后的 replacement 偷换成原 run 的有效结果。
+
 写 spec 文档时默认使用 mixed Chinese-English：业务背景、用户场景、产品逻辑、acceptance criteria 用中文；technical terms、API names、field names、state names、function names、error codes 保持英文。
 
 ## Documentation Maintenance
