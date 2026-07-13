@@ -132,6 +132,8 @@ def _task_provenance(evidence: RunEvidence) -> tuple[str, str, str]:
     dataset = provenance.get("dataset")
     family = provenance.get("family")
     episode = provenance.get("semantic_episode_key")
+    if episode is None:
+        episode = provenance.get("semantic_task_group_id")
     if not all(isinstance(item, str) and item for item in (dataset, family, episode)):
         raise ValueError(f"{task_id}: gold provenance is incomplete")
     return dataset, family, episode

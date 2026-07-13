@@ -474,6 +474,20 @@ def test_runner_invalid_attempt_may_be_replaced_without_rerolling_valid_results(
     assert selected[0]["reasoning_failure_count"] == 2
 
 
+def test_legacy_v21_semantic_task_group_id_is_an_episode_key() -> None:
+    runs = _three_runs("candidate", ("fail", "fail", "fail"))
+    for attempt in runs:
+        provenance = attempt.gold["provenance"]
+        provenance["semantic_task_group_id"] = provenance.pop(
+            "semantic_episode_key"
+        )
+
+    selected = _unit_select(runs)
+
+    assert len(selected) == 1
+    assert selected[0]["semantic_episode_key"] == "episode:candidate"
+
+
 def test_extra_runner_valid_attempt_cannot_be_used_to_cherry_pick_results() -> None:
     runs = _three_runs("candidate", ("fail", "pass", "fail"))
     runs.append(_evidence("candidate", 4, score_status="fail"))

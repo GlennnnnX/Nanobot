@@ -1,7 +1,7 @@
 # Generator v2.1 interim delivery (2026-07-13)
 
-**Status:** Engineering milestone complete; stable-hard benchmark target remains
-`NO-GO` until at least 12 tasks qualify and human audit is complete.
+**Status:** 13 tasks pass the reasoning-only stable-hard gate. The strict
+diversity-capped portfolio remains `NO-GO` at 11/12, and human audit is pending.
 
 ## Automated validity
 
@@ -32,25 +32,24 @@ Qualified task ids:
 8. `public_mtts:v2:static:c6630dc9b9ccf48b362801ae`
 9. `public_mtts:v2:static:f6e3724c10554967bd9614d9`
 10. `public_mtts:v2:static:f9e6fae5de802881408c6558`
+11. `public_mtts:v2:4f15d13f08473406658a8314`
+12. `public_mtts:v2:fd30dc016e61ed828d55c75f`
+13. `public_mtts:v2:3553195a732cb792f4f0e66a`
 
-## Favorita replacement status
+## Favorita frozen evidence
 
-Three Favorita candidates produced runner-valid reasoning failures in both the
-first and second fresh repeats:
+The three Favorita candidates were rerun from clean commit `b5d2cf62` with the
+same model, config, prompt, inputs, `timeout_s=600`, and
+`parallel_workers=5`. All three pass the formal selector with `0/3` strict pass:
 
 - `public_mtts:v2:4f15d13f08473406658a8314`;
 - `public_mtts:v2:fd30dc016e61ed828d55c75f`;
 - `public_mtts:v2:3553195a732cb792f4f0e66a`.
 
-The third repeat is not admissible. One task timed out after an observable
-55-tool-call trajectory with repeated candidate checking and provider retries;
-two local attempts failed before valid execution because of a broken CLI path;
-and a clean replacement was blocked before process startup by the external
-execution approval service. None is counted as a reasoning result.
-
-These tasks remain `pending replacement`, not stable-hard. A clean third valid
-attempt could raise the qualified pool to 13, but that must be measured, not
-inferred.
+Two tasks used exactly three valid attempts. The remaining task used four total
+attempts because one run timed out with 97 tool calls and 70 repeated calls; the
+selector excluded that timeout and admitted only the three runner-valid
+`temporal_window_mismatch` results. No provider retry was counted as reasoning.
 
 ## Evidence and hashes
 
@@ -64,30 +63,31 @@ Local artifacts:
   `/private/tmp/public_mtts_static43_new3_repeats_working_20260713/capped_portfolio.jsonl`;
 - repeat evidence:
   `/private/tmp/public_mtts_static40_reasoning_repeats_970cfdd2_20260713`;
-- Favorita pending repeats:
-  `/private/tmp/public_mtts_v21_favorita3_fresh_working_20260713`.
+- Favorita frozen repeats:
+  `/private/tmp/public_mtts_v21_favorita3_frozen_b5d2cf62_20260713`.
 
 SHA256:
 
 - `agent_tasks.jsonl`: `4a726269b880b6fdd0b928d838c9bd21510ed2612ae2aa1642b2eb742c95e43f`;
 - `gold_key.jsonl`: `c9ba5d9774ccf1fee0d279c49976bbbd861db7e7d1f2f4fe172ca04642a4a480`;
 - `qualified_pool.jsonl`: `08aa057137ca6194086e7ff2f408207893550c9e8b373cfe9def79cd2996b757`.
+- Favorita `stable_hard.jsonl`: `51c901cc0c3f3c6464fd2b6d371748445b66a1edf7c55d75ff78291ce540d01a`.
 
 Implementation checkpoint: commit `d06a4881`, PR #23. Relevant tests:
 `685 passed, 6 skipped`.
 
 ## Next gate
 
-1. Obtain a clean Favorita replacement repeat.
-2. Reach at least 12 qualified tasks without weakening admission rules.
-3. Reduce family/failure concentration where possible.
-4. Complete the human audit checklist.
-5. Then freeze formal `stable_hard_tasks.jsonl` and evaluator-only
+1. Add at least one stable-hard task from another family so the predeclared
+   maximum of four tasks per family can produce a 12-task portfolio.
+2. Reduce family/failure concentration where possible.
+3. Complete the human audit checklist.
+4. Then freeze formal `stable_hard_tasks.jsonl` and evaluator-only
    `gold_key.jsonl`.
 
 ## Stable-hard evidence
 
-Ten tasks satisfy the reasoning-only gate: among exactly three runner-valid,
+Thirteen tasks satisfy the reasoning-only gate: among exactly three runner-valid,
 manifest-bound baseline attempts, at least two fail for an admitted reasoning
 failure and at most one passes. Invalid runner/contract attempts are reported
 and replaced, not counted as reasoning failures.
@@ -97,10 +97,12 @@ and replaced, not counted as reasoning failures.
 | BDG2 | `bdg2_post_shock_load_deviation` | 6 | 3 | 3 |
 | Recruit | `recruit_holiday_genre_leadtime_cascade` | 3 | 2 | 1 |
 | Rel-stack | `rel_stack_competing_outcome` | 1 | 1 | 0 |
-| **Total** | **3 families** | **10** | **6** | **4** |
+| Favorita | `favorita_promotion_transaction_cascade` | 3 | 3 | 0 |
+| **Total** | **4 families** | **13** | **9** | **4** |
 
-Across the 30 admitted valid attempts, the scorer recorded 23
-`selection_mismatch` and 3 `numeric_mismatch` failures. Two runner attempts and
-one contract-invalid attempt were excluded and replaced. This evidence is
-stable-hard, but too selection-heavy to claim the intended diverse 12--20 task
-benchmark.
+Across the 39 admitted valid attempts, the scorer recorded 24
+`selection_mismatch`, 8 `temporal_window_mismatch`, and 3 `numeric_mismatch`
+failures. Three runner attempts and one contract-invalid attempt were excluded
+and replaced. The qualified count exceeds 12, but the predeclared maximum of
+four tasks per family limits the strict portfolio to 11 because six tasks come
+from one BDG2 family.
