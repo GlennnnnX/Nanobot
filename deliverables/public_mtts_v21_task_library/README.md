@@ -8,7 +8,7 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `task-library.html` | 离线题库总览；可按 track、family 和 starter suite 浏览 |
+| `task-library.html` | 离线题库审计页；可按 track、family 和 starter suite 浏览，并逐次对照 gold、model output 与 scorer failure reason |
 | `run.sh` / `RUNTIME.md` | 同事机器的一键 verify、run、score、summary 入口 |
 | `DATA_SOURCES.md` | 每个 dataset 的获取方式与 redistribution boundary |
 | `catalog.jsonl` | 全部 46 条题的统一分层 catalog；不含 gold answer |
@@ -19,7 +19,7 @@
 | `starter_agent_tasks.jsonl` / `starter_gold_key.jsonl` | 可直接运行和评测的 28 条 starter slice |
 | `input_manifest.jsonl` | 46 条题全部 source-shaped inputs 的 exact path / SHA256 contract |
 | `evidence/stable_hard.jsonl` | 13 条 strict stable-hard 的冻结 admission evidence |
-| `evidence/run_attempts.jsonl` | 去除 stdout/stderr 后的紧凑 baseline attempt 证据 |
+| `evidence/run_attempts.jsonl` | 去除 stdout/stderr、保留 final model output 和逐字段 scorer failures 的紧凑 baseline attempt 证据 |
 | `evidence/capped_portfolio.jsonl` | 应用 `max 4 tasks per family` 后的 11/12 portfolio |
 | `evidence/*_validation_report.json` / `*_generation_manifest.json` | Generator validity 与 source lineage |
 | `metamorphic/agent_tasks.jsonl` / `gold_key.jsonl` | static 43 条 base 对应的 86 条 robustness variants；不计入 46 条主 catalog |

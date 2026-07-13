@@ -154,10 +154,28 @@ def compact_attempt(result: dict, score: dict | None, artifact: str) -> dict:
         "score_status": score.get("status") if score else None,
         "failure_type": score.get("failure_type") if score else None,
         "failure_types": score.get("failure_types", []) if score else [],
+        "failures": score.get("failures", []) if score else [],
         "reason": score.get("reason") if score else None,
+        "model_output": result.get("final_answer", ""),
         "manifest_identity_sha256": result.get("manifest_identity_sha256"),
         "prompt_sha256": result.get("prompt_sha256"),
     }
+
+
+def compact_gold_answer(gold: dict) -> dict:
+    """Reconstruct the exact agent-facing answer shape from scorer expectations."""
+    answer: dict = {}
+    spec = gold.get("gold_answer", {})
+    for item in spec.get("exact_answers", []):
+        answer[item["path"]] = item["expected"]
+    for item in spec.get("numeric_answers", []):
+        answer[item["path"]] = item["expected"]
+    for item in spec.get("temporal", {}).get("windows", []):
+        answer[item["path"]] = {
+            "start": item["expected_start"],
+            "end": item["expected_end"],
+        }
+    return answer
 
 
 def collect_attempts(run_dirs: list[Path], allowed_ids: set[str]) -> list[dict]:
@@ -235,17 +253,23 @@ def render_fragment(catalog: list[dict], path: Path) -> None:
     #public-mtts-library .ptl-bar {{ display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(8rem, 2.2fr) 2rem; align-items: center; gap: .75rem; width: 100%; text-align: left; }}
     #public-mtts-library .ptl-track {{ height: .7rem; background: var(--muted); overflow: hidden; border-radius: 999px; }}
     #public-mtts-library .ptl-track > span {{ display: block; height: 100%; background: var(--viz-series-1); }}
-    #public-mtts-library .ptl-layout {{ display: grid; grid-template-columns: minmax(15rem, .85fr) minmax(18rem, 1.5fr); gap: 1rem; align-items: start; }}
+    #public-mtts-library .ptl-layout {{ display: grid; grid-template-columns: 1fr; gap: .75rem; align-items: start; }}
     #public-mtts-library .ptl-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(2.35rem, 1fr)); gap: .35rem; }}
     #public-mtts-library .ptl-tile {{ min-height: 2.35rem; padding: .3rem; }}
     #public-mtts-library .ptl-detail {{ min-height: 16rem; }}
     #public-mtts-library .ptl-meta {{ display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }}
     #public-mtts-library .ptl-question {{ max-height: 12rem; overflow: auto; white-space: pre-wrap; }}
+    #public-mtts-library .ptl-compare {{ display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; margin-top: .75rem; }}
+    #public-mtts-library .ptl-answer {{ min-width: 0; padding: .65rem; background: var(--muted); border-radius: var(--radius-lg); }}
+    #public-mtts-library .ptl-answer pre {{ margin: .35rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-small); }}
+    #public-mtts-library .ptl-attempts {{ display: grid; gap: .5rem; margin-top: .75rem; }}
+    #public-mtts-library .ptl-attempt summary {{ display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; cursor: pointer; }}
+    #public-mtts-library .ptl-failures {{ margin: .5rem 0 0; padding-left: 1.2rem; }}
     #public-mtts-library .ptl-empty {{ color: var(--muted-foreground); }}
     @media (max-width: 620px) {{
-      #public-mtts-library .ptl-layout {{ grid-template-columns: 1fr; }}
       #public-mtts-library .ptl-bar {{ grid-template-columns: 1fr 2rem; }}
       #public-mtts-library .ptl-track {{ grid-column: 1 / -1; grid-row: 2; }}
+      #public-mtts-library .ptl-compare {{ grid-template-columns: 1fr; }}
     }}
   </style>
   <div class="viz-grid ptl-stats" aria-label="题库摘要">
@@ -278,17 +302,37 @@ def render_fragment(catalog: list[dict], path: Path) -> None:
       let selectedTrack = '';
       let selectedId = data[0].task_id;
       const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}}[char]));
+      const prettyJson = value => {{
+        if (!value) return '（没有 final answer）';
+        try {{ return JSON.stringify(typeof value === 'string' ? JSON.parse(value) : value, null, 2); }}
+        catch {{ return String(value); }}
+      }};
+      const statusLabel = attempt => attempt.score_status === 'pass' ? 'PASS' : (attempt.timed_out ? 'TIMEOUT' : 'FAIL');
+      const failureList = attempt => {{
+        if (attempt.failures?.length) return `<ul class="ptl-failures">${{attempt.failures.map(failure => `<li><code>${{escapeHtml(failure.path)}}</code>：${{escapeHtml(failure.reason)}}</li>`).join('')}}</ul>`;
+        return `<p class="text-small">${{escapeHtml(attempt.reason || attempt.run_error || '没有 scorer 诊断。')}}</p>`;
+      }};
       function visibleRows() {{
         return data.filter(row => (!selectedTrack || row.track === selectedTrack) && (!family.value || row.family === family.value) && (!starter.checked || row.in_starter_suite));
       }}
       function show(row) {{
         selectedId = row.task_id;
+        const attempts = row.attempts.map((attempt, index) => `<details class="ptl-attempt card" ${{index === 0 ? 'open' : ''}}>
+          <summary><strong>Run ${{index + 1}}</strong><span class="viz-badge">${{statusLabel(attempt)}}</span><code>${{escapeHtml(attempt.failure_type || attempt.run_error || 'matched')}}</code><span class="text-small">${{Number(attempt.duration_s || 0).toFixed(1)}}s</span></summary>
+          <div class="ptl-compare">
+            <div class="ptl-answer"><strong>Gold answer</strong><pre>${{escapeHtml(prettyJson(row.gold_answer))}}</pre></div>
+            <div class="ptl-answer"><strong>Model output</strong><pre>${{escapeHtml(prettyJson(attempt.model_output))}}</pre></div>
+          </div>
+          <p class="text-small"><strong>为什么判错：</strong> ${{escapeHtml(attempt.reason || (attempt.score_status === 'pass' ? '所有 strict scorer checks 均匹配。' : attempt.run_error || '无有效 final answer。'))}}</p>
+          ${{failureList(attempt)}}
+        </details>`).join('');
         detail.innerHTML = `<h3>${{escapeHtml(row.family_label)}}</h3>
           <code>${{escapeHtml(row.task_id)}}</code>
           <div class="ptl-meta"><span class="viz-badge">${{escapeHtml(row.track_label)}}</span><span class="viz-badge">${{escapeHtml(row.dataset)}}</span><span class="viz-badge">${{row.in_starter_suite ? 'starter' : 'catalog only'}}</span></div>
           <p>${{escapeHtml(row.track_purpose)}}</p>
           <p class="text-small"><strong>Evidence:</strong> ${{escapeHtml(row.evidence_summary)}}</p>
-          <details><summary>查看完整题面</summary><p class="ptl-question text-small">${{escapeHtml(row.question)}}</p></details>`;
+          <details><summary>查看完整题面</summary><p class="ptl-question text-small">${{escapeHtml(row.question)}}</p></details>
+          <div class="ptl-attempts">${{attempts || '<p class="ptl-empty">没有已收集的 baseline run。</p>'}}</div>`;
       }}
       function render() {{
         const rows = visibleRows();
@@ -421,6 +465,8 @@ def main() -> None:
             "question": task["question"],
             "input_file_count": len(task.get("input_files", [])),
             "expected_output_fields": list(task.get("expected_output_schema", {}).get("properties", {})),
+            "gold_answer": compact_gold_answer(gold),
+            "attempts": task_attempts,
             "evidence_summary": evidence_summary,
             "human_review_status": "pending",
             "headline_eligible": track == "stable-hard" and False,
@@ -435,8 +481,13 @@ def main() -> None:
     if len(starter) != 28:
         raise SystemExit(f"unexpected starter suite count: {len(starter)}")
 
-    write_jsonl(output / "catalog.jsonl", catalog)
-    write_jsonl(output / "starter_suite.jsonl", starter)
+    catalog_without_answers = [
+        {key: value for key, value in row.items() if key not in {"gold_answer", "attempts"}}
+        for row in catalog
+    ]
+    starter_without_answers = [row for row in catalog_without_answers if row["in_starter_suite"]]
+    write_jsonl(output / "catalog.jsonl", catalog_without_answers)
+    write_jsonl(output / "starter_suite.jsonl", starter_without_answers)
     write_jsonl(output / "agent_tasks.jsonl", [task_index[row["task_id"]] for row in catalog])
     write_jsonl(output / "gold_key.jsonl", [gold_index[row["task_id"]] for row in catalog])
     write_jsonl(output / "starter_agent_tasks.jsonl", [task_index[row["task_id"]] for row in starter])

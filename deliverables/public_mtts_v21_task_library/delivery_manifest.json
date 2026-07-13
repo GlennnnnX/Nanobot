@@ -13,8 +13,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "849b991008d73fc5c728615ee64c70baf6d4289814ae60ecc9743ba593752e87",
-      "bytes": 4969
+      "sha256": "1043afd3eae355ca87ca1e741d3954372a6cbf2490f4dc609cf3d7403c3447da",
+      "bytes": 5090
     },
     {
       "path": "RUNTIME.md",
@@ -53,8 +53,8 @@
     },
     {
       "path": "evidence/run_attempts.jsonl",
-      "sha256": "3b78f1467d8038723b0dfb3668a4dfe6d824ccea5f8f36a544e1c10a79e2a19d",
-      "bytes": 65696
+      "sha256": "8b9ddd4a16f14382709dbaa7c958a2d2e866e7d8f26c321c2ba02b84fb490fe5",
+      "bytes": 114272
     },
     {
       "path": "evidence/stable_hard.jsonl",
@@ -123,8 +123,8 @@
     },
     {
       "path": "task-library.html",
-      "sha256": "f9f42f55dfced4d9c59d33174b86f2174ea48c28daa1816b4d911b40a75a9a84",
-      "bytes": 177325
+      "sha256": "13a71a11279c7fefd4e470377f00f356664242028a2405f845a5155a4fcc3a76",
+      "bytes": 358030
     }
   ]
 }
