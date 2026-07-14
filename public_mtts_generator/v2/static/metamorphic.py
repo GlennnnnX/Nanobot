@@ -35,6 +35,10 @@ from public_mtts_generator.v2.static.operators.rel_stack import (
     REL_STACK_ORDERED_LIFECYCLE,
     REL_STACK_ORDERED_LIFECYCLE_METADATA,
 )
+from public_mtts_generator.v2.static.operators.walmart import (
+    WALMART_MARKDOWN_DELAYED_REBOUND,
+    WALMART_MARKDOWN_DELAYED_REBOUND_METADATA,
+)
 
 
 SHIFT_DAYS_BY_FAMILY = {
@@ -43,11 +47,10 @@ SHIFT_DAYS_BY_FAMILY = {
     BDG2_POST_SHOCK_DEVIATION: BDG2_POST_SHOCK_METADATA.date_shift_days,
     BDG2_LOAD_SHAPE_DIVERGENCE: BDG2_LOAD_SHAPE_METADATA.date_shift_days,
     BDG2_WEATHER_SHOCK_RECOVERY: BDG2_RECOVERY_METADATA.date_shift_days,
-    REL_STACK_ORDERED_LIFECYCLE: (
-        REL_STACK_ORDERED_LIFECYCLE_METADATA.date_shift_days
-    ),
-    REL_STACK_COMPETING_OUTCOME: (
-        REL_STACK_COMPETING_OUTCOME_METADATA.date_shift_days
+    REL_STACK_ORDERED_LIFECYCLE: (REL_STACK_ORDERED_LIFECYCLE_METADATA.date_shift_days),
+    REL_STACK_COMPETING_OUTCOME: (REL_STACK_COMPETING_OUTCOME_METADATA.date_shift_days),
+    WALMART_MARKDOWN_DELAYED_REBOUND: (
+        WALMART_MARKDOWN_DELAYED_REBOUND_METADATA.date_shift_days
     ),
 }
 
@@ -86,6 +89,10 @@ _TEMPORAL_COLUMNS = {
         "comments": ("CreationDate",),
         "votes": ("CreationDate",),
     },
+    WALMART_MARKDOWN_DELAYED_REBOUND: {
+        "train": ("Date",),
+        "features": ("Date",),
+    },
 }
 
 _CONTEXT_DATE_FIELDS = {
@@ -106,6 +113,12 @@ _CONTEXT_DATE_FIELDS = {
     BDG2_WEATHER_SHOCK_RECOVERY: ("start", "end"),
     REL_STACK_ORDERED_LIFECYCLE: ("start", "end"),
     REL_STACK_COMPETING_OUTCOME: ("start", "end"),
+    WALMART_MARKDOWN_DELAYED_REBOUND: (
+        "window_start",
+        "window_end",
+        "horizon_start",
+        "horizon_end",
+    ),
 }
 
 _DIAGNOSTIC_DATE_FIELDS = {
@@ -133,9 +146,14 @@ _DIAGNOSTIC_DATE_FIELDS = {
         "event_observation_end_exclusive",
         "source_snapshot_date",
     ),
+    WALMART_MARKDOWN_DELAYED_REBOUND: ("horizon_start", "horizon_end"),
 }
 
 _DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_SECOND_SPACE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
+_NUMERIC_TZ_OFFSET = re.compile(
+    r"(?:T| )\d{2}:\d{2}:\d{2}(?:\.\d+)?[+-]\d{2}(?::?\d{2})?$"
+)
 _FRACTION = re.compile(r"\.(\d+)")
 
 
@@ -201,7 +219,7 @@ def shuffle_bundle_rows(
         target = _target_path(output_dir, filename)
         suffix = source.suffix.lower()
         if suffix == ".csv":
-            frame = pd.read_csv(source)
+            frame = pd.read_csv(source, dtype=str, keep_default_na=False)
             if len(frame) <= 1:
                 _link_or_copy(source, target)
                 continue
@@ -248,7 +266,7 @@ def _shift_csv(
     columns: Sequence[str],
     days: int,
 ) -> None:
-    frame = pd.read_csv(source)
+    frame = pd.read_csv(source, dtype=str, keep_default_na=False)
     missing = [column for column in columns if column not in frame]
     if missing:
         raise ValueError(
@@ -257,12 +275,26 @@ def _shift_csv(
     delta = pd.Timedelta(days=days)
     for column in columns:
         raw = frame[column]
+        if raw.str.strip().eq("").any():
+            raise ValueError(
+                f"temporal CSV {source.name} column {column} contains blank timestamp"
+            )
+        if raw.str.contains(_NUMERIC_TZ_OFFSET.pattern, regex=True).any():
+            raise ValueError(
+                f"temporal CSV {source.name} column {column} contains unsupported "
+                "numeric timezone offset"
+            )
         parsed = pd.to_datetime(raw, errors="raise", format="mixed")
         shifted = parsed + delta
-        frame[column] = [
-            _format_shifted_csv_value(value, timestamp)
-            for value, timestamp in zip(raw, shifted, strict=True)
-        ]
+        if not raw.empty and raw.str.fullmatch(_DATE_ONLY.pattern).all():
+            frame[column] = shifted.dt.strftime("%Y-%m-%d")
+        elif not raw.empty and raw.str.fullmatch(_SECOND_SPACE.pattern).all():
+            frame[column] = shifted.dt.strftime("%Y-%m-%d %H:%M:%S")
+        else:
+            frame[column] = [
+                _format_shifted_csv_value(value, timestamp)
+                for value, timestamp in zip(raw, shifted, strict=True)
+            ]
     frame.to_csv(target, index=False)
 
 
@@ -348,9 +380,7 @@ def shift_bundle_dates(
     temporal_columns = _TEMPORAL_COLUMNS[family]
     missing_roles = sorted(set(temporal_columns) - set(bundle.table_roles))
     if missing_roles:
-        raise ValueError(
-            "temporal bundle missing roles: " + ", ".join(missing_roles)
-        )
+        raise ValueError("temporal bundle missing roles: " + ", ".join(missing_roles))
 
     context = deepcopy(bundle.context)
     diagnostics = deepcopy(bundle.diagnostics)
@@ -423,9 +453,7 @@ def _shift_tuple_items(
     return tuple(result)
 
 
-def _shift_dict_month_keys(
-    payload: dict[str, Any], field: str, *, days: int
-) -> None:
+def _shift_dict_month_keys(payload: dict[str, Any], field: str, *, days: int) -> None:
     value = payload.get(field)
     if not isinstance(value, Mapping):
         raise ValueError(f"oracle normalization requires mapping field {field}")
@@ -457,9 +485,7 @@ def normalize_shifted_oracle_run(
         _shift_list_item(answer, "winner_key", 1, days=inverse_days)
         _shift_list_item(answer, "runner_up_key", 1, days=inverse_days)
         winner_key = _shift_tuple_items(winner_key, (1,), days=inverse_days)
-        runner_up_key = _shift_tuple_items(
-            runner_up_key, (1,), days=inverse_days
-        )
+        runner_up_key = _shift_tuple_items(runner_up_key, (1,), days=inverse_days)
     elif family == RECRUIT_HOLIDAY_LEADTIME:
         _shift_required_fields(
             answer,
@@ -469,9 +495,7 @@ def normalize_shifted_oracle_run(
         _shift_list_item(answer, "stage1_winner_key", 1, days=inverse_days)
         _shift_list_item(answer, "stage1_runner_up_key", 1, days=inverse_days)
         winner_key = _shift_tuple_items(winner_key, (1,), days=inverse_days)
-        runner_up_key = _shift_tuple_items(
-            runner_up_key, (1,), days=inverse_days
-        )
+        runner_up_key = _shift_tuple_items(runner_up_key, (1,), days=inverse_days)
     elif family == BDG2_POST_SHOCK_DEVIATION:
         _shift_required_fields(answer, ("shock_date",), days=inverse_days)
     elif family == BDG2_WEATHER_SHOCK_RECOVERY:
@@ -482,12 +506,49 @@ def normalize_shifted_oracle_run(
             ("week_a_start", "week_b_start"),
             days=inverse_days,
         )
-        winner_key = _shift_tuple_items(
-            winner_key, (0, 1), days=inverse_days
+        winner_key = _shift_tuple_items(winner_key, (0, 1), days=inverse_days)
+        runner_up_key = _shift_tuple_items(runner_up_key, (0, 1), days=inverse_days)
+    elif family == WALMART_MARKDOWN_DELAYED_REBOUND:
+        _shift_required_fields(
+            answer,
+            (
+                "event_date",
+                "window_start",
+                "window_end",
+                "horizon_start",
+                "horizon_end",
+            ),
+            days=inverse_days,
         )
-        runner_up_key = _shift_tuple_items(
-            runner_up_key, (0, 1), days=inverse_days
+        for field in (
+            "stage1_winner_key",
+            "stage1_runner_up_key",
+            "stage2_winner_key",
+            "stage2_runner_up_key",
+        ):
+            _shift_list_item(answer, field, 1, days=inverse_days)
+        stage1_inputs = answer.get("stage1_winner_inputs")
+        if not isinstance(stage1_inputs, dict):
+            raise ValueError(
+                "oracle normalization requires mapping field stage1_winner_inputs"
+            )
+        _shift_required_fields(
+            stage1_inputs,
+            ("event_date", "comparison_date"),
+            days=inverse_days,
         )
+        stage2_inputs = answer.get("stage2_winner_inputs")
+        if not isinstance(stage2_inputs, dict):
+            raise ValueError(
+                "oracle normalization requires mapping field stage2_winner_inputs"
+            )
+        _shift_required_fields(
+            stage2_inputs,
+            ("date_t0", "date_t7", "date_t14", "date_t21"),
+            days=inverse_days,
+        )
+        winner_key = _shift_tuple_items(winner_key, (1,), days=inverse_days)
+        runner_up_key = _shift_tuple_items(runner_up_key, (1,), days=inverse_days)
     elif family == REL_STACK_ORDERED_LIFECYCLE:
         _shift_required_fields(
             answer,
@@ -501,9 +562,7 @@ def normalize_shifted_oracle_run(
             )
         for checkpoint in checkpoints.values():
             if not isinstance(checkpoint, dict) or "timestamp" not in checkpoint:
-                raise ValueError(
-                    "oracle normalization requires checkpoint timestamp"
-                )
+                raise ValueError("oracle normalization requires checkpoint timestamp")
             checkpoint["timestamp"] = _shift_date_text(
                 checkpoint["timestamp"], inverse_days
             )
@@ -514,16 +573,10 @@ def normalize_shifted_oracle_run(
         _shift_dict_month_keys(answer, "resolved_month_support", days=inverse_days)
         _shift_dict_month_keys(answer, "stage2_candidate_counts", days=inverse_days)
         for field in ("stage1_winner_key", "stage1_runner_up_key"):
-            _shift_list_item(
-                answer, field, 0, days=inverse_days, month=True
-            )
-            _shift_list_item(
-                answer, field, 1, days=inverse_days, month=True
-            )
+            _shift_list_item(answer, field, 0, days=inverse_days, month=True)
+            _shift_list_item(answer, field, 1, days=inverse_days, month=True)
         for field in ("stage2_winner_key", "stage2_runner_up_key"):
-            _shift_list_item(
-                answer, field, 0, days=inverse_days, month=True
-            )
+            _shift_list_item(answer, field, 0, days=inverse_days, month=True)
         winner_key = _shift_tuple_items(
             winner_key, (0, 1), days=inverse_days, month=True
         )

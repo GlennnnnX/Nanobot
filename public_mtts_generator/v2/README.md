@@ -17,36 +17,99 @@ arithmetic 和 ordered checkpoint contract 只进入 evaluator-only
 
 ## Generator v2.1 static hard-task mining（当前主线）
 
-当前主线不再只从 M5/Favorita 的 legacy recipes 扩题，而是先用三个
-relational-temporal datasets 和六个不同 temporal operators 生成一批
+当前主线不再只从 M5/Favorita 的 legacy recipes 扩题，而是先用四个
+relational-temporal datasets 和八个不同 temporal operators 生成一批
 gold-reliable candidates：
 
 - Recruit Restaurant：`cross_platform_disagreement`、
   `holiday_genre_leadtime_cascade`；
 - Building Data Genome 2：`post_shock_load_deviation`、
-  `temperature_matched_load_shape_divergence`；
-- rel-stack：`ordered_lifecycle`、`competing_outcome`。
+  `temperature_matched_load_shape_divergence`、
+  `weather_shock_recovery_cascade`；
+- rel-stack：`ordered_lifecycle`、`competing_outcome`；
+- Walmart：`walmart_markdown_delayed_rebound_cascade`。
 
 每个 operator 的 final answer 仍只有 4–5 个 fields，但完整求解需要多表 join、
 fixed horizon、temporal support gates、full-candidate enumeration、deterministic
 ranking 和多阶段 selection。Gold 由 Pandas primary 与 independent DuckDB
 implementation 对同一 source-shaped bundle 分别计算；checkpoint 只能从已完成
 dual-oracle agreement 的 `full_answer` 派生，不能由 caller 注入。
+Walmart runtime 使用 `frozen_calibrated_anchor_pool`，其 exact Pandas primary 与
+independent DuckDB oracle 都从同一组三张 source-shaped CSV tables 计算完整两阶段
+relation。
+
+Walmart 当前 `source status` 是 `authenticated_kaggle / internal_only`。Production
+trust root 是 authenticated Kaggle Download All：user attestation 已 capture，五个
+download components 均有 frozen SHA256，official `train/features/stores` bytes 匹配
+`WALMART_RAW_SHA256`；三个 core raw files 也与 independent Europe PMC mirror
+byte-identical，但该 mirror 只提供 corroborating evidence，不是 production trust
+root。这组 evidence 不是 Kaggle cryptographic signature。当前 source manifest 仍是
+`rules_capture=null`，且
+`redistribution_status=internal_only_do_not_commit_raw_or_materialized_rows`。
+
+当前 `allowed now`：
+
+- internal generation；
+- human gold audit；
+- no-skill hardness mining。
+
+当前 `not allowed now`：
+
+- formal/headline claim；
+- public release of raw data、materialized rows 或 generated tasks；
+- publication provenance promotion。
+
+Promotion 前还需完成下面的 checklist；它描述 release review，不是新增 code gate：
+
+1. capture competition rules/license page 或 export，并记录 URL、timestamp、SHA256；
+2. populate `rules_capture`，完成 redistribution review；
+3. 从 clean commit regenerate，并重复 dual-oracle、metamorphic、human audit；
+4. 完成以上步骤后，才 review formal/headline/public-release status。
+
+新增的 `bdg2_weather_shock_recovery_cascade` 使用三个 source-shaped tables，先
+冻结 weather shock，再在 8-day building trajectories 上选择 impacted
+`primaryspaceusage`，最后比较 building recovery。它采用真正的 first-hitting time
+semantics：`recovery_lag_days` 是 `k in {3,4,5,6,7}` 中首次出现连续两天都回到
+building-specific half-acute threshold 内的日期；没有 sustained recovery 的 impacted
+building 保留在 full relation，但不进入 Stage-2 ranking。Agent-visible output 仍是
+compact JSON，只含 `shock_date`、`primaryspaceusage`、`building_id`、
+`recovery_lag_days`、`recovery_burden` 五个 fields，完整 trajectory、winner/runner 与
+relation hash 只进入 evaluator-only gold。
+
+该 family 冻结五个 84-day production anchors：`Panther 2016-11-14`、
+`Panther 2017-08-07`、`Fox 2017-09-11`、`Peacock 2017-10-02`、
+`Fox 2017-04-24`；`Panther 2017-06-26` 仅作为 reserve。它们属于
+`frozen_calibrated_anchor_pool`，不是 exhaustive mining claim。
+
+从 clean commit 生成 internal static40。Required acceptance counts 是 8 families、
+40 base tasks、80 metamorphic tasks、40/40 base dual-oracle、80/80 variant
+dual-oracle、120/120 correct-answer scorer、480/480 invalid scorer mutations rejected
+和 150/150 logical required-role deletions rejected；同时必须保持
+`automated_validity_pass=true`、`publishable=false`、`git.dirty=false`：
 
 ```bash
-python -m public_mtts_generator.v2.static.generate_candidates \
+if test -n "$(git status --porcelain)"; then
+  echo "working tree must be clean" >&2
+  exit 1
+fi
+COMMIT=$(git rev-parse --short=8 HEAD)
+RUN_DATE=$(date +%Y%m%d)
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python \
+  -m public_mtts_generator.v2.static.generate_candidates \
   --dataset-root recruit=/private/tmp/nanobot-benchmark-data/recruit/raw \
   --dataset-root bdg2=/private/tmp/nanobot-benchmark-data/bdg2/raw \
   --dataset-root rel_stack=/private/tmp/nanobot-benchmark-data/rel_stack/db \
+  --dataset-root walmart=/private/tmp/nanobot-benchmark-data/walmart/official/raw \
   --per-operator 5 \
   --context-timeout-seconds 600 \
-  --output-root /private/tmp/public_mtts_static30_<timestamp>
+  --output-root "/private/tmp/public_mtts_static40_internal_${COMMIT}_${RUN_DATE}"
 ```
 
-Pipeline 会完整扫描 48 个 contexts，再按
+Pipeline 会完整扫描 59 个 contexts，再按
 `winner_margin DESC,candidate_count DESC,canonical_context_key ASC` 排名，不能在
-找到五条后提前停止。Recruit 的 pool 标记为 `enumerated_recipe_pool`；BDG2 与
-rel-stack 明确标记为 `frozen_calibrated_anchor_pool`，不声称 exhaustive mining。
+找到五条后提前停止。Recruit 的 pool 标记为 `enumerated_recipe_pool`；BDG2、
+rel-stack 与 Walmart 明确标记为 `frozen_calibrated_anchor_pool`，不声称 exhaustive
+mining。
 每个 context 在独立 subprocess 中运行，timeout/rejection 不阻断后续扫描，且每条
 都会进入 `candidate_inventory.jsonl`。
 
@@ -59,9 +122,14 @@ source、operator、episode 与 task identity，用它检查 semantic regenerati
 - 每个 required role 缺失时，两个 executors 都拒绝；
 - CSV/Parquet deterministic row shuffle 后完整 `OracleRun` 不变；
 - family-specific global date shift 后 semantic answer inverse-normalize 回 base；
+- CSV date shift 仅对整列严格匹配 `YYYY-MM-DD` 或 `YYYY-MM-DD HH:MM:SS`
+  使用 byte-equivalent vectorized formatting；naive `T`、fractional seconds 与
+  `Z` suffix 保留 scalar fallback，blank 与 numeric timezone offset 显式拒绝，且仍
+  执行 physical forward/inverse roundtrip；
 - 再反向 shift 后完整 answer、winner/runner、margin 与 relation hash 全部恢复。
 
-输出固定为 30 条 base、60 条 variants，并将两者分开写入四个 JSONL：
+`per_operator=5` 时输出固定为 40 条 base、80 条 variants，并将两者分开写入四个
+JSONL：
 
 ```text
 agent_tasks.jsonl

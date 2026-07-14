@@ -16,7 +16,7 @@
 
 - Public benchmark bootstrap：支持 TS-Skill、TimeSeriesExam、TableBench、BIRD-INTERACT Lite、Exathlon、PetShop 的本地下载、规范化、pool build 和 stratified baseline plan。
 - Public MTTS generator：支持从本地 M5 / Favorita / Olist CSV 生成 program-first multi-table temporal tasks，并作为 `public_mtts` 接入 hybrid pool；是否够难由独立 no-skill calibration 决定，不由 generator 自称。
-- Public MTTS Generator v2/v2.1：保留 M5/Favorita/Olist pilots；当前 static 主线从 Recruit、BDG2、rel-stack 的 6 个 temporal families 生成 30 条 base + 60 variants，以 Pandas + DuckDB dual oracle、metamorphic roundtrip 和 table-necessity checks 保证 gold validity；ordered checkpoints 只进入 evaluator-only gold。
+- Public MTTS Generator v2/v2.1：保留 M5/Favorita/Olist pilots；当前 static 主线从 Recruit、BDG2、rel-stack、Walmart 的 8 个 temporal families 生成 40 条 base + 80 variants，以 Pandas + DuckDB dual oracle、metamorphic roundtrip 和 table-necessity checks 保证 gold validity；ordered checkpoints 只进入 evaluator-only gold。
 - Hybrid benchmark pool：把 public source 和后续生成的 `private_telecom` benchmark 合并到统一 schema。
 - Baseline runner：可用 `nanobot agent` 跑固定 task slice，使用 manifest-bound lineage 和每题独立 workspace/session，也支持按 `source`、`track`、`ids`、`limit` 过滤。
 - Deterministic evaluator：提供 `numeric`、`raw_json`、`ranked_list`、`interval`、`sql`、`free_form` 等 contract-level scoring 或 `needs_review` 标记。
@@ -515,18 +515,81 @@ proof；完整结果见
 `docs/superpowers/specs/2026-07-10-verifier-guided-mtts-pilot-calibration.md`。
 
 Generator v2.1 的当前主线是新的 static hard-task miner：Recruit、BDG2、
-rel-stack 三个 datasets，各两个 temporal operator，共六个 families。它完整扫描
-48 个 contexts 后统一排名，目标生成 30 个 base tasks（每 family 5 条）和 60 个
-metamorphic variants：
+rel-stack、Walmart 四个 datasets，共八个 families。BDG2 新增
+`bdg2_weather_shock_recovery_cascade`，因此它有三个 temporal operators；pipeline
+加上 Walmart 的 `walmart_markdown_delayed_rebound_cascade` 后，完整扫描 59 个
+contexts 再统一排名，目标生成 40 个 base tasks（每 family 5 条）和 80 个
+metamorphic variants。Walmart 使用 `frozen_calibrated_anchor_pool`，gold 由 exact
+Pandas primary 与 independent DuckDB oracle 计算。
+
+Walmart 首轮 5 题 human audit 发现 visible prompt 曾把内部 `integer cents/mills`
+表示和 source currency output 混在一起；agent 因此可合理地返回放大 `1000x`
+的 mills。该批首跑只用于 timeout/trajectory diagnosis，不进入 stable-hard
+admission。当前 contract 已明确：formula、threshold、rank value 与最终
+`delayed_rebound` 不再混用 internal scale：Stage 1 使用显示出来的 derived
+intensity scale，Stage 2 的 formula、`500.0` margin 与最终 output 使用 source
+currency units；cents/mills 仅用于内部 exact arithmetic，输出为
+`integer_mills / 1000`。修复后必须重新生成 manifest-bound artifact 并重跑
+baseline。
+
+Walmart 当前 `source status` 是 `authenticated_kaggle / internal_only`。Production
+trust root 是 authenticated Kaggle Download All：user attestation 已 capture，五个
+download components 均有 frozen SHA256，official `train/features/stores` bytes 匹配
+`WALMART_RAW_SHA256`；三个 core raw files 也与 independent Europe PMC mirror
+byte-identical，但该 mirror 只提供 corroborating evidence，不是 production trust
+root。这组 evidence 不是 Kaggle cryptographic signature。当前 source manifest 仍是
+`rules_capture=null`，且
+`redistribution_status=internal_only_do_not_commit_raw_or_materialized_rows`。
+
+当前 `allowed now`：
+
+- internal generation；
+- human gold audit；
+- no-skill hardness mining。
+
+当前 `not allowed now`：
+
+- formal/headline claim；
+- public release of raw data、materialized rows 或 generated tasks；
+- publication provenance promotion。
+
+Promotion 前还需完成下面的 checklist；它描述 release review，不是新增 code gate：
+
+1. capture competition rules/license page 或 export，并记录 URL、timestamp、SHA256；
+2. populate `rules_capture`，完成 redistribution review；
+3. 从 clean commit regenerate，并重复 dual-oracle、metamorphic、human audit；
+4. 完成以上步骤后，才 review formal/headline/public-release status。
+
+Recovery family 在五个 frozen 84-day anchors 上先选 weather shock 和 impacted
+`primaryspaceusage`，再以真正的 first-hitting time 查找首次连续两天回到
+building-specific half-acute threshold 的 `recovery_lag_days`。五个 anchors 是
+`Panther 2016-11-14`、`Panther 2017-08-07`、`Fox 2017-09-11`、
+`Peacock 2017-10-02`、`Fox 2017-04-24`。Agent 只返回 compact 五字段 JSON：
+`shock_date`、`primaryspaceusage`、`building_id`、`recovery_lag_days`、
+`recovery_burden`；完整 trajectory 和 selection evidence 留在 evaluator-only gold。
+
+从 clean commit 生成 internal static40。Required acceptance counts 是 8 families、
+40 base tasks、80 metamorphic tasks、40/40 base dual-oracle、80/80 variant
+dual-oracle、120/120 correct-answer scorer、480/480 invalid scorer mutations rejected
+和 150/150 logical required-role deletions rejected；同时必须保持
+`automated_validity_pass=true`、`publishable=false`、`git.dirty=false`：
 
 ```bash
-python -m public_mtts_generator.v2.static.generate_candidates \
+if test -n "$(git status --porcelain)"; then
+  echo "working tree must be clean" >&2
+  exit 1
+fi
+COMMIT=$(git rev-parse --short=8 HEAD)
+RUN_DATE=$(date +%Y%m%d)
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python \
+  -m public_mtts_generator.v2.static.generate_candidates \
   --dataset-root recruit=/private/tmp/nanobot-benchmark-data/recruit/raw \
   --dataset-root bdg2=/private/tmp/nanobot-benchmark-data/bdg2/raw \
   --dataset-root rel_stack=/private/tmp/nanobot-benchmark-data/rel_stack/db \
+  --dataset-root walmart=/private/tmp/nanobot-benchmark-data/walmart/official/raw \
   --per-operator 5 \
   --context-timeout-seconds 600 \
-  --output-root /private/tmp/public_mtts_static30_<timestamp>
+  --output-root "/private/tmp/public_mtts_static40_internal_${COMMIT}_${RUN_DATE}"
 ```
 
 该 pipeline 使用 per-context subprocess timeout、Pandas/DuckDB independent
@@ -534,16 +597,44 @@ full-relation oracle、每个 required role 的 missing-file rejection、CSV/Par
 row-order invariance、family-specific global time shift 与 exact roundtrip。完整失败
 诊断写入 `candidate_inventory.jsonl`；base 与 variants 分开写入四个 JSONL，避免
 baseline 默认混入 metamorphic duplicates。Recruit 的 context pool 是
-`enumerated_recipe_pool`，BDG2/rel-stack 是明确标注的
+`enumerated_recipe_pool`，BDG2/rel-stack/Walmart 是明确标注的
 `frozen_calibrated_anchor_pool`，不把 calibrated anchors 伪装成 exhaustive mining。
 Gold-validity 自动通过后仍需跑 no-skill baseline 和三次 stable-hard admission；
-不能直接把 30 条都当成 hard set。详细 contract 与 artifact 说明见
+不能直接把 40 条都当成 hard set。详细 contract 与 artifact 说明见
 `public_mtts_generator/v2/README.md`。
+
+CSV `date_shift` 对整列严格匹配 `YYYY-MM-DD` 或
+`YYYY-MM-DD HH:MM:SS` 时使用 vectorized formatter；其他 timestamp 形式仍走
+原 scalar formatter。当前 contract 支持 naive `T` separator、fractional seconds
+和 `Z` suffix；blank timestamp 与 numeric timezone offset 会显式拒绝，避免静默改写。
+这个优化只替换等价字符串生成，不跳过 physical forward shift、inverse roundtrip
+或 dual-oracle validation；regression tests 固定 fast path、mixed-format fallback
+与 exact byte roundtrip。
+
 首轮使用 `hybrid_benchmark.scripts.select_stable_hard repeat-queue` 排除
 pass、runner/provider 和 contract-only failures；三次 fresh baseline 后使用
 `select` 子命令核对 manifest/evaluator/task/input/model/config/prompt/skill
 lineage，再执行 dataset、family、failure type 和 `semantic_episode_key`
 diversity constraints。完整命令见 `hybrid_benchmark/README.md`。
+
+### Generator v2.1 分层题库交付包
+
+2026-07-13 的 review package 位于
+`deliverables/public_mtts_v21_task_library/`。它把当前 48 条已运行题目整理为
+`14 stable-hard + 2 near-stable + 2 budget-hard + 3 contract-stress + 27 easy-control`，
+并提供完整 catalog、29 条默认 starter suite、agent-facing tasks、evaluator-only gold、
+紧凑 baseline evidence、human audit checklist、SHA256 manifest、离线 HTML 审计页和
+同事机器的一键 `verify → run → evaluate → summarize` 入口。拿到合规传递的 runtime
+data bundle 后，运行 `deliverables/public_mtts_v21_task_library/run.sh` 即可；默认跑
+29 条 starter suite，也支持 `--suite full` 跑全部 48 条。HTML 审计页逐题展示 exact
+gold answer、每次 baseline final output、逐字段 scorer failure 和判错原因；这些
+evaluator-only 内容不得放入 Agent workspace 或 prompt。
+
+strict portfolio 已按预先声明的 `max 4 tasks per family` 达到 12/12；48/48 已完成
+Codex model-assisted expert audit。它仍不能冒充 independent human annotation，且在
+dataset redistribution review 完成前不能称为 final publishable benchmark。辅助 tracks 必须单独报告，不能和
+reasoning stable-hard 合并成 headline pass/fail。完整口径与验收命令见
+`deliverables/public_mtts_v21_task_library/README.md`。
 
 直接运行这个 pilot 时，`input_files` 相对于 pilot directory，因此 runner 必须显式传 `--input-root`：
 
@@ -660,7 +751,7 @@ python3 -m public_mtts_generator.hard_candidates \
   --run-label public_mtts_batch
 ```
 
-这个 builder 会读取每条 task 的 bounded source-shaped tables / `task_metadata.json`，先按 source join graph 复算 `gold_answer`，再输出 `harness_clean`、`gold_recomputed_from_bounded_input`、`failure_attribution`、`score_failure_type`、`score_failure_types`、`hard_task_candidate` 和 `skill_optimization_candidate`。如果要合并多批结果，给 `--results` 和 `--scores` 传入同样数量、同样顺序的多个路径。`hard_task_candidate` 不只包含 strict score fail；如果 baseline 答对但耗时接近 timeout，也会以 `agent_framework_slow_success_after_data_access` 归因保留。`missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted` 这类 runner / agent control failures 会单独归因；scorer failures 会细分为 `agent_framework_schema_mismatch`、`agent_framework_numeric_mismatch`、`agent_framework_temporal_window_mismatch`、`agent_framework_evidence_table_mismatch`、`agent_framework_evidence_column_mismatch`。
+这个 builder 会读取每条 task 的 bounded source-shaped tables / `task_metadata.json`，先按 source join graph 复算 `gold_answer`，再输出 `harness_clean`、`gold_recomputed_from_bounded_input`、`failure_attribution`、`score_failure_type`、`score_failure_types`、`budget_timeout_diagnostic_candidate`、`hard_task_candidate` 和 `skill_optimization_candidate`。如果要合并多批结果，给 `--results` 和 `--scores` 传入同样数量、同样顺序的多个路径。`hard_task_candidate` 不只包含 strict score fail；如果 baseline 答对但耗时接近 timeout，也会以 `agent_framework_slow_success_after_data_access` 归因保留。timeout 只有在 `timeout_diagnostics.classification=timeout_with_observable_trajectory` 时才标成 `budget_timeout_diagnostic_candidate=true`；它仍不会直接晋级 hard/skill candidate，必须经过重复运行、control health 与 stall attribution。无可见 trajectory 的 timeout 归为 `inconclusive_timeout_without_observable_trajectory`；缺少新 diagnostics 的 legacy result 归为 `inconclusive_timeout_unclassified`。`missing_final_answer`、`empty_final_response`、`empty_content_length_exhausted` 这类 runner / agent control failures 会单独归因；scorer failures 会细分为 `agent_framework_schema_mismatch`、`agent_framework_numeric_mismatch`、`agent_framework_temporal_window_mismatch`、`agent_framework_evidence_table_mismatch`、`agent_framework_evidence_column_mismatch`。
 
 hard-task candidate artifact 是筛选索引，不展开完整题面和答案。完整 `question`、`input_files`、`gold_answer` 仍在 canonical pool：
 
@@ -789,10 +880,12 @@ python3 -m hybrid_benchmark.scripts.run_nanobot_pool \
   --ids "$IDS" \
   --timeout-s 300 \
   --incremental \
-  --parallel-workers 3
+  --parallel-workers 5
 ```
 
 `--incremental` 会在每条 task 结束后立刻 append 到 `--out`，避免长跑中断后丢掉已完成结果。无论 `--parallel-workers` 是 1 还是更大，每题都使用 `<workspace>/runs/<run_id>/tasks/<hashed-task-slug>/` 和独立 session；这是 directory/session isolation，不是 OS sandbox。
+
+项目约定：独立 task 的 baseline、repeat 和 skill comparison 默认使用 `--parallel-workers 5`。同一 run 启动后不允许中途改并发；如因 provider/API capacity、quota 或 transport 异常降并发，必须新建 run lineage 并在报告中记录原因。
 
 中断后重跑同一命令并追加 `--resume`。Resume 不再只是看到相同 `task_id` 就跳过：runner 会重算 task/input/config/prompt/card/evaluator lineage，只有与既有 `experiment_manifest.json` identity 完全一致时才继续；任何 drift 都 fail fast。新的 run 必须使用新的 `--run-id`、manifest、results 和 workspace namespace。
 
@@ -852,6 +945,14 @@ Summary 会报告：
 - runner failure examples
 
 它是 harness-level report，不会重新解释 domain correctness，也不会在报告里加入 source-specific 解题提示。
+
+`timeout` 仍然是固定 wall-clock budget 下的 end-to-end failure，但不再被当成单一
+causal label。runner 会附加 content-free `timeout_diagnostics`：
+`timeout_with_observable_trajectory` 表示已有 checkpoint、assistant/tool rows 或
+logged tool calls；`timeout_without_observable_trajectory` 只表示当前日志没有可见
+trajectory，不能据此断言模型没有在 hidden generation 或 provider stream 中工作。
+前者可以进入单独的 repeated budget-hard diagnosis；后者以及 mixed
+timeout/success 只能算 unstable/inconclusive，不进入 reasoning stable-hard。
 
 对于 `raw_json` tasks，`evaluate_results` 会拒绝 `NaN` / `Infinity` 等 non-finite JSON，并在 parse 成功后收集全部 applicable component：`schema`、`selection`、`numeric`、`temporal`、`evidence`、`causal`。默认保持 path-strict mode：缺少 strict path、数值超出 tolerance、窗口不匹配或 evidence 缺项都会记为 `fail`。`failure_type` 保留 primary compatibility label；`failure_types`、`failures` 和 `components` 是完整诊断 source of truth，不再在第一个 component failure 后停止。
 

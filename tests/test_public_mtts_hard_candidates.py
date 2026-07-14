@@ -361,6 +361,10 @@ def test_build_candidates_classifies_timeout_and_score_fail(tmp_path: Path) -> N
             "timeout_s": 300,
             "stdout": "read benchmark_input/public_mtts_favorita_0001/observations.csv",
             "stderr": "",
+            "timeout_diagnostics": {
+                "classification": "timeout_with_observable_trajectory",
+                "last_observable_phase": "agent_tool_loop",
+            },
         },
         {
             "task_id": "public_mtts:favorita_0002",
@@ -401,10 +405,129 @@ def test_build_candidates_classifies_timeout_and_score_fail(tmp_path: Path) -> N
     ]
     assert {row["harness_clean"] for row in candidates} == {True}
     assert {row["gold_recomputed_from_bounded_input"] for row in candidates} == {True}
-    assert candidates[0]["failure_attribution"] == "agent_framework_timeout_after_data_access"
+    assert (
+        candidates[0]["failure_attribution"]
+        == "agent_framework_timeout_with_observable_trajectory"
+    )
     assert candidates[1]["failure_attribution"] == "agent_framework_numeric_mismatch"
     assert candidates[1]["score_failure_type"] == "numeric_mismatch"
-    assert {row["hard_task_candidate"] for row in candidates} == {True}
+    assert candidates[0]["budget_timeout_diagnostic_candidate"] is True
+    assert candidates[0]["hard_task_candidate"] is False
+    assert candidates[0]["skill_optimization_candidate"] is False
+    assert candidates[1]["budget_timeout_diagnostic_candidate"] is False
+    assert candidates[1]["hard_task_candidate"] is True
+    assert candidates[1]["skill_optimization_candidate"] is True
+
+
+def test_build_candidates_does_not_promote_unobserved_timeout(tmp_path: Path) -> None:
+    task = _promotion_task(
+        tmp_path, "public_mtts:favorita_unobserved", expected_uplift=1.5
+    )
+    result = {
+        "task_id": task["task_id"],
+        "source": "public_mtts",
+        "run_status": "failed",
+        "run_error": "timeout",
+        "duration_s": 300.0,
+        "timeout_s": 300,
+        "stdout": "",
+        "stderr": "",
+        "timeout_diagnostics": {
+            "classification": "timeout_without_observable_trajectory",
+            "last_observable_phase": "initial_model_response_pending",
+        },
+    }
+    score = {
+        "task_id": task["task_id"],
+        "status": "fail",
+        "reason": "runner failed: timeout",
+    }
+
+    candidate = build_candidates(
+        tasks=[task],
+        results=[result],
+        scores=[score],
+        baseline_config="config.json",
+        parallel_workers=1,
+    )[0]
+
+    assert candidate["harness_clean"] is True
+    assert candidate["hard_task_candidate"] is False
+    assert candidate["skill_optimization_candidate"] is False
+    assert candidate["budget_timeout_diagnostic_candidate"] is False
+    assert (
+        candidate["failure_attribution"]
+        == "inconclusive_timeout_without_observable_trajectory"
+    )
+
+
+def test_build_candidates_keeps_legacy_timeout_unclassified(tmp_path: Path) -> None:
+    task = _promotion_task(
+        tmp_path, "public_mtts:favorita_legacy_timeout", expected_uplift=1.5
+    )
+    result = {
+        "task_id": task["task_id"],
+        "source": "public_mtts",
+        "run_status": "failed",
+        "run_error": "timeout",
+        "duration_s": 300.0,
+        "timeout_s": 300,
+        "stdout": "",
+        "stderr": "",
+    }
+    score = {
+        "task_id": task["task_id"],
+        "status": "fail",
+        "reason": "runner failed: timeout",
+    }
+
+    candidate = build_candidates(
+        tasks=[task],
+        results=[result],
+        scores=[score],
+        baseline_config="config.json",
+        parallel_workers=1,
+    )[0]
+
+    assert candidate["failure_attribution"] == "inconclusive_timeout_unclassified"
+    assert candidate["hard_task_candidate"] is False
+    assert candidate["budget_timeout_diagnostic_candidate"] is False
+
+
+def test_build_candidates_keeps_unknown_timeout_classification_unclassified(
+    tmp_path: Path,
+) -> None:
+    task = _promotion_task(
+        tmp_path, "public_mtts:favorita_future_timeout", expected_uplift=1.5
+    )
+    result = {
+        "task_id": task["task_id"],
+        "source": "public_mtts",
+        "run_status": "failed",
+        "run_error": "timeout",
+        "duration_s": 300.0,
+        "timeout_s": 300,
+        "stdout": "",
+        "stderr": "",
+        "timeout_diagnostics": {"classification": "future_timeout_class"},
+    }
+    score = {
+        "task_id": task["task_id"],
+        "status": "fail",
+        "reason": "runner failed: timeout",
+    }
+
+    candidate = build_candidates(
+        tasks=[task],
+        results=[result],
+        scores=[score],
+        baseline_config="config.json",
+        parallel_workers=1,
+    )[0]
+
+    assert candidate["failure_attribution"] == "inconclusive_timeout_unclassified"
+    assert candidate["hard_task_candidate"] is False
+    assert candidate["budget_timeout_diagnostic_candidate"] is False
 
 
 def test_build_candidates_classifies_missing_final_answer_separately(tmp_path: Path) -> None:

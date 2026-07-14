@@ -267,17 +267,23 @@ burden.
 
 ### 5.1 Source boundary
 
-Preferred source is the original Kaggle competition archive:
+The frozen internal source is an authenticated Kaggle Download All bundle for:
 
 ```text
 walmart-recruiting-store-sales-forecasting
 ```
 
-Only `train.csv`, `features.csv`, and `stores.csv` are required. The archive and
-each extracted file remain outside git and receive frozen SHA256 values in the
-source manifest and code trust constants. Competition license/redistribution terms
-must be recorded; generated benchmark artifacts may contain source-shaped slices,
-but the repository must not publish the raw archive.
+The external source manifest records the exact five downloaded component hashes
+and the exact extracted hashes for `train.csv`, `features.csv`, and `stores.csv`.
+Only those three core tables are read or materialized by the generator. All source
+bytes remain outside git.
+
+The three core raw files are byte-identical to the independently obtained Europe
+PMC supplement; that mirror is corroborating evidence only, not the production
+trust root. Source authenticity is sufficient for internal generation, gold audit,
+and hardness mining. Competition rules/license capture and redistribution review
+remain incomplete, so raw data, materialized task rows, and
+formal/headline/public-release artifacts are not approved for publication.
 
 Natural joins are:
 
@@ -292,13 +298,17 @@ store size, finite sales, and matching `IsHoliday` values at the joined grain.
 
 ### 5.2 Fixed contexts and materialization
 
-The initial declared search windows are:
+The five fixed production search windows are:
 
 - `[2011-11-04, 2012-02-24)`;
-- `[2011-12-30, 2012-04-20)`;
+- `[2012-02-10, 2012-06-01)`;
 - `[2012-02-24, 2012-06-15)`;
-- `[2012-04-20, 2012-08-10)`;
+- `[2012-03-02, 2012-06-22)`;
 - `[2012-06-15, 2012-10-05)`.
+
+The one source-audit reserve is `[2012-03-23, 2012-07-13)`. It is accepted
+only when explicitly materialized for offline audit; it is not returned by the
+production or scan context inventory.
 
 Each bundle materializes a fixed horizon:
 
@@ -307,16 +317,15 @@ Each bundle materializes a fixed horizon:
 ```
 
 It includes every store and department row in that horizon, not only later
-eligible or winning entities. If fewer than five windows survive production gates,
-the adapter may scan predeclared reserve windows on the same weekly grid, but it may
-not derive new windows from baseline failures or winner identities.
+eligible or winning entities. The adapter may not derive new windows from baseline
+failures or winner identities.
 
 ### 5.3 Stage 1: markdown acceleration
 
 For each `Store,Date` in the declared event window, exact self-join the feature row
 at `Date - 28 days`. All five `MarkDown1..5` values at both dates must be finite,
 non-null, and non-negative; missing values are never zero-filled. Join store size
-and define, rounded to 12 decimals:
+and define:
 
 ```text
 markdown_total(t) = sum(MarkDown1..5 at t)
@@ -333,15 +342,14 @@ Date ASC,
 Store ASC
 ```
 
-The winning delta must be positive. A fixed minimum winner margin will be frozen
-from source-only calibration before any Agent run; if no robust margin supports
-five contexts, the family fails closed.
+The winning delta must be positive and the top-two margin must be at least
+`10.0`.
 
 ### 5.4 Stage 2: delayed department rebound
 
 Only after Stage 1 freezes the winning `Store,Date`, join department sales. Each
 department requires exact observations at `t`, `t+7d`, `t+14d`, and `t+21d`.
-Define, rounded to 12 decimals:
+Define:
 
 ```text
 delayed_rebound =
@@ -356,8 +364,36 @@ delayed_rebound DESC,
 Dept ASC
 ```
 
-The winning rebound must be positive. A source-calibrated, baseline-independent
-top-two margin is required.
+The winning rebound must be positive and the top-two margin must be at least
+`500.0`.
+
+All ranking and relation hashing use exact scaled-integer arithmetic rather than
+binary floats:
+
+```text
+money source text        Decimal with 0, 1, or 2 fractional digits
+money internal value     signed integer cents
+Stage-1 numerator        10 * (current_markdown_cents - prior_markdown_cents)
+Stage-1 rank             half-even(numerator / Size, 12), stored as scaled int
+Stage-1 hash text        exactly 12 fractional digits
+Stage-2 cents numerator  late14 + late21 - current - next7
+Stage-2 rank             cents numerator * 5, stored as integer mills
+Stage-2 hash text        exactly 3 fractional digits
+```
+
+The visible task contract keeps those internal scales separate from displayed
+units. Stage 1 uses the derived `1000 * currency_delta / Size` intensity scale
+and a `10.0` margin on that scale. Stage 2, its `500.0` margin, and the visible
+`delayed_rebound` use original source currency units; the output is
+`integer_mills / 1000`. Integer cents/mills are exact implementation
+representations only. This boundary must be stated explicitly so a unit
+conversion is not mistaken for temporal reasoning difficulty.
+
+The binding Store 22 / Dept 5 mean-difference regression is:
+
+```text
+(29568.25 + 21220.24 - 18452.40 - 18404.38) / 2 = 6965.855
+```
 
 Visible output:
 

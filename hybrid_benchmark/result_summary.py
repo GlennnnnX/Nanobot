@@ -127,6 +127,17 @@ def build_result_summary_markdown(
         str(result.get("run_status") or "unknown") for result in results
     )
     run_error_counts = Counter(str(result.get("run_error") or "") for result in results)
+    timeout_diagnostic_counts = Counter()
+    for result in results:
+        if result.get("run_error") != "timeout":
+            continue
+        diagnostics = result.get("timeout_diagnostics")
+        classification = (
+            diagnostics.get("classification")
+            if isinstance(diagnostics, dict)
+            else None
+        )
+        timeout_diagnostic_counts[str(classification or "timeout_unclassified")] += 1
     score_counts = Counter(str(score.get("status") or "unknown") for score in scores)
 
     headline_results = (
@@ -182,6 +193,12 @@ def build_result_summary_markdown(
     lines.extend(
         _table("All-Source Run Error Counts", sorted(run_error_counts.items()))
     )
+    lines.extend(
+        _table(
+            "All-Source Timeout Diagnostic Counts",
+            sorted(timeout_diagnostic_counts.items()),
+        )
+    )
     lines.extend(_table("All-Source Score Counts", sorted(score_counts.items())))
     lines.extend(_run_matrix("All-Source Run Matrix", results, score_by_id))
     lines.extend(_run_matrix("Headline-Only Run Matrix", headline_results, score_by_id))
@@ -206,12 +223,24 @@ def build_result_summary_markdown(
         for result in failing_rows:
             task_id = str(result.get("task_id"))
             score = score_by_id.get(task_id, {})
+            diagnostics = result.get("timeout_diagnostics")
+            timeout_suffix = ""
+            if isinstance(diagnostics, dict):
+                timeout_suffix = (
+                    " timeout_class=`{classification}` timeout_phase=`{phase}` timeout_attribution=`{attribution}`".format(
+                        classification=diagnostics.get("classification") or "unknown",
+                        phase=diagnostics.get("last_observable_phase") or "unknown",
+                        attribution=diagnostics.get("likely_timeout_attribution")
+                        or "unknown",
+                    )
+                )
             lines.append(
-                "- `{task_id}` source=`{source}` run_error=`{run_error}` score=`{score}` reason={reason}".format(
+                "- `{task_id}` source=`{source}` run_error=`{run_error}` score=`{score}`{timeout_suffix} reason={reason}".format(
                     task_id=task_id,
                     source=result.get("source", "unknown"),
                     run_error=result.get("run_error") or "",
                     score=score.get("status", "missing"),
+                    timeout_suffix=timeout_suffix,
                     reason=score.get("reason", ""),
                 )
             )

@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Track steps with the checkbox syntax below.
 
-**Goal:** Add five episode-diverse `walmart_markdown_delayed_rebound_cascade` tasks with independent exact-cent Pandas/DuckDB gold, full two-stage relation hashing, and two metamorphic variants per task, then generate an `internal_provisional` artifact suitable for no-skill hardness mining.
+**Goal:** Add five episode-diverse `walmart_markdown_delayed_rebound_cascade` tasks with independent exact-cent Pandas/DuckDB gold, full two-stage relation hashing, and two metamorphic variants per task, then generate an `authenticated_kaggle / internal_only` artifact suitable for no-skill hardness mining.
 
-**Architecture:** Add one Walmart adapter, operator module, and oracle module to the existing registry-driven static stack. The adapter verifies the provisional Europe PMC source through the existing adjacent `source_manifest.json` plus hardcoded archive/raw hashes. Pandas and DuckDB independently construct and rank exact integer relations; only pure decimal formatting and canonical relation serialization are shared.
+**Architecture:** Add one Walmart adapter, operator module, and oracle module to the existing registry-driven static stack. The adapter verifies the authenticated Kaggle Download All components and extracted core raw files through the adjacent `source_manifest.json` plus hardcoded component/raw SHA256 values. The byte-identical Europe PMC copy is corroborating evidence only and is not the production trust root. Pandas and DuckDB independently construct and rank exact integer relations; only pure decimal formatting and canonical relation serialization are shared.
 
 **Tech Stack:** Python 3.14, Pandas 3, DuckDB 1.5, `Decimal`, integer cents/mills, pytest, strict JSONL, SHA256.
 
@@ -21,13 +21,14 @@
   Store 22 / Dept 5 is the 2x-error guard: `(29568.25 + 21220.24 - 18452.40 - 18404.38) / 2 = 6965.855`.
 - Parse `MarkDown1..5` and `Weekly_Sales` from text as exact cents; parse `Size` as a positive integer. Never rank or hash binary floats.
 - Stage 1 ranks a signed integer scaled to 12 decimals. Stage 2 ranks signed integer mills. Convert to a JSON number only after exact selection and relation hashing.
+- In the visible question, Stage 1 uses the displayed derived `1000 * currency_delta / Size` intensity scale and its `10.0` margin. Stage 2, its `500.0` margin, and returned `delayed_rebound` use source currency units; integer cents/mills are internal exact representations only and the output is `integer_mills / 1000`.
 - Both oracles independently read source-shaped files, validate values, construct joins/candidates, apply gates, and select winners. Shared code is limited to pure integer-to-decimal formatting and canonical serialization.
 - Each task has three physical tables and the two substantive joins `features.Store = stores.Store` and `train.(Store,Date) = features.(Store,Date)`.
 - The visible answer has exactly four fields: `event_date`, `store`, `dept`, `delayed_rebound`.
 - The full Stage-1 relation and one Stage-2 department relation for every Stage-1 key, including empty groups, are evaluator-only.
 - The five production contexts are fixed from source-only calibration. The reserve is audited but is not automatically scanned or selected.
 - Raw source, source manifest, materialized bundles, generated tasks, and audits remain under `/private/tmp`; no Walmart data is added to git.
-- Europe PMC data is allowed for internal candidate generation and subsequent no-skill stable-hard mining. It is not evidence for formal/headline/public release.
+- Authenticated Kaggle bytes are approved for internal generation, human gold audit, and no-skill hardness mining. Because `rules_capture` is still null and redistribution review is incomplete, they are not yet approved for formal/headline/public release.
 - Do not modify `static.contracts`, existing dataset adapters, `static.artifacts`, hybrid benchmark scoring, or any skill/profile/prompt intervention.
 
 ## Exact Numeric Contract
@@ -85,8 +86,11 @@ Before code, replace the preliminary Walmart windows with the five episode-diver
 production contexts and one reserve from the calibration evidence. Freeze the
 Stage-1 margin `>=10.0`, Stage-2 margin `>=500.0`, exact-cent/scaled-integer
 numeric contract, and the Store-22 mean-difference guard `6965.855`. State that
-Europe PMC is an `internal_provisional` source usable for internal hardness
-mining but not yet a formal/headline/public-release source. Do not change the
+the production source is the authenticated Kaggle Download All bundle with
+frozen component and raw hashes. Record that the Europe PMC supplement is only
+a byte-identical corroborating mirror. Source authenticity is sufficient for
+internal mining; formal/headline/public-release promotion remains pending
+competition rules/license capture and redistribution review. Do not change the
 already approved BDG2 section.
 
 - [ ] **Step 1: Write adapter RED tests**
@@ -94,10 +98,13 @@ already approved BDG2 section.
 Freeze these constants and contexts:
 
 ```python
-WALMART_PROVISIONAL_ARCHIVE_SHA256 = (
-    "225bb584da957e76f4df4b28e647e47ea4632ec4284ad85fcfc4c2848028c8f1"
-)
-WALMART_PROVISIONAL_ARCHIVE_NAME = "peerj-cs-10-2503-s001.zip"
+WALMART_OFFICIAL_COMPONENT_SHA256 = {
+    "features.csv.zip": "8b54e6b20da0d1217fe731f37ad8b45656865877fb7b8671d5c792ce3e3f9403",
+    "sampleSubmission.csv.zip": "ed74026bec7fc83e4ca3d0dc534f6a4896e3b9b69b0e5763025429d0837ed7a4",
+    "stores.csv": "88d146882923f04c85a24e0e0260a06ec09a173f3fb976a41b77b0d6003044d3",
+    "test.csv.zip": "656b9285044fa1ac89d85d0a1f065377829518c25c5e589a1bd47ed4d43136fb",
+    "train.csv.zip": "21c9589eb7b33277b43a3d08877af599b12f772456dddb62f85acd5c2bfa5d34",
+}
 WALMART_RAW_SHA256 = {
     "train.csv": "65834f65a2ddccc85d8f4bf6544f73625be553f8ca5f8fdee976b9d0c900e95d",
     "features.csv": "56f4892cbfcd018afcb8703f8885bd520ef4bfdc4ee5d2f856cac6a1a3330de6",
@@ -113,19 +120,38 @@ WALMART_CONTEXTS = (
 WALMART_RESERVE_CONTEXT = _context("2012-03-23", "2012-07-13")
 ```
 
+Freeze physical-file identity in `source_hashes()` instead of merging the two
+basename maps. Its exact return value is:
+
+```python
+{
+    **{
+        f"archive/{name}": digest
+        for name, digest in WALMART_OFFICIAL_COMPONENT_SHA256.items()
+    },
+    **{f"raw/{name}": digest for name, digest in WALMART_RAW_SHA256.items()},
+}
+```
+
+This binds eight physical files and prevents sibling `archive/stores.csv` and
+`raw/stores.csv` from collapsing onto one `stores.csv` key. Existing
+`generate_candidates._source_hashes()` separately adds the ninth key,
+`source_manifest.json`.
+
 `_context` must add `horizon_start = window_start-28d` and `horizon_end = window_end+21d`. Assert `scan_contexts()` returns exactly the five production contexts; `materialize()` also accepts the reserve for offline audit.
 
-Create source-shaped fixture CSVs and an adjacent manifest. Assert hardcoded raw/archive hashes are the trust root, manifest status is `internal_provisional`, and cached `source_hashes()` cannot be changed by later manifest edits. Test mismatched archive/raw hashes, missing manifest, duplicate keys, non-Friday dates, unknown stores, missing train-feature keys, mismatched `IsHoliday`, invalid `Size`, malformed money, and undeclared contexts.
+Create source-shaped fixture CSVs under `fixture_root/raw`, five component files under `fixture_root/archive`, and `fixture_root/source_manifest.json`. Assert hardcoded raw/component hashes are the trust root, manifest status is `authenticated_kaggle`, and cached `source_hashes()` cannot be changed by later manifest edits. Test mismatched component/raw hashes, missing manifest, duplicate keys, non-Friday dates, unknown stores, missing train-feature keys, mismatched `IsHoliday`, invalid `Size`, malformed money, and undeclared contexts.
 
 Synthetic fixtures cannot match production hashes. Follow the existing BDG2
-test pattern with a `_trust_fixture()` helper: write a dummy archive named
-`WALMART_PROVISIONAL_ARCHIVE_NAME` and the manifest under `raw.parent`,
-monkeypatch the fixture archive/raw trust constants to their actual hashes, and
-rewrite the fixture manifest `archive.sha256` and exact `raw_files` map to the
-same hashes. After every semantic fixture mutation, `_trust_fixture()` performs
-both the constant refresh and manifest rewrite. Hash-tamper tests must
-deliberately skip both refresh operations. Add a separate literal regression that freezes
-the production archive name/hash and all three production raw hashes.
+test pattern with a `_trust_fixture()` helper: monkeypatch
+`WALMART_OFFICIAL_COMPONENT_SHA256` and `WALMART_RAW_SHA256` to the fixture
+bytes, then rewrite the manifest's exact `component_archives` and `raw_files`
+maps to the same hashes. After every semantic fixture mutation,
+`_trust_fixture()` performs both the constant refresh and manifest rewrite.
+Hash-tamper tests must deliberately skip both refresh operations. Add a separate
+literal regression that freezes all five official component hashes and all three
+production raw hashes. Only `train/features/stores` enter the generator;
+`test/sampleSubmission` exist solely to freeze complete Download All provenance.
 
 - [ ] **Step 2: Run adapter RED**
 
@@ -139,7 +165,7 @@ Expected: collection fails because `datasets.walmart` does not exist.
 
 - [ ] **Step 3: Implement adapter and fixed-horizon materialization**
 
-Follow the existing BDG2 manifest-discovery/hash-cache pattern, but require the Walmart manifest. Discover it only at `source_root/source_manifest.json` or `source_root.parent/source_manifest.json`. Validate exact `manifest_schema_version`, `dataset="walmart"`, `provenance_status="internal_provisional"`, archive basename/hash, and an exact three-key `raw_files` map equal to the code trust constants. Resolve the archive only as `source_root.parent / WALMART_PROVISIONAL_ARCHIVE_NAME`; reject arbitrary relative/absolute paths and path traversal. Compare the actual archive and raw bytes before caching. Read all CSV columns with `dtype=str, keep_default_na=False`, validate globally, and preserve money text when writing bundles.
+Follow the existing manifest-discovery/hash-cache pattern, but require the Walmart manifest. Discover it only at `source_root/source_manifest.json` or `source_root.parent/source_manifest.json`. Validate exact `manifest_schema_version`, `dataset="walmart"`, `provenance_status="authenticated_kaggle"`, `source_kind="kaggle_competition_download_all"`, `source_ref="walmart-recruiting-store-sales-forecasting"`, `authenticated_kaggle_download=true`, the exact five-key `component_archives` map, and the exact three-key `raw_files` map against code trust constants. Resolve component bytes only under `source_root.parent / "archive"` using hardcoded basenames; do not accept manifest-controlled paths. Compare all component and raw bytes before caching. Return path-qualified `archive/<basename>` and `raw/<basename>` keys so the two physical `stores.csv` files remain separately manifest-bound. Treat `download_attestation`, `mirror_equivalence`, and `rules_capture` as provenance metadata rather than a substitute for byte validation. Read all CSV columns with `dtype=str, keep_default_na=False`, validate globally, and preserve money text when writing bundles.
 
 Materialize exactly:
 
@@ -477,44 +503,62 @@ git commit -m "feat: wire Walmart static generation"
 **Files:**
 - Modify: `tests/public_mtts_generator/v2/static/test_walmart.py`
 - Modify only if a production context fails source-only gates: `public_mtts_generator/v2/static/datasets/walmart.py`
-- Runtime only: `/private/tmp/nanobot-benchmark-data/walmart/discovery/source_manifest.json`
+- Runtime only: `/private/tmp/nanobot-benchmark-data/walmart/official/source_manifest.json`
 - Runtime only: `/private/tmp/walmart_dual_oracle_audit.json`
 
 **Interfaces:**
-- Consumes `/private/tmp/nanobot-benchmark-data/walmart/discovery/raw`.
+- Receives `/private/tmp/nanobot-benchmark-data/walmart/official/raw` as
+  `source_root` and consumes the complete frozen package consisting of sibling
+  `archive/`, `raw/`, and `source_manifest.json`.
 - Produces six source-only dual-oracle summaries (five production plus reserve) and hardcoded real-data gold regressions.
 
 - [ ] **Step 1: Verify RED before adding the real regression**
 
 ```bash
-WALMART_REAL_DATA_ROOT=/private/tmp/nanobot-benchmark-data/walmart/discovery/raw \
+WALMART_REAL_DATA_ROOT=/private/tmp/nanobot-benchmark-data/walmart/official/raw \
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q \
   tests/public_mtts_generator/v2/static/test_walmart.py::test_walmart_real_calibrated_contexts
 ```
 
 Expected: the node is not found.
 
-- [ ] **Step 2: Create the external provisional manifest**
+- [ ] **Step 2: Verify the frozen authenticated Kaggle source manifest**
 
-Create `/private/tmp/nanobot-benchmark-data/walmart/discovery/source_manifest.json` with:
+Verify `/private/tmp/nanobot-benchmark-data/walmart/official/source_manifest.json`
+against the hardcoded five-component and three-raw-file hashes. Also verify that
+the `features.csv.zip` and `train.csv.zip` members extract byte-identically to the
+frozen raw files and that direct `stores.csv` matches both maps. Require this
+boundary:
 
 ```json
 {
   "manifest_schema_version": "walmart_source_manifest_v1",
   "dataset": "walmart",
-  "provenance_status": "internal_provisional",
-  "source_kind": "europe_pmc_supplement",
-  "source_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC11622836/supplementaryFiles",
-  "archive": {"path": "peerj-cs-10-2503-s001.zip", "sha256": "225bb584da957e76f4df4b28e647e47ea4632ec4284ad85fcfc4c2848028c8f1"},
+  "provenance_status": "authenticated_kaggle",
+  "source_kind": "kaggle_competition_download_all",
+  "source_ref": "walmart-recruiting-store-sales-forecasting",
+  "authenticated_kaggle_download": true,
+  "component_archives": {
+    "features.csv.zip": "8b54e6b20da0d1217fe731f37ad8b45656865877fb7b8671d5c792ce3e3f9403",
+    "sampleSubmission.csv.zip": "ed74026bec7fc83e4ca3d0dc534f6a4896e3b9b69b0e5763025429d0837ed7a4",
+    "stores.csv": "88d146882923f04c85a24e0e0260a06ec09a173f3fb976a41b77b0d6003044d3",
+    "test.csv.zip": "656b9285044fa1ac89d85d0a1f065377829518c25c5e589a1bd47ed4d43136fb",
+    "train.csv.zip": "21c9589eb7b33277b43a3d08877af599b12f772456dddb62f85acd5c2bfa5d34"
+  },
   "raw_files": {
     "train.csv": "65834f65a2ddccc85d8f4bf6544f73625be553f8ca5f8fdee976b9d0c900e95d",
     "features.csv": "56f4892cbfcd018afcb8703f8885bd520ef4bfdc4ee5d2f856cac6a1a3330de6",
     "stores.csv": "88d146882923f04c85a24e0e0260a06ec09a173f3fb976a41b77b0d6003044d3"
   },
-  "competition_ref": "walmart-recruiting-store-sales-forecasting",
+  "rules_capture": null,
   "redistribution_status": "internal_only_do_not_commit_raw_or_materialized_rows"
 }
 ```
+
+The authenticated user attestation plus frozen byte hashes closes the source gap
+for internal mining; it is not a Kaggle cryptographic signature. Keep
+`rules_capture=null` and internal-only status until the rules/license and
+redistribution review are archived.
 
 - [ ] **Step 3: Run both oracles on five contexts plus reserve**
 
@@ -539,7 +583,7 @@ from public_mtts_generator.v2.static.oracles.walmart import (
 )
 from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
 
-root = Path("/private/tmp/nanobot-benchmark-data/walmart/discovery/raw")
+root = Path("/private/tmp/nanobot-benchmark-data/walmart/official/raw")
 adapter = WalmartAdapter(root)
 adapter.source_hashes()
 contexts = [
@@ -599,7 +643,7 @@ edit. Do not lower gates. Guard the external-data regression with the existing
 pattern so the ordinary full suite remains hermetic.
 
 ```bash
-WALMART_REAL_DATA_ROOT=/private/tmp/nanobot-benchmark-data/walmart/discovery/raw \
+WALMART_REAL_DATA_ROOT=/private/tmp/nanobot-benchmark-data/walmart/official/raw \
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q \
   tests/public_mtts_generator/v2/static/test_walmart.py \
   -k 'real_calibrated or dual_oracle'
@@ -630,21 +674,26 @@ Do not stage the external manifest or audit JSON.
 
 - [ ] **Step 1: Update docs surgically**
 
-Use Chinese workflow prose and English identifiers. Verify the tracked design already contains the five calibrated contexts, reserve, exact-cent contract, and mean-difference guard from Task 1. Update both READMEs with Walmart, `internal_provisional`, the command below, and these boundaries:
+Use Chinese workflow prose and English identifiers. Verify the tracked design already contains the five calibrated contexts, reserve, exact-cent contract, and mean-difference guard from Task 1. Update both READMEs with Walmart, `authenticated_kaggle / internal_only`, the command below, and these boundaries:
 
 ```text
 allowed now: internal generation, human gold audit, no-skill hardness mining
-not allowed now: formal/headline claim, public release of data/tasks, publication claim
+not allowed now: formal/headline claim, public release of data/tasks, publication provenance promotion
 ```
 
-Document this future promotion checklist without adding code gates:
+Document completed evidence:
 
-1. Download `walmart-recruiting-store-sales-forecasting` through authenticated Kaggle access.
-2. Verify official `train.csv`, `features.csv`, and `stores.csv` are byte-identical to `WALMART_RAW_SHA256`.
-3. Archive the competition rules/license and their hash.
-4. Record the official archive and rules hashes in the external source manifest.
-5. Regenerate from a clean commit and repeat dual-oracle/metamorphic/human audit.
-6. Only then review formal/headline/public-release status.
+1. Authenticated Kaggle Download All captured with user attestation.
+2. All five download components have frozen SHA256 values.
+3. Official `train/features/stores` bytes match `WALMART_RAW_SHA256`.
+4. Core raw files are byte-identical to the independent Europe PMC mirror.
+
+Document this remaining promotion checklist without adding code gates:
+
+1. Capture the competition rules/license page or export, URL, timestamp, and SHA256.
+2. Populate `rules_capture` and perform redistribution review.
+3. Regenerate from a clean commit and repeat dual-oracle/metamorphic/human audit.
+4. Only then review formal/headline/public-release status.
 
 - [ ] **Step 2: Run full GREEN verification and commit docs**
 
@@ -673,7 +722,7 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python \
   --dataset-root recruit=/private/tmp/nanobot-benchmark-data/recruit/raw \
   --dataset-root bdg2=/private/tmp/nanobot-benchmark-data/bdg2/raw \
   --dataset-root rel_stack=/private/tmp/nanobot-benchmark-data/rel_stack/db \
-  --dataset-root walmart=/private/tmp/nanobot-benchmark-data/walmart/discovery/raw \
+  --dataset-root walmart=/private/tmp/nanobot-benchmark-data/walmart/official/raw \
   --per-operator 5 \
   --context-timeout-seconds 600 \
   --output-root "/private/tmp/public_mtts_static40_internal_${COMMIT}_${RUN_DATE}"
@@ -707,7 +756,7 @@ git status --short
 git ls-files | rg '(^|/)(train|features|stores)\.csv$' || true
 ```
 
-Expected: clean tree and no Walmart data. Hand the five base task IDs and manifest to the mainline for a fresh no-skill baseline/repeat hardness study; provisional provenance does not block that internal mining step.
+Expected: clean tree and no Walmart data. Hand the five base task IDs and manifest to the mainline for a fresh no-skill baseline/repeat hardness study. Authenticated source provenance permits internal mining; unresolved rules/license capture still blocks formal/headline/public-release promotion.
 
 ## Final Review Checklist
 
@@ -717,4 +766,4 @@ Expected: clean tree and no Walmart data. Hand the five base task IDs and manife
 - Pandas/DuckDB independently agree on full relations, answers, keys, margins, and hashes.
 - Row shuffle and `+364d` shift pass through the existing metamorphic contract.
 - Five episode-diverse contexts remain fixed; reserve is source-audit-only unless explicitly promoted.
-- Internal no-skill hardness mining is allowed; formal/headline/public release remains a future evidence decision.
+- Authenticated Kaggle bytes permit internal no-skill hardness mining; formal/headline/public release remains blocked on rules/license capture and redistribution review.

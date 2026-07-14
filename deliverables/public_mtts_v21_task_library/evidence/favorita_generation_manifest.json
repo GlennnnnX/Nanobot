@@ -1,0 +1,144 @@
+{
+  "artifact_hashes": {
+    "README.md": "15d4c1b00b72e61625c0f4f8b223c18f7ff1cb0945d585b98a9137081c15c316",
+    "agent_tasks.jsonl": "5842b03f25a4f676e4c567b8647b7ea2c1c7f6bcec93d6b8067356fe48b2b84e",
+    "gold_key.jsonl": "e909ee96c392b48757117f9f89e1a26bf168e35f5fd3e2a4c695159832887f58",
+    "human_audit_checklist.csv": "0f5f213402c8b7770d5496f0ea16cb7b740aa1b51de166c1885265944fe05d41",
+    "metamorphic_agent_tasks.jsonl": "cbc05369509d7ac32529ebe7c081346e85d9df5a1f69796231e5c6c471a94c4d",
+    "metamorphic_gold_key.jsonl": "28f15a73ed053994f8ad652fc22c84ca99c8cfea71c7a5ef0d2a4d4eb16d6ce9",
+    "task_data_tree": "ce8a78cb0cd6a7f8e605ea87389341abc65ddc519ca238e1cf3d46d42509be1e",
+    "validation_report.json": "c9b7e2fe6c252a04dbb48b71422bee703237c1a9720821421dff471669891689"
+  },
+  "base_task_count": 8,
+  "context_policy": {
+    "favorita_store_pool_size": 6,
+    "fixed_horizon": true,
+    "gold_cropped_context": false,
+    "promotion_target_families": [
+      "BEVERAGES",
+      "GROCERY I"
+    ],
+    "ranking": "sha256(seed|family|canonical_context_key)"
+  },
+  "context_rejections": {
+    "favorita_promotion_transaction_cascade": [
+      "{'state': 'Manabi', 'store_type': 'C'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'El Oro', 'store_type': 'D'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Chimborazo', 'store_type': 'C'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Bolivar', 'store_type': 'C'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Santa Elena', 'store_type': 'D'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Santo Domingo de los Tsachilas', 'store_type': 'D'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Guayas', 'store_type': 'E'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Guayas', 'store_type': 'D'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Los Rios', 'store_type': 'C'}: ContextRejectedError: insufficient Stage 1 candidates: 1",
+      "{'state': 'Santo Domingo de los Tsachilas', 'store_type': 'C'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Pichincha', 'store_type': 'B'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Los Rios', 'store_type': 'B'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'El Oro', 'store_type': 'C'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Guayas', 'store_type': 'C'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Azuay', 'store_type': 'D'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Manabi', 'store_type': 'D'}: ContextRejectedError: insufficient Stage 1 candidates: 1",
+      "{'state': 'Esmeraldas', 'store_type': 'E'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Imbabura', 'store_type': 'C'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Guayas', 'store_type': 'B'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Santo Domingo de los Tsachilas', 'store_type': 'B'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Guayas', 'store_type': 'A'}: ContextRejectedError: insufficient Stage 1 candidates: 1",
+      "{'state': 'Cotopaxi', 'store_type': 'C'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates",
+      "{'state': 'Azuay', 'store_type': 'B'}: NoEligibleCandidatesError: favorita_promotion_transaction_cascade: no eligible candidates"
+    ],
+    "m5_dept_price_cascade": [
+      "{'store_id': 'TX_1'}: NoEligibleCandidatesError: m5_dept_price_cascade: no eligible candidates"
+    ]
+  },
+  "date_shift_days": 364,
+  "dependencies": {
+    "duckdb": "1.5.4",
+    "numpy": "2.5.0",
+    "pandas": "3.0.3",
+    "pyarrow": "24.0.0"
+  },
+  "difficulty_metrics_sha256": "c06839c634fe927e6ec0ebb59f6e8c5714ab8b7d10e9b3b9d6c99fca9720cb03",
+  "difficulty_policy": {
+    "minimum_eligible_candidates": 3,
+    "minimum_materialized_tables": 3,
+    "minimum_operator_dag_depth": 6,
+    "minimum_required_joins": 2,
+    "minimum_rows_per_required_table": 1,
+    "minimum_scanned_entities": 5,
+    "minimum_scanned_windows": 3
+  },
+  "family_counts": {
+    "favorita_promotion_transaction_cascade": 4,
+    "m5_dept_price_cascade": 4
+  },
+  "generator_code_tree_sha256": "ac60dbdb1f2fed6c1c11daf7c97deea05af59bb3fe072d8a6be4544c381b7bdc",
+  "generator_contract_sha256": "71ec24887af4a16415bb082c2da89035e8727e043075474a56aab41985e8f121",
+  "generator_version": "public_mtts_generator_v2.1",
+  "identity_sha256": "87d61e963f7d913898aee4962fb0e7a40fb0d19c398a2a2c391417eb9458e53b",
+  "manifest_schema_version": "public_mtts_v2_generation_manifest_v1",
+  "materialization_policy": {
+    "favorita_max_target_stores": 4,
+    "favorita_store_pool_size": 6,
+    "fixed_context_horizons": true,
+    "promotion_distractor_family_count": 2
+  },
+  "oracle_specs_sha256": "9b7b8c457f269c5854ba4a5387d0d3c7b7da46c132990b5214f5fe2a535ea8e0",
+  "oracle_version": "duckdb-1.5.4",
+  "output_contract": "compact_raw_json_with_hidden_gold_checkpoints",
+  "pilot_label": "v2.1",
+  "seed": 20260710,
+  "selected_contexts": {
+    "favorita_promotion_transaction_cascade": [
+      {
+        "end_date": "2017-08-13",
+        "start_date": "2017-04-24",
+        "state": "Tungurahua",
+        "store_type": "A"
+      },
+      {
+        "end_date": "2017-08-13",
+        "start_date": "2017-04-24",
+        "state": "Pichincha",
+        "store_type": "D"
+      },
+      {
+        "end_date": "2017-08-13",
+        "start_date": "2017-04-24",
+        "state": "Pichincha",
+        "store_type": "A"
+      },
+      {
+        "end_date": "2017-08-13",
+        "start_date": "2017-04-24",
+        "state": "Manabi",
+        "store_type": "A"
+      }
+    ],
+    "m5_dept_price_cascade": [
+      {
+        "store_id": "WI_2"
+      },
+      {
+        "store_id": "CA_4"
+      },
+      {
+        "store_id": "CA_3"
+      },
+      {
+        "store_id": "TX_3"
+      }
+    ]
+  },
+  "source_hashes": {
+    "favorita_filtered_cache": "c1879f2bb718807adec12c35bfc86d6a997804585ca24f326662231b5ae9be74",
+    "favorita_items": "1efd8295f52c8531ec5bf6c3de37228a56bad2f2c653e79c4869baaf637edcc6",
+    "favorita_stores": "af503b2bce11d7906d249f81cc0598f10e2addcc9f6c59aa2d95c9f2652c296b",
+    "favorita_train": "ccf4236a6b58b0db937b8c5006a0ad8fffef6acd06bed1c10cd5cd4d68d93248",
+    "favorita_transactions": "e116384a6981af74932832436aa2f6a43121f77ca81accc44e3a5160158ca03c",
+    "m5_calendar": "d12b5914ef03e66649adf5dd9e996e6602251c22b7a6af8f1f7e3aa12f8860f5",
+    "m5_sales": "f368e66ed1dbecb48b2cc8fc589bf68b3deddbbb36bf5c88b4d6d0a09b9b6724",
+    "m5_sell_prices": "9da3ad1f8b8ccacdbdc70612191dd375ec24a4ac6625c24b75b3bc60b0bed2ef"
+  },
+  "source_version": "m5-and-favorita-frozen-sha256",
+  "variant_task_count": 16
+}

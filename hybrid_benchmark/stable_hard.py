@@ -132,6 +132,8 @@ def _task_provenance(evidence: RunEvidence) -> tuple[str, str, str]:
     dataset = provenance.get("dataset")
     family = provenance.get("family")
     episode = provenance.get("semantic_episode_key")
+    if episode is None:
+        episode = provenance.get("semantic_task_group_id")
     if not all(isinstance(item, str) and item for item in (dataset, family, episode)):
         raise ValueError(f"{task_id}: gold provenance is incomplete")
     return dataset, family, episode
@@ -234,7 +236,7 @@ def _qualify_group(
     minimum_reasoning_failures: int,
     maximum_passes: int,
 ) -> dict[str, Any] | None:
-    if len(attempts) != 3:
+    if not 3 <= len(attempts) <= 5:
         return None
     try:
         provenance = {_task_provenance(attempt) for attempt in attempts}
@@ -253,14 +255,30 @@ def _qualify_group(
     identities = [
         str(attempt.run_manifest.get("identity_sha256")) for attempt in attempts
     ]
-    if len(set(run_ids)) != 3 or len(set(identities)) != 3:
+    if len(set(run_ids)) != len(attempts) or len(set(identities)) != len(attempts):
+        return None
+
+    scoreable_attempts: list[RunEvidence] = []
+    runner_invalid_attempts = 0
+    contract_invalid_attempts = 0
+    for attempt in attempts:
+        if attempt.result.get("run_status") != "ok":
+            runner_invalid_attempts += 1
+            continue
+        status = attempt.score.get("status")
+        failure_type = attempt.score.get("failure_type")
+        if status == "pass" or (
+            status == "fail" and failure_type in REASONING_FAILURES
+        ):
+            scoreable_attempts.append(attempt)
+        else:
+            contract_invalid_attempts += 1
+    if len(scoreable_attempts) != 3:
         return None
 
     passes = 0
     failures: list[str] = []
-    for attempt in attempts:
-        if attempt.result.get("run_status") != "ok":
-            return None
+    for attempt in scoreable_attempts:
         status = attempt.score.get("status")
         if status == "pass":
             passes += 1
@@ -280,7 +298,10 @@ def _qualify_group(
         "dataset": dataset,
         "family": family,
         "semantic_episode_key": episode,
-        "attempt_count": 3,
+        "attempt_count": len(attempts),
+        "valid_attempt_count": len(scoreable_attempts),
+        "runner_invalid_attempt_count": runner_invalid_attempts,
+        "contract_invalid_attempt_count": contract_invalid_attempts,
         "pass_count": passes,
         "reasoning_failure_count": len(failures),
         "failure_type_counts": dict(sorted(counts.items())),

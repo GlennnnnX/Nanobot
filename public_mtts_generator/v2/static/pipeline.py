@@ -19,6 +19,7 @@ from public_mtts_generator.v2.static.contracts import MaterializedBundle, Oracle
 from public_mtts_generator.v2.static.datasets.bdg2 import BDG2Adapter
 from public_mtts_generator.v2.static.datasets.recruit import RecruitAdapter
 from public_mtts_generator.v2.static.datasets.rel_stack import RelStackAdapter
+from public_mtts_generator.v2.static.datasets.walmart import WalmartAdapter
 from public_mtts_generator.v2.static.operators.bdg2 import (
     BDG2_LOAD_SHAPE_DIVERGENCE,
     BDG2_LOAD_SHAPE_METADATA,
@@ -42,6 +43,11 @@ from public_mtts_generator.v2.static.operators.rel_stack import (
     REL_STACK_ORDERED_LIFECYCLE_METADATA,
     rel_stack_question,
 )
+from public_mtts_generator.v2.static.operators.walmart import (
+    WALMART_MARKDOWN_DELAYED_REBOUND,
+    WALMART_MARKDOWN_DELAYED_REBOUND_METADATA,
+    walmart_question,
+)
 from public_mtts_generator.v2.static.oracles.bdg2 import (
     execute_bdg2_duckdb,
     execute_bdg2_pandas,
@@ -53,6 +59,10 @@ from public_mtts_generator.v2.static.oracles.recruit import (
 from public_mtts_generator.v2.static.oracles.rel_stack import (
     execute_rel_stack_duckdb,
     execute_rel_stack_pandas,
+)
+from public_mtts_generator.v2.static.oracles.walmart import (
+    execute_walmart_duckdb,
+    execute_walmart_pandas,
 )
 from public_mtts_generator.v2.static.validation import assert_oracle_runs_match
 
@@ -100,6 +110,10 @@ PRODUCTION_EXECUTORS: dict[str, ExecutorPair] = {
         execute_rel_stack_pandas,
         execute_rel_stack_duckdb,
     ),
+    WALMART_MARKDOWN_DELAYED_REBOUND: ExecutorPair(
+        execute_walmart_pandas,
+        execute_walmart_duckdb,
+    ),
 }
 
 
@@ -111,6 +125,7 @@ PRODUCTION_METADATA = {
     BDG2_WEATHER_SHOCK_RECOVERY: BDG2_RECOVERY_METADATA,
     REL_STACK_ORDERED_LIFECYCLE: REL_STACK_ORDERED_LIFECYCLE_METADATA,
     REL_STACK_COMPETING_OUTCOME: REL_STACK_COMPETING_OUTCOME_METADATA,
+    WALMART_MARKDOWN_DELAYED_REBOUND: (WALMART_MARKDOWN_DELAYED_REBOUND_METADATA),
 }
 
 
@@ -127,7 +142,7 @@ class FamilyRuntime:
 def build_default_runtimes(
     dataset_roots: Mapping[str, Path],
 ) -> tuple[FamilyRuntime, ...]:
-    expected = {"recruit", "bdg2", "rel_stack"}
+    expected = {"recruit", "bdg2", "rel_stack", "walmart"}
     if set(dataset_roots) != expected:
         raise ValueError(
             "dataset_roots must contain exactly: " + ", ".join(sorted(expected))
@@ -135,6 +150,7 @@ def build_default_runtimes(
     recruit = RecruitAdapter(Path(dataset_roots["recruit"]))
     bdg2 = BDG2Adapter(Path(dataset_roots["bdg2"]))
     rel_stack = RelStackAdapter(Path(dataset_roots["rel_stack"]))
+    walmart = WalmartAdapter(Path(dataset_roots["walmart"]))
     definitions = (
         (
             RECRUIT_CROSS_PLATFORM_METADATA,
@@ -178,6 +194,12 @@ def build_default_runtimes(
             rel_stack_question,
             "frozen_calibrated_anchor_pool",
         ),
+        (
+            WALMART_MARKDOWN_DELAYED_REBOUND_METADATA,
+            walmart,
+            walmart_question,
+            "frozen_calibrated_anchor_pool",
+        ),
     )
     return tuple(
         FamilyRuntime(
@@ -193,27 +215,33 @@ def build_default_runtimes(
 
 
 def semantic_episode_key(metadata: Any, run: OracleRun) -> str:
-    return "se_" + canonical_sha256(
-        {
-            "protocol": "static_v1",
-            "dataset": metadata.dataset,
-            "family": metadata.family,
-            "operator_version": metadata.version,
-            "winner_key": list(run.winner_key),
-        }
-    )[:24]
+    return (
+        "se_"
+        + canonical_sha256(
+            {
+                "protocol": "static_v1",
+                "dataset": metadata.dataset,
+                "family": metadata.family,
+                "operator_version": metadata.version,
+                "winner_key": list(run.winner_key),
+            }
+        )[:24]
+    )
 
 
 def semantic_group_id(metadata: Any, context: Mapping[str, Any]) -> str:
-    return "sg_" + canonical_sha256(
-        {
-            "protocol": "static_v1",
-            "dataset": metadata.dataset,
-            "family": metadata.family,
-            "operator_version": metadata.version,
-            "context": dict(context),
-        }
-    )[:24]
+    return (
+        "sg_"
+        + canonical_sha256(
+            {
+                "protocol": "static_v1",
+                "dataset": metadata.dataset,
+                "family": metadata.family,
+                "operator_version": metadata.version,
+                "context": dict(context),
+            }
+        )[:24]
+    )
 
 
 def canonical_context_key(context: Mapping[str, Any]) -> str:
@@ -280,8 +308,7 @@ def oracle_run_from_payload(payload: Mapping[str, Any]) -> OracleRun:
     if runner_up_key is not None and not isinstance(runner_up_key, list):
         raise ValueError("OracleRun runner_up_key must be an array or null")
     if winner_margin is not None and (
-        isinstance(winner_margin, bool)
-        or not isinstance(winner_margin, (int, float))
+        isinstance(winner_margin, bool) or not isinstance(winner_margin, (int, float))
     ):
         raise ValueError("OracleRun winner_margin must be numeric or null")
     if (
@@ -350,7 +377,9 @@ def bundle_from_payload(payload: Mapping[str, Any]) -> MaterializedBundle:
 
 
 def _job_identity(payload: Mapping[str, Any]) -> str:
-    return canonical_sha256({key: value for key, value in payload.items() if key != "job_id"})
+    return canonical_sha256(
+        {key: value for key, value in payload.items() if key != "job_id"}
+    )
 
 
 def build_worker_job(family: str, bundle: MaterializedBundle) -> dict[str, Any]:
@@ -512,7 +541,7 @@ def execute_worker_job(
     )
     try:
         assert_oracle_runs_match(primary_run, oracle_run)
-    except AssertionError as exc:
+    except AssertionError:
         return _worker_result(
             job_id=str(validated["job_id"]),
             outcome="error",
@@ -558,8 +587,7 @@ def _worker_entry(job_path: Path, result_path: Path) -> int:
         result = _worker_result(
             job_id=(
                 raw_job.get("job_id")
-                if isinstance(raw_job, dict)
-                and isinstance(raw_job.get("job_id"), str)
+                if isinstance(raw_job, dict) and isinstance(raw_job.get("job_id"), str)
                 else ""
             ),
             outcome="error",
@@ -628,7 +656,9 @@ def _validated_result_phase(
         if value is not None and not isinstance(value, str):
             raise ValueError(f"worker result {owner} {field_name} is invalid")
     run_payload = payload["run"]
-    run = oracle_run_from_payload(run_payload) if isinstance(run_payload, dict) else None
+    run = (
+        oracle_run_from_payload(run_payload) if isinstance(run_payload, dict) else None
+    )
     if status == "ok" and run is None:
         raise ValueError(f"worker result {owner} ok status requires a run")
     if status != "ok" and run_payload is not None:
@@ -744,8 +774,7 @@ def validate_worker_result(
         if reject_code not in allowed_errors or result["fatal"] is not True:
             raise ValueError("error worker result is internally inconsistent")
         if reject_code == "oracle_mismatch" and not (
-            primary_status == oracle_status == "ok"
-            and comparison_status == "mismatch"
+            primary_status == oracle_status == "ok" and comparison_status == "mismatch"
         ):
             raise ValueError("oracle mismatch result is internally inconsistent")
     return dict(result)

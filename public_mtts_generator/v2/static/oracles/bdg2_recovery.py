@@ -169,6 +169,15 @@ def _duckdb_dict_rows(cursor: Any) -> list[dict[str, Any]]:
     return [dict(zip(fields, values, strict=True)) for values in cursor.fetchall()]
 
 
+def _install_duckdb_numeric_contract(connection: Any) -> None:
+    connection.execute(
+        """
+        CREATE TEMP MACRO recovery_fixed12(value) AS
+            CAST(printf('%.12f', CAST(value AS DOUBLE)) AS DOUBLE)
+        """
+    )
+
+
 def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
     """Execute the recovery cascade independently over raw CSV relations."""
 
@@ -183,11 +192,12 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
 
     connection = duckdb.connect()
     try:
+        _install_duckdb_numeric_contract(connection)
         connection.execute(
             """
             CREATE TEMP TABLE recovery_electricity_raw AS
             SELECT *
-            FROM read_csv_auto(?, header = true)
+            FROM read_csv_auto(?, header = true, all_varchar = true)
             """,
             [str(paths["electricity"])],
         )
@@ -263,7 +273,7 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
             SELECT
                 CAST(timestamp AS TIMESTAMP) AS timestamp,
                 CAST(building_id AS VARCHAR) AS building_id,
-                CAST(load AS DOUBLE) AS load
+                TRY_CAST(load AS DOUBLE) AS load
             FROM recovery_electricity_raw
             UNPIVOT INCLUDE NULLS (
                 load FOR building_id IN (COLUMNS(* EXCLUDE timestamp))
@@ -483,7 +493,8 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
             CREATE TEMP TABLE recovery_weather_daily AS
             SELECT
                 CAST(CAST(timestamp AS TIMESTAMP) AS DATE) AS weather_date,
-                ROUND(AVG(CAST(airTemperature AS DOUBLE)), 12) AS daily_mean
+                recovery_fixed12(FAVG(CAST(airTemperature AS DOUBLE)))
+                    AS daily_mean
             FROM recovery_weather_raw
             WHERE CAST(site_id AS VARCHAR) = ?
               AND CAST(timestamp AS TIMESTAMP) >= CAST(? AS TIMESTAMP)
@@ -519,7 +530,7 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                 SELECT
                     dates.shock_date,
                     shock.daily_mean AS shock_daily_mean,
-                    ROUND(MEDIAN(prior.daily_mean), 12) AS prior_median,
+                    recovery_fixed12(MEDIAN(prior.daily_mean)) AS prior_median,
                     COUNT(prior.weather_date) AS prior_day_count
                 FROM dates
                 JOIN recovery_weather_daily AS shock
@@ -534,7 +545,8 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                 shock_date,
                 shock_daily_mean,
                 prior_median,
-                ROUND(ABS(shock_daily_mean - prior_median), 12) AS shock_score
+                recovery_fixed12(ABS(shock_daily_mean - prior_median))
+                    AS shock_score
             FROM candidate_components
             WHERE prior_day_count = 7
             """,
@@ -583,7 +595,9 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                         WHEN isfinite(loads.load) AND loads.load > 0
                         THEN 1 ELSE 0
                     END) AS positive_count,
-                ROUND(AVG(loads.load) FILTER (WHERE isfinite(loads.load)), 12)
+                recovery_fixed12(
+                    FAVG(loads.load) FILTER (WHERE isfinite(loads.load))
+                )
                     AS daily_mean
             FROM recovery_electricity_long AS loads
             JOIN recovery_cohort AS cohort USING (building_id)
@@ -595,7 +609,7 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
             CREATE TEMP TABLE recovery_reference AS
             SELECT
                 building_id,
-                ROUND(MEDIAN(daily_mean), 12) AS reference_median
+                recovery_fixed12(MEDIAN(daily_mean)) AS reference_median
             FROM recovery_building_daily
             WHERE row_count = 24
               AND timestamp_count = 24
@@ -643,7 +657,7 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                     SUM(COALESCE(baseline.positive_count, 0))
                         AS baseline_positive_count,
                     MIN(baseline.daily_mean) AS minimum_baseline_mean,
-                    AVG(baseline.daily_mean) AS raw_baseline_mean,
+                    FAVG(baseline.daily_mean) AS raw_baseline_mean,
                     STDDEV_POP(baseline.daily_mean) AS baseline_stddev
                 FROM recovery_day_grid AS grid
                 LEFT JOIN recovery_building_daily AS response
@@ -670,14 +684,13 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
             ), rounded_baseline AS (
                 SELECT
                     *,
-                    ROUND(raw_baseline_mean, 12) AS baseline_mean
+                    recovery_fixed12(raw_baseline_mean) AS baseline_mean
                 FROM components
             ), numeric_metrics AS (
                 SELECT
                     *,
-                    ROUND(
-                        baseline_stddev / NULLIF(baseline_mean, 0),
-                        12
+                    recovery_fixed12(
+                        baseline_stddev / NULLIF(baseline_mean, 0)
                     ) AS baseline_cv
                 FROM rounded_baseline
             ), gates AS (
@@ -695,7 +708,7 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                     baseline_positive_count >= 92 AS baseline_positive,
                     COALESCE(
                         minimum_baseline_mean
-                            >= ROUND(0.5 * reference_median, 12),
+                            >= recovery_fixed12(0.5 * reference_median),
                         FALSE
                     ) AS baseline_above_floor,
                     COALESCE(baseline_cv <= 0.25, FALSE) AS baseline_stable
@@ -711,7 +724,7 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                      AND baseline_positive
                      AND baseline_above_floor
                      AND baseline_stable
-                    THEN ROUND(response_mean / baseline_mean - 1, 12)
+                    THEN recovery_fixed12(response_mean / baseline_mean - 1)
                     ELSE NULL
                 END AS residual
             FROM gates
@@ -813,9 +826,8 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                     primaryspaceusage,
                     COUNT(*) AS group_meter_count,
                     SUM(sqm) AS group_sqm,
-                    ROUND(
-                        SUM(sqm) / (SELECT SUM(sqm) FROM recovery_cohort),
-                        12
+                    recovery_fixed12(
+                        SUM(sqm) / (SELECT SUM(sqm) FROM recovery_cohort)
                     ) AS group_sqm_share
                 FROM recovery_cohort
                 GROUP BY primaryspaceusage
@@ -845,12 +857,11 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                 trajectories.residual_6,
                 trajectories.residual_7,
                 trajectories.residual_8,
-                ROUND(
+                recovery_fixed12(
                     GREATEST(
                         ABS(trajectories.residual_1),
                         ABS(trajectories.residual_2)
-                    ),
-                    12
+                    )
                 ) AS acute_ratio,
                 support.group_meter_count,
                 support.group_sqm_share
@@ -871,10 +882,9 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                             WHEN trajectories.acute_ratio >= 0.05
                             THEN 1 ELSE 0
                         END) AS impacted_count,
-                    ROUND(
+                    recovery_fixed12(
                         MEDIAN(trajectories.acute_ratio)
-                            FILTER (WHERE trajectories.acute_ratio >= 0.05),
-                        12
+                            FILTER (WHERE trajectories.acute_ratio >= 0.05)
                     ) AS group_impact_score
                 FROM recovery_group_support AS support
                 LEFT JOIN recovery_scored_trajectories AS trajectories
@@ -953,7 +963,7 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
                     trajectories.residual_7,
                     trajectories.residual_8,
                     trajectories.acute_ratio,
-                    ROUND(0.5 * trajectories.acute_ratio, 12)
+                    recovery_fixed12(0.5 * trajectories.acute_ratio)
                         AS recovery_threshold,
                     trajectories.primaryspaceusage = winner.primaryspaceusage
                         AND trajectories.acute_ratio >= 0.05
@@ -992,25 +1002,25 @@ def execute_bdg2_recovery_duckdb(bundle: MaterializedBundle) -> OracleRun:
             SELECT
                 * EXCLUDE (recovery_eligible),
                 CASE recovery_lag_days
-                    WHEN 3 THEN ROUND(
-                        ABS(residual_1) + ABS(residual_2) + ABS(residual_3), 12
-                    )
-                    WHEN 4 THEN ROUND(
+                    WHEN 3 THEN recovery_fixed12(
                         ABS(residual_1) + ABS(residual_2) + ABS(residual_3)
-                        + ABS(residual_4), 12
                     )
-                    WHEN 5 THEN ROUND(
+                    WHEN 4 THEN recovery_fixed12(
                         ABS(residual_1) + ABS(residual_2) + ABS(residual_3)
-                        + ABS(residual_4) + ABS(residual_5), 12
+                        + ABS(residual_4)
                     )
-                    WHEN 6 THEN ROUND(
+                    WHEN 5 THEN recovery_fixed12(
                         ABS(residual_1) + ABS(residual_2) + ABS(residual_3)
-                        + ABS(residual_4) + ABS(residual_5) + ABS(residual_6), 12
+                        + ABS(residual_4) + ABS(residual_5)
                     )
-                    WHEN 7 THEN ROUND(
+                    WHEN 6 THEN recovery_fixed12(
                         ABS(residual_1) + ABS(residual_2) + ABS(residual_3)
                         + ABS(residual_4) + ABS(residual_5) + ABS(residual_6)
-                        + ABS(residual_7), 12
+                    )
+                    WHEN 7 THEN recovery_fixed12(
+                        ABS(residual_1) + ABS(residual_2) + ABS(residual_3)
+                        + ABS(residual_4) + ABS(residual_5) + ABS(residual_6)
+                        + ABS(residual_7)
                     )
                     ELSE NULL
                 END AS recovery_burden

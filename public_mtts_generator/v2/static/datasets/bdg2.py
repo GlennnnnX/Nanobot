@@ -50,6 +50,8 @@ BDG2_POST_SHOCK_CONTEXTS = (
     _context("Panther", "2016-11-14"),
     _context("Panther", "2017-06-26"),
     _context("Wolf", "2017-03-06"),
+    _context("Wolf", "2017-06-26"),
+    _context("Robin", "2016-11-14"),
     _context("Fox", "2017-09-11"),
     _context("Robin", "2017-05-08"),
 )
@@ -63,12 +65,12 @@ BDG2_LOAD_SHAPE_CONTEXTS = (
 )
 BDG2_RECOVERY_CONTEXTS = (
     _context("Panther", "2016-11-14"),
-    _context("Panther", "2017-06-26"),
+    _context("Panther", "2017-08-07"),
     _context("Fox", "2017-09-11"),
     _context("Peacock", "2017-10-02"),
     _context("Fox", "2017-04-24"),
 )
-BDG2_RECOVERY_RESERVE_CONTEXT = _context("Panther", "2017-08-07")
+BDG2_RECOVERY_RESERVE_CONTEXT = _context("Panther", "2017-06-26")
 
 _METADATA_COLUMNS = {
     "building_id",

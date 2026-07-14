@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -76,6 +77,23 @@ def _read_session_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def _configured_bot_header(config_path: Path) -> str:
+    name = "nanobot"
+    icon = "🐈"
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        defaults = config.get("agents", {}).get("defaults", {})
+        configured_name = defaults.get("botName", defaults.get("bot_name"))
+        configured_icon = defaults.get("botIcon", defaults.get("bot_icon"))
+        if isinstance(configured_name, str):
+            name = os.path.expandvars(configured_name)
+        if isinstance(configured_icon, str):
+            icon = os.path.expandvars(configured_icon)
+    except (OSError, AttributeError, json.JSONDecodeError):
+        pass
+    return f"{icon} {name}" if icon else name
+
+
 def _session_final_answer(
     workspace: Path,
     task_id: str,
@@ -97,6 +115,139 @@ def _session_final_answer(
     return ""
 
 
+def _build_timeout_diagnostics(
+    *,
+    session_rows_before: list[dict[str, Any]],
+    session_rows_after: list[dict[str, Any]],
+    effective_prompt: str,
+    bot_header: str,
+    stdout: str,
+    stderr: str,
+) -> dict[str, Any]:
+    before_messages = [row for row in session_rows_before if row.get("role")]
+    after_messages = [row for row in session_rows_after if row.get("role")]
+    before_prompt_count = sum(
+        row.get("role") == "user" and row.get("content") == effective_prompt
+        for row in before_messages
+    )
+    after_prompt_indices = [
+        index
+        for index, row in enumerate(after_messages)
+        if row.get("role") == "user" and row.get("content") == effective_prompt
+    ]
+    prompt_boundary = (
+        after_prompt_indices[-1]
+        if len(after_prompt_indices) > before_prompt_count
+        else None
+    )
+    new_messages = (
+        after_messages[prompt_boundary:] if prompt_boundary is not None else []
+    )
+    prompt_persisted = any(row.get("role") == "user" for row in new_messages)
+    assistant_rows = sum(row.get("role") == "assistant" for row in new_messages)
+    tool_rows = sum(row.get("role") == "tool" for row in new_messages)
+    tool_call_lines = re.findall(r"(?m)^.*\bTool call:\s*([^\n]+)$", stderr)
+    logged_tool_calls = len(tool_call_lines)
+    tool_call_types = [
+        match.group(1)
+        for line in tool_call_lines
+        if (match := re.match(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(", line))
+    ]
+    tool_call_type_counts = {
+        tool_name: tool_call_types.count(tool_name)
+        for tool_name in sorted(set(tool_call_types))
+    }
+    repeated_tool_call_count = logged_tool_calls - len(set(tool_call_lines))
+    provider_transient_error_count = len(
+        re.findall(r"(?im)\bLLM transient error\b", stderr)
+    )
+
+    def runtime_checkpoint(rows: list[dict[str, Any]]) -> dict[str, Any]:
+        checkpoint: dict[str, Any] = {}
+        for row in rows:
+            metadata = row.get("metadata")
+            if not isinstance(metadata, dict):
+                continue
+            candidate = metadata.get("runtime_checkpoint")
+            if isinstance(candidate, dict):
+                checkpoint = candidate
+        return checkpoint
+
+    checkpoint_before = runtime_checkpoint(session_rows_before)
+    checkpoint_after = runtime_checkpoint(session_rows_after)
+    checkpoint = checkpoint_after if checkpoint_after != checkpoint_before else {}
+
+    marker = f"\n{bot_header}\n"
+    marker_index = stdout.find(marker)
+    stdout_model_output = (
+        marker_index >= 0 and bool(stdout[marker_index + len(marker) :].strip())
+    )
+
+    checkpoint_phase = checkpoint.get("phase")
+    if not isinstance(checkpoint_phase, str):
+        checkpoint_phase = None
+    checkpoint_iteration = checkpoint.get("iteration")
+    if not isinstance(checkpoint_iteration, int) or isinstance(
+        checkpoint_iteration, bool
+    ):
+        checkpoint_iteration = None
+
+    observable_trajectory = bool(
+        checkpoint
+        or logged_tool_calls
+        or stdout_model_output
+        or assistant_rows
+        or tool_rows
+    )
+    if logged_tool_calls or checkpoint_phase in {"awaiting_tools", "tools_completed"}:
+        last_observable_phase = "agent_tool_loop"
+    elif stdout_model_output:
+        last_observable_phase = "model_stream_output"
+    elif observable_trajectory:
+        last_observable_phase = "agent_trajectory"
+    elif prompt_persisted:
+        last_observable_phase = "initial_model_response_pending"
+    elif "Processing message" in stderr:
+        last_observable_phase = "message_processing"
+    else:
+        last_observable_phase = "subprocess_startup"
+
+    if not observable_trajectory:
+        likely_attribution = (
+            "provider_or_transport_wait"
+            if provider_transient_error_count
+            else "startup_or_initial_response_wait"
+        )
+    elif repeated_tool_call_count >= 3:
+        likely_attribution = (
+            "mixed_agent_loop_and_provider_delay"
+            if provider_transient_error_count
+            else "agent_loop_or_nonconvergence"
+        )
+    elif provider_transient_error_count:
+        likely_attribution = "mixed_long_trajectory_and_provider_delay"
+    else:
+        likely_attribution = "long_running_agent_trajectory"
+
+    return {
+        "classification": (
+            "timeout_with_observable_trajectory"
+            if observable_trajectory
+            else "timeout_without_observable_trajectory"
+        ),
+        "last_observable_phase": last_observable_phase,
+        "prompt_persisted": prompt_persisted,
+        "checkpoint_phase": checkpoint_phase,
+        "checkpoint_iteration": checkpoint_iteration,
+        "logged_tool_call_count": logged_tool_calls,
+        "tool_call_type_counts": tool_call_type_counts,
+        "repeated_tool_call_count": repeated_tool_call_count,
+        "provider_transient_error_count": provider_transient_error_count,
+        "likely_timeout_attribution": likely_attribution,
+        "stdout_model_output_present": stdout_model_output,
+        "session_assistant_row_count": assistant_rows,
+        "session_tool_row_count": tool_rows,
+    }
 def _classify_run(
     *,
     returncode: int,
@@ -371,6 +522,13 @@ def run_task_with_nanobot(
         "-m",
         effective_prompt,
     ]
+    effective_session_path = _session_path(
+        workspace,
+        str(task["task_id"]),
+        session_file=session_file,
+    )
+    session_rows_before = _read_session_rows(effective_session_path)
+    bot_header = _configured_bot_header(config_path)
 
     start = time.monotonic()
     timed_out = False
@@ -392,6 +550,7 @@ def run_task_with_nanobot(
 
     clean_stdout = _clean_output(stdout)
     clean_stderr = _clean_output(stderr)
+    session_rows_after = _read_session_rows(effective_session_path)
     session_final_answer = _session_final_answer(
         workspace,
         str(task["task_id"]),
@@ -410,7 +569,7 @@ def run_task_with_nanobot(
         final_answer=final_answer,
     )
 
-    return {
+    result = {
         "task_id": task["task_id"],
         "source": task["source"],
         "track": task["track"],
@@ -436,3 +595,13 @@ def run_task_with_nanobot(
             ).hexdigest(),
         },
     }
+    if timed_out:
+        result["timeout_diagnostics"] = _build_timeout_diagnostics(
+            session_rows_before=session_rows_before,
+            session_rows_after=session_rows_after,
+            effective_prompt=effective_prompt,
+            bot_header=bot_header,
+            stdout=clean_stdout,
+            stderr=clean_stderr,
+        )
+    return result
