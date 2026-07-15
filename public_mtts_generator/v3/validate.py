@@ -9,7 +9,7 @@ from typing import Any, Mapping
 
 import pandas as pd
 
-from .backends.common import ExecutionResult
+from .backends.common import ExecutionResult, canonical_relation_payload
 from .backends.duckdb_backend import execute_program_duckdb
 from .backends.pandas_backend import execute_program_pandas
 from .models import TaskProgramIR
@@ -52,13 +52,23 @@ def execute_dual_oracle(
                 mismatches.append(f"node_relation:{node_id}")
     if pandas_result.candidate_count != duckdb_result.candidate_count:
         mismatches.append("candidate_count")
-    if pandas_result.answer != duckdb_result.answer:
+    if not _bound_values_equal(pandas_result.answer, duckdb_result.answer):
         mismatches.append("answer")
-    if pandas_result.checkpoints != duckdb_result.checkpoints:
+    if not _bound_values_equal(
+        pandas_result.checkpoints, duckdb_result.checkpoints
+    ):
         mismatches.append("checkpoints")
     if mismatches:
         raise GoldValidationError("dual_backend_mismatch:" + ",".join(mismatches))
     return pandas_result
+
+
+def _bound_values_equal(
+    left: Mapping[str, Any], right: Mapping[str, Any]
+) -> bool:
+    """Compare bound scalars with the same 12-decimal policy as node hashes."""
+
+    return canonical_relation_payload([left]) == canonical_relation_payload([right])
 
 
 def validate_episode(

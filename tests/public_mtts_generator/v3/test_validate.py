@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from public_mtts_generator.v3 import validate
+from public_mtts_generator.v3.backends.common import ExecutionResult
 
 
 def _program() -> SimpleNamespace:
@@ -125,3 +126,58 @@ def test_source_necessity_does_not_treat_io_failure_as_sensitivity(
             {"visits": source},
             baseline,
         )
+
+
+def test_dual_oracle_uses_canonical_float_comparison_for_bound_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pandas_result = ExecutionResult(
+        backend="pandas",
+        relations={},
+        relation_hashes={"final": "same"},
+        answer={"score": 0.2727272727272727},
+        checkpoints={"mean": 3.5032127594627607},
+        candidate_count=1,
+    )
+    duckdb_result = ExecutionResult(
+        backend="duckdb",
+        relations={},
+        relation_hashes={"final": "same"},
+        answer={"score": 0.2727272727272727},
+        checkpoints={"mean": 3.5032127594627624},
+        candidate_count=1,
+    )
+    monkeypatch.setattr(validate, "execute_program_pandas", lambda *args: pandas_result)
+    monkeypatch.setattr(validate, "execute_program_duckdb", lambda *args: duckdb_result)
+
+    observed = validate.execute_dual_oracle(
+        SimpleNamespace(), _contexts()[0], {}
+    )
+
+    assert observed is pandas_result
+
+
+def test_dual_oracle_rejects_material_bound_field_disagreement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pandas_result = ExecutionResult(
+        backend="pandas",
+        relations={},
+        relation_hashes={"final": "same"},
+        answer={"date": "2016-01-01"},
+        checkpoints={},
+        candidate_count=1,
+    )
+    duckdb_result = ExecutionResult(
+        backend="duckdb",
+        relations={},
+        relation_hashes={"final": "same"},
+        answer={"date": "2016-01-02"},
+        checkpoints={},
+        candidate_count=1,
+    )
+    monkeypatch.setattr(validate, "execute_program_pandas", lambda *args: pandas_result)
+    monkeypatch.setattr(validate, "execute_program_duckdb", lambda *args: duckdb_result)
+
+    with pytest.raises(validate.GoldValidationError, match="dual_backend_mismatch:answer"):
+        validate.execute_dual_oracle(SimpleNamespace(), _contexts()[0], {})
