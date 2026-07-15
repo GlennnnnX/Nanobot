@@ -369,6 +369,65 @@ Gold-validity 自动通过后仍需跑 no-skill baseline 和三次 stable-hard a
 不能直接把 40 条都当成 hard set。详细 contract 与 artifact 说明见
 `public_mtts_generator/v2/README.md`。
 
+### Generator v3：LLM-guided typed program engineering smoke
+
+`public_mtts_generator/v3/` 是隔离的 research experiment，不改写 v2.1 题目、
+gold 或 stable-hard 结果。LLM 只提出/批评/修复 closed-schema `TaskProgramIR`；
+Pandas 与 DuckDB 分别执行同一程序，并在每个 node 的 canonical relation hash、
+checkpoint 和最终答案上达成一致，再通过 row/column-order metamorphic checks 与
+逐 source empty-relation necessity checks，才生成 evaluator-only candidate gold。
+该结果标为 `provisional_verified`；在 independent raw-to-view verification 和 blind
+human semantic audit 完成前不能称为 formal gold-valid。Proposer、critic 和 repair
+只看到同一个公开 Recruit logical-view schema、aggregate profile、join rates、
+raw-to-logical provenance 与 synthetic examples，不看到真实行、gold、Agent
+trajectory、secret 或本地绝对路径。
+
+10-proposal Recruit smoke：
+
+```bash
+python -m pip install -r public_mtts_generator/v3/requirements-v3.txt
+# Load VOLCENGINE_API_URL / VOLCENGINE_API_KEY / VOLCENGINE_MODEL locally.
+# In this checkout the private operator environment is typically:
+source nanobot/.envrc
+
+python -m public_mtts_generator.v3.run_generation_ablation \
+  --provider volcengine \
+  --source-root /path/to/recruit/raw \
+  --output-dir /path/to/public_mtts_v3_smoke \
+  --proposal-count 10 \
+  --max-repair-rounds 2 \
+  --episodes-per-program 2
+```
+
+Measured smoke 要求 clean git worktree，并把 git/runtime/provider/config、logical
+profile、prompt/tool schema、source/view 和输出 artifact hashes 固化进
+`generation_manifest.json`。若 provider quota/auth 失败，本轮保持
+`retryable_provider_failure`，不会把失败 proposal 计成 candidate rejection。
+
+快速 hardness screen 对每条 `provisional_verified` task 只跑一次 no-skill baseline：
+
+```bash
+python hybrid_benchmark/scripts/run_nanobot_pool.py \
+  --pool /path/to/public_mtts_v3_smoke/agent_tasks.jsonl \
+  --input-root /path/to/public_mtts_v3_smoke \
+  --config evaluation/configs/nanobot_dashscope.yaml \
+  --workspace /path/to/public_mtts_v3_smoke/workspace \
+  --out /path/to/public_mtts_v3_smoke/baseline_results.jsonl \
+  --run-id public-mtts-v3-smoke \
+  --timeout-s 600 \
+  --parallel-workers 2 \
+  --incremental
+
+python -m public_mtts_generator.v3.score \
+  --results /path/to/public_mtts_v3_smoke/baseline_results.jsonl \
+  --gold /path/to/public_mtts_v3_smoke/gold_key.jsonl \
+  --out /path/to/public_mtts_v3_smoke/screening_scores.jsonl
+```
+
+单次正确答案失败只能标为 `screened_hardness=reasoning_error`；timeout、runner
+错误和 JSON/schema 错误保持单独统计。它不能替代三次 scoreable attempts 的
+formal stable-hard admission，也不能直接支持论文 headline claim。
+
 CSV `date_shift` 对整列严格匹配 `YYYY-MM-DD` 或
 `YYYY-MM-DD HH:MM:SS` 时使用 vectorized formatter；其他 timestamp 形式仍走
 原 scalar formatter。当前 contract 支持 naive `T` separator、fractional seconds
