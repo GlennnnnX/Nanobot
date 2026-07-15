@@ -774,8 +774,23 @@ def _execution_error_codes(rejections: list[dict[str, Any]]) -> list[str]:
     for rejection in rejections[:8]:
         message = str(rejection.get("error", "")).lower()
         if "dual_backend_mismatch" in message:
-            code = "dual_backend_relation_mismatch"
-        elif "candidate contract" in message or "no eligible" in message:
+            details = message.partition("dual_backend_mismatch:")[2].split(",")
+            mismatch_codes = []
+            if any(item.startswith("node_relation:") for item in details):
+                mismatch_codes.append("dual_backend_node_relation_mismatch")
+            if "candidate_count" in details:
+                mismatch_codes.append("dual_backend_candidate_count_mismatch")
+            if "answer" in details:
+                mismatch_codes.append("dual_backend_answer_mismatch")
+            if "checkpoints" in details:
+                mismatch_codes.append("dual_backend_checkpoint_mismatch")
+            if not mismatch_codes:
+                mismatch_codes.append("dual_backend_unspecified_mismatch")
+            for code in mismatch_codes:
+                if code not in codes:
+                    codes.append(code)
+            continue
+        if "candidate contract" in message or "no eligible" in message:
             code = "insufficient_eligible_candidates"
         elif "zero_policy" in message or "non-finite" in message:
             code = "invalid_numeric_domain"

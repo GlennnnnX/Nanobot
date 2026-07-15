@@ -5,6 +5,7 @@ import argparse
 import pytest
 
 from public_mtts_generator.v3.run_generation_ablation import (
+    _execution_error_codes,
     _validate_args,
     _validate_critic_payload,
 )
@@ -81,3 +82,36 @@ def test_external_transfer_approval_id_must_be_nonempty() -> None:
 
 def test_external_transfer_approval_accepts_matching_provider() -> None:
     _validate_args(_valid_args())
+
+
+def test_execution_error_codes_preserve_dual_backend_components() -> None:
+    codes = _execution_error_codes(
+        [
+            {
+                "error_type": "GoldValidationError",
+                "error": (
+                    "dual_backend_mismatch:"
+                    "node_relation:final_answer,answer,checkpoints"
+                ),
+            }
+        ]
+    )
+
+    assert codes == [
+        "dual_backend_node_relation_mismatch",
+        "dual_backend_answer_mismatch",
+        "dual_backend_checkpoint_mismatch",
+    ]
+
+
+def test_execution_error_codes_distinguish_checkpoint_only_noise() -> None:
+    codes = _execution_error_codes(
+        [
+            {
+                "error_type": "GoldValidationError",
+                "error": "dual_backend_mismatch:checkpoints",
+            }
+        ]
+    )
+
+    assert codes == ["dual_backend_checkpoint_mismatch"]
