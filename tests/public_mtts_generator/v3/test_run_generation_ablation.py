@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import argparse
+
+import pytest
+
 from public_mtts_generator.v3.run_generation_ablation import (
+    _validate_args,
     _validate_critic_payload,
 )
 
@@ -49,3 +54,30 @@ def test_invalid_accept_is_forced_to_repair() -> None:
     assert "critic_missing_verification_finding" in errors
     assert "critic_accepts_error_finding" in errors
     assert normalized["findings"][-1]["code"] == "critic_contract_invalid"
+
+
+def _valid_args(**overrides: object) -> argparse.Namespace:
+    values = {
+        "proposal_count": 10,
+        "episodes_per_program": 2,
+        "max_repair_rounds": 2,
+        "provider": "volcengine",
+        "approved_external_provider": "volcengine",
+        "external_transfer_approval_id": "user-chat-20260715-recruit-profile-v1",
+    }
+    values.update(overrides)
+    return argparse.Namespace(**values)
+
+
+def test_external_transfer_approval_must_match_provider() -> None:
+    with pytest.raises(ValueError, match="must exactly match"):
+        _validate_args(_valid_args(approved_external_provider="dashscope"))
+
+
+def test_external_transfer_approval_id_must_be_nonempty() -> None:
+    with pytest.raises(ValueError, match="must be non-empty"):
+        _validate_args(_valid_args(external_transfer_approval_id="  "))
+
+
+def test_external_transfer_approval_accepts_matching_provider() -> None:
+    _validate_args(_valid_args())

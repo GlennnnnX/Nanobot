@@ -392,6 +392,8 @@ source nanobot/.envrc
 
 python -m public_mtts_generator.v3.run_generation_ablation \
   --provider volcengine \
+  --approved-external-provider volcengine \
+  --external-transfer-approval-id user-chat-YYYYMMDD-recruit-profile-v1 \
   --source-root /path/to/recruit/raw \
   --output-dir /path/to/public_mtts_v3_smoke \
   --proposal-count 10 \
@@ -401,7 +403,9 @@ python -m public_mtts_generator.v3.run_generation_ablation \
 
 Measured smoke 要求 clean git worktree，并把 git/runtime/provider/config、logical
 profile、prompt/tool schema、source/view 和输出 artifact hashes 固化进
-`generation_manifest.json`。若 provider quota/auth 失败，本轮保持
+`generation_manifest.json`。`--approved-external-provider` 与
+`--external-transfer-approval-id` 是 operator 对既有授权范围的显式记录，不会由
+脚本替用户推断授权。若 provider quota/auth 失败，本轮保持
 `retryable_provider_failure`，不会把失败 proposal 计成 candidate rejection。
 
 快速 hardness screen 对每条 `provisional_verified` task 只跑一次 no-skill baseline：
@@ -423,6 +427,9 @@ python -m public_mtts_generator.v3.score \
   --gold /path/to/public_mtts_v3_smoke/gold_key.jsonl \
   --out /path/to/public_mtts_v3_smoke/screening_scores.jsonl
 ```
+
+`screening_scores.jsonl` 会保留 `expected_answer` 和 mismatch diagnostics，因此与
+`gold_key.jsonl` 一样属于 evaluator-only artifact，不能放入 Agent workspace 或 prompt。
 
 单次正确答案失败只能标为 `screened_hardness=reasoning_error`；timeout、runner
 错误和 JSON/schema 错误保持单独统计。它不能替代三次 scoreable attempts 的

@@ -17,9 +17,9 @@ from public_mtts_generator.v3.validate import ValidatedEpisode
 def test_materialized_task_is_gold_free_and_answer_is_simple() -> None:
     program = manual_recruit_holiday_cascade_program()
     context = {
-        "window_start": "2016-04-01",
-        "window_end": "2016-06-01",
-        "genre": "Dining bar",
+        "window_start": "2099-01-01",
+        "window_end": "2099-02-01",
+        "genre": "Synthetic category",
     }
     result = ExecutionResult(
         backend="pandas",
@@ -27,9 +27,9 @@ def test_materialized_task_is_gold_free_and_answer_is_simple() -> None:
         relation_hashes={node.node_id: "a" * 64 for node in program.nodes},
         answer={
             "store_id": "secret_winner",
-            "peak_holiday_date": "2016-05-04",
-            "first_observation_date": "2016-05-05",
-            "visitor_change": -9,
+            "peak_holiday_date": "2099-01-03",
+            "first_observation_date": "2099-01-04",
+            "visitor_change": 12345,
         },
         checkpoints={"selected_store": "secret_winner"},
         candidate_count=1,
@@ -74,9 +74,9 @@ def test_question_spells_out_operator_and_binding_contracts() -> None:
     question = render_question(
         program,
         {
-            "window_start": "2016-04-01",
-            "window_end": "2016-06-01",
-            "genre": "Dining bar",
+            "window_start": "2099-01-01",
+            "window_end": "2099-02-01",
+            "genre": "Synthetic category",
         },
     )
 

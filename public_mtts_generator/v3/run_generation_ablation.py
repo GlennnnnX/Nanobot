@@ -914,15 +914,30 @@ def _initial_manifest(
             "duckdb": _package_version("duckdb"),
         },
         "external_data_boundary": {
-            "approved_by_user": True,
-            "approved_provider": args.provider,
+            "approval_recorded_by_operator": True,
+            "approval_evidence": "required_cli_assertion",
+            "approved_provider": args.approved_external_provider,
+            "approval_scope_id": args.external_transfer_approval_id,
             "sent": [
-                "public_schema",
-                "aggregate_profile",
-                "synthetic_examples",
-                "ir_contract",
+                "logical_role_schemas",
+                "aggregate_statistics",
+                "logical_join_rates",
+                "synthetic_logical_rows",
+                "raw_to_logical_provenance",
+                "content_hashes",
+                "frozen_context_domain",
+                "ir_operator_contract",
+                "model_generated_ir_for_critic_and_repair",
+                "sanitized_local_validation_codes",
+                "critic_findings_for_repair",
             ],
-            "not_sent": ["real_rows", "gold", "agent_trajectories", "secrets"],
+            "not_sent": [
+                "real_rows",
+                "gold",
+                "agent_trajectories",
+                "secrets",
+                "absolute_paths",
+            ],
         },
         "proposal_count": args.proposal_count,
         "max_repair_rounds": args.max_repair_rounds,
@@ -1096,6 +1111,17 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--provider", choices=("dashscope", "volcengine"), default="volcengine"
     )
+    parser.add_argument(
+        "--approved-external-provider",
+        choices=("dashscope", "volcengine"),
+        required=True,
+        help="Provider explicitly approved for the public profile transfer.",
+    )
+    parser.add_argument(
+        "--external-transfer-approval-id",
+        required=True,
+        help="Non-secret operator record identifying the approval scope.",
+    )
     parser.add_argument("--proposal-count", type=int, default=10)
     parser.add_argument("--max-repair-rounds", type=int, default=2)
     parser.add_argument("--episodes-per-program", type=int, default=2)
@@ -1103,14 +1129,24 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> int:
-    args = _build_parser().parse_args()
+def _validate_args(args: argparse.Namespace) -> None:
     if args.proposal_count < 1:
         raise ValueError("--proposal-count must be positive")
     if args.episodes_per_program < 2:
         raise ValueError("engineering smoke requires at least two episodes per program")
     if args.max_repair_rounds < 1:
         raise ValueError("engineering smoke requires at least one repair round")
+    if args.approved_external_provider != args.provider:
+        raise ValueError(
+            "--approved-external-provider must exactly match --provider"
+        )
+    if not args.external_transfer_approval_id.strip():
+        raise ValueError("--external-transfer-approval-id must be non-empty")
+
+
+def main() -> int:
+    args = _build_parser().parse_args()
+    _validate_args(args)
     summary = run_smoke(args)
     print(_json(summary, pretty=True))
     return 0
