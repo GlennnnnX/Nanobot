@@ -23,17 +23,11 @@ def _contexts() -> list[dict[str, str]]:
     ]
 
 
-@pytest.mark.parametrize(
-    "error",
-    [
-        ValueError("invalid candidate"),
-        validate.GoldValidationError("invalid gold relation"),
-    ],
-)
 def test_find_valid_episodes_records_candidate_domain_value_errors(
     monkeypatch: pytest.MonkeyPatch,
-    error: ValueError,
 ) -> None:
+    error = ValueError("invalid candidate")
+
     def reject_candidate(*args, **kwargs):
         raise error
 
@@ -54,6 +48,35 @@ def test_find_valid_episodes_records_candidate_domain_value_errors(
             "failure_domain": "candidate",
             "error_type": type(error).__name__,
             "error": str(error),
+        }
+    ]
+
+
+def test_find_valid_episodes_rejects_program_on_verification_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    error = validate.GoldValidationError("dual_backend_mismatch:checkpoints")
+
+    def reject_verification(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(validate, "validate_episode", reject_verification)
+
+    accepted, rejections = validate.find_valid_episodes(
+        _program(), _contexts(), {}, episode_limit=1
+    )
+
+    assert accepted == []
+    assert rejections == [
+        {
+            "context": {
+                "window_start": "2016-04-01",
+                "window_end": "2016-06-01",
+                "genre": "Dining bar",
+            },
+            "failure_domain": "verification",
+            "error_type": "GoldValidationError",
+            "error": "dual_backend_mismatch:checkpoints",
         }
     ]
 

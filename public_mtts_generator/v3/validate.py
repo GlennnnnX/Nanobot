@@ -93,6 +93,16 @@ def find_valid_episodes(
         context = execution_context(raw_context)
         try:
             episode = validate_episode(program, context, source_paths)
+        except GoldValidationError as exc:
+            rejections.append(
+                {
+                    "context": context,
+                    "failure_domain": "verification",
+                    "error_type": type(exc).__name__,
+                    "error": str(exc)[:1000],
+                }
+            )
+            return [], rejections
         except ValueError as exc:
             rejections.append(
                 {

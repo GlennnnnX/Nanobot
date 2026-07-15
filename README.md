@@ -376,6 +376,8 @@ gold 或 stable-hard 结果。LLM 只提出/批评/修复 closed-schema `TaskPro
 Pandas 与 DuckDB 分别执行同一程序，并在每个 node 的 canonical relation hash、
 checkpoint 和最终答案上达成一致，再通过 row/column-order metamorphic checks 与
 逐 source empty-relation necessity checks，才生成 evaluator-only candidate gold。
+任一 context 出现 dual-backend、metamorphic 或 necessity verifier disagreement 时，
+整个 program 立即拒绝，不能跳过该 context 后继续搜索较容易的 episode。
 该结果标为 `provisional_verified`；在 independent raw-to-view verification 和 blind
 human semantic audit 完成前不能称为 formal gold-valid。Proposer、critic 和 repair
 只看到同一个公开 Recruit logical-view schema、aggregate profile、join rates、
