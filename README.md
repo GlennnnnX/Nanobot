@@ -517,6 +517,11 @@ DashScope、但仍配置为 `provider=custom`，不会触发 provider-native
 `docs/superpowers/specs/2026-07-16-generator-v3-experiment-one-report.md`；diagnostic run
 使用独立 lineage，不得覆盖 first baseline ledger。
 
+实验一之后的 10-task、仅 `P0_full_plan` / `P1_business_contract` confirmatory run 在
+`docs/superpowers/specs/2026-07-16-generator-v3-confirm10-report.md` 中先冻结 sample、paired
+artifact、field-level evaluator hash、DashScope no-thinking runtime、`workers=5` 和 600s
+timeout，再开始 20 attempts。该 run 与实验一各轮保持独立 lineage。
+
 所有 requested arms 共享 `paired_episode_id`、同一个 opaque `task_id`、input files、
 `gold_answer`、完整 `gold_program`、validation 和 scorer；Agent-visible task
 除了 `question` 外完全相同，`render_arm`、`question_sha256` 和
