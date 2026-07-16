@@ -84,6 +84,16 @@ def test_external_transfer_approval_accepts_matching_provider() -> None:
     _validate_args(_valid_args())
 
 
+def test_codex_subscription_approval_accepts_matching_provider() -> None:
+    _validate_args(
+        _valid_args(
+            provider="codex_subscription",
+            approved_external_provider="codex_subscription",
+            external_transfer_approval_id="user-current-turn-gpt-5.6-sol-medium",
+        )
+    )
+
+
 def test_execution_error_codes_preserve_dual_backend_components() -> None:
     codes = _execution_error_codes(
         [

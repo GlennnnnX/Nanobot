@@ -12,6 +12,7 @@ from typing import Any
 
 
 DEFAULT_MAX_ATTEMPTS = 5
+OPENAI_COMPATIBLE_POLICY_VERSION = "openai_compatible_tool_auto_retry_v2"
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,21 @@ class OpenAICompatibleStructuredClient:
             raise ValueError(f"unsupported structured provider: {provider}")
         self.provider = provider
         self.timeout_seconds = timeout_seconds
+        self.max_attempts = DEFAULT_MAX_ATTEMPTS
+
+    def manifest_metadata(self) -> dict[str, Any]:
+        return {
+            "provider": self.provider,
+            "provider_endpoint_sha256": hashlib.sha256(
+                self.base_url.encode("utf-8")
+            ).hexdigest(),
+            "model": self.model,
+            "structured_client_policy_version": OPENAI_COMPATIBLE_POLICY_VERSION,
+            "request_controls_sha256": hashlib.sha256(
+                _canonical_bytes(self.request_controls)
+            ).hexdigest(),
+            "llm_max_attempts": self.max_attempts,
+        }
 
     def call(
         self,
@@ -191,6 +207,7 @@ def _http_error_detail(error: urllib.error.HTTPError) -> str:
 
 __all__ = [
     "DEFAULT_MAX_ATTEMPTS",
+    "OPENAI_COMPATIBLE_POLICY_VERSION",
     "OpenAICompatibleStructuredClient",
     "StructuredCall",
     "StructuredCallError",

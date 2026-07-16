@@ -441,6 +441,16 @@ The following are hashed before the first proposal:
 - acceptance gates and analysis script;
 - randomization and stopping rules.
 
+The primary engineering backend is `codex_subscription`: isolated ephemeral
+`codex exec` calls authenticated by the local ChatGPT login, frozen to
+`gpt-5.6-sol` with `model_reasoning_effort=medium` and constrained by
+`--output-schema`. The manifest binds the Codex CLI path, binary hash, version,
+model, reasoning effort and disabled-tool controls. User/project config is ignored,
+the sandbox is read-only, and proposal workers cannot use shell/apps/plugins. This
+is a distinct provider condition from the retained OpenAI-compatible HTTP backends;
+results across those conditions must not be pooled without an explicit provider
+ablation.
+
 ### 8.2 Pilot proposal budget
 
 Use three development datasets with different relational topology. This first run is explicitly a feasibility pilot, not a paper-level causal study:

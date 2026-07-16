@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
-import os
 import subprocess
 import sys
 import time
@@ -14,11 +13,11 @@ from typing import Any
 from .fingerprints import composition_fingerprint, instantiated_program_fingerprint
 from .fixtures import manual_recruit_holiday_cascade_program
 from .llm.client import (
-    DEFAULT_MAX_ATTEMPTS,
     OpenAICompatibleStructuredClient,
     StructuredCall,
     StructuredCallError,
 )
+from .llm.codex_client import CodexSubscriptionStructuredClient
 from .llm.prompts import critic_messages, proposer_messages, repair_messages
 from .llm.schema import critic_tool_schema, task_program_tool_schema
 from .models import ProgramValidationError, TaskProgramIR
@@ -30,7 +29,7 @@ from .validate import ValidatedEpisode, find_valid_episodes
 
 
 RUN_PROTOCOL = "generator_v3_10_proposal_engineering_smoke_v1"
-CLIENT_POLICY_VERSION = "openai_compatible_tool_auto_retry_v2"
+StructuredClient = OpenAICompatibleStructuredClient | CodexSubscriptionStructuredClient
 
 
 def run_smoke(args: argparse.Namespace) -> dict[str, Any]:
@@ -54,12 +53,19 @@ def run_smoke(args: argparse.Namespace) -> dict[str, Any]:
         source_paths,
         view_manifest=view_manifest,
     )
+    client = _build_structured_client(args)
     relative_source_paths = {
         role: str(path.relative_to(output_dir)) for role, path in source_paths.items()
     }
 
     manifest_path = output_dir / "generation_manifest.json"
-    manifest = _initial_manifest(args, profile, llm_profile, view_manifest)
+    manifest = _initial_manifest(
+        args,
+        profile,
+        llm_profile,
+        view_manifest,
+        client=client,
+    )
     if manifest_path.exists():
         existing = _read_json(manifest_path)
         _assert_resume_compatible(existing, manifest)
@@ -112,10 +118,6 @@ def run_smoke(args: argparse.Namespace) -> dict[str, Any]:
     _write_jsonl(output_dir / "control_agent_tasks.jsonl", control_agent_rows)
     _write_jsonl(output_dir / "control_gold_key.jsonl", control_gold_rows)
 
-    client = OpenAICompatibleStructuredClient(
-        provider=args.provider,
-        timeout_seconds=args.llm_timeout_seconds,
-    )
     slots: list[dict[str, Any]] = []
     agent_rows: list[dict[str, Any]] = []
     gold_rows: list[dict[str, Any]] = []
@@ -226,7 +228,7 @@ def _run_slot(
     slot: int,
     profile: dict[str, Any],
     llm_profile: dict[str, Any],
-    client: OpenAICompatibleStructuredClient,
+    client: StructuredClient,
     artifact_dir: Path,
     calls_path: Path,
     source_paths: dict[str, Path],
@@ -872,6 +874,8 @@ def _initial_manifest(
     profile: dict[str, Any],
     llm_profile: dict[str, Any],
     view_manifest: dict[str, Any],
+    *,
+    client: StructuredClient,
 ) -> dict[str, Any]:
     repository_root = Path(__file__).resolve().parents[2]
     implementation_files = {
@@ -882,15 +886,7 @@ def _initial_manifest(
     implementation_files[str(task_views_path.relative_to(repository_root))] = (
         _sha256_file(task_views_path)
     )
-    endpoint = os.environ.get(
-        "OPENAI_BASE_URL" if args.provider == "dashscope" else "VOLCENGINE_API_URL",
-        "",
-    ).rstrip("/")
-    request_controls = (
-        {"enable_thinking": False}
-        if args.provider == "dashscope"
-        else {"thinking": {"type": "disabled"}}
-    )
+    client_metadata = client.manifest_metadata()
     return {
         "protocol": RUN_PROTOCOL,
         "created_at_unix": time.time(),
@@ -913,17 +909,8 @@ def _initial_manifest(
         "llm_profile_sha256": llm_profile["llm_profile_sha256"],
         "source_binding": profile["source_binding"],
         "view_manifest": view_manifest,
-        "provider": args.provider,
-        "provider_endpoint_sha256": hashlib.sha256(endpoint.encode("utf-8")).hexdigest(),
-        "model": (
-            os.environ.get("OPENAI_MODEL", "")
-            if args.provider == "dashscope"
-            else os.environ.get("VOLCENGINE_MODEL", "")
-        ),
-        "structured_client_policy_version": CLIENT_POLICY_VERSION,
-        "request_controls_sha256": _sha256_json(request_controls),
+        **client_metadata,
         "llm_timeout_seconds": args.llm_timeout_seconds,
-        "llm_max_attempts": DEFAULT_MAX_ATTEMPTS,
         "runtime": {
             "python": sys.version.split()[0],
             "pandas": _package_version("pandas"),
@@ -990,6 +977,14 @@ def _assert_resume_compatible(existing: dict[str, Any], current: dict[str, Any])
         "max_repair_rounds",
         "episodes_per_program",
     )
+    codex_keys = {
+        "codex_cli_path",
+        "codex_cli_sha256",
+        "codex_cli_version",
+        "codex_reasoning_effort",
+        "codex_auth_mode",
+    }
+    immutable = (*immutable, *sorted(set(current) & codex_keys))
     drift = [key for key in immutable if existing.get(key) != current.get(key)]
     if drift:
         raise ValueError("cannot resume drifted v3 smoke: " + ",".join(drift))
@@ -1125,11 +1120,13 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--source-root", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument(
-        "--provider", choices=("dashscope", "volcengine"), default="volcengine"
+        "--provider",
+        choices=("codex_subscription", "dashscope", "volcengine"),
+        default="volcengine",
     )
     parser.add_argument(
         "--approved-external-provider",
-        choices=("dashscope", "volcengine"),
+        choices=("codex_subscription", "dashscope", "volcengine"),
         required=True,
         help="Provider explicitly approved for the public profile transfer.",
     )
@@ -1158,6 +1155,17 @@ def _validate_args(args: argparse.Namespace) -> None:
         )
     if not args.external_transfer_approval_id.strip():
         raise ValueError("--external-transfer-approval-id must be non-empty")
+
+
+def _build_structured_client(args: argparse.Namespace) -> StructuredClient:
+    if args.provider == "codex_subscription":
+        return CodexSubscriptionStructuredClient(
+            timeout_seconds=args.llm_timeout_seconds,
+        )
+    return OpenAICompatibleStructuredClient(
+        provider=args.provider,
+        timeout_seconds=args.llm_timeout_seconds,
+    )
 
 
 def main() -> int:

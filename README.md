@@ -385,7 +385,33 @@ human semantic audit 完成前不能称为 formal gold-valid。Proposer、critic
 raw-to-logical provenance 与 synthetic examples，不看到真实行、gold、Agent
 trajectory、secret 或本地绝对路径。
 
-10-proposal Recruit smoke：
+推荐的 10-proposal Recruit smoke 使用当前 ChatGPT subscription 登录态，通过
+ChatGPT desktop app 内置的新版 `codex exec` 调用固定的 `gpt-5.6-sol`，并显式设置
+`model_reasoning_effort=medium`：
+
+```bash
+python -m public_mtts_generator.v3.run_generation_ablation \
+  --provider codex_subscription \
+  --approved-external-provider codex_subscription \
+  --external-transfer-approval-id user-chat-YYYYMMDD-recruit-profile-v1 \
+  --source-root /path/to/recruit/raw \
+  --output-dir /path/to/public_mtts_v3_smoke \
+  --proposal-count 10 \
+  --max-repair-rounds 2 \
+  --episodes-per-program 2 \
+  --llm-timeout-seconds 300
+```
+
+该 backend 不读取 API key：它要求本机 `codex login status` 为 ChatGPT login，默认
+优先使用 `/Applications/ChatGPT.app/Contents/Resources/codex`，也可通过
+`PUBLIC_MTTS_CODEX_CLI` 固定另一个新版 CLI。每次 call 使用 isolated temporary
+`CODEX_HOME`、`--ephemeral`、`--ignore-user-config`、`--sandbox read-only` 和
+`--output-schema`；只链接本地 `auth.json` 供 CLI 鉴权，禁用 shell/apps/plugins 等
+Agent tools，并在 call 结束后删除临时目录。manifest 固化 CLI path/hash/version、
+model、reasoning effort 和 request controls。Codex 自带的 base instructions/skills
+仍会产生固定 input-token overhead，因此 token usage 必须从 `llm_calls.jsonl` 如实报告。
+
+OpenAI-compatible provider 仍保留为兼容/对照路径：
 
 ```bash
 python -m pip install -r public_mtts_generator/v3/requirements-v3.txt
