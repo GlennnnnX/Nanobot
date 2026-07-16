@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,7 @@ from typing import Any
 from .client import StructuredCall, StructuredCallError
 
 
-CODEX_SUBSCRIPTION_POLICY_VERSION = "codex_exec_output_schema_ephemeral_v1"
+CODEX_SUBSCRIPTION_POLICY_VERSION = "codex_exec_output_schema_ephemeral_v2"
 DEFAULT_CODEX_MODEL = "gpt-5.6-sol"
 DEFAULT_CODEX_REASONING_EFFORT = "medium"
 DEFAULT_CODEX_MAX_ATTEMPTS = 2
@@ -163,7 +164,7 @@ class CodexSubscriptionStructuredClient:
             result_path = root / "result.json"
             schema_path.write_text(
                 json.dumps(
-                    parameters_schema,
+                    _codex_output_schema(parameters_schema),
                     ensure_ascii=False,
                     allow_nan=False,
                     sort_keys=True,
@@ -225,8 +226,68 @@ class CodexSubscriptionStructuredClient:
             )
             if not isinstance(arguments, dict):
                 raise ValueError("Codex final response must be a JSON object")
+            arguments = _strip_optional_nulls(arguments, parameters_schema)
             usage = _usage(events)
             return arguments, response_text.encode("utf-8"), usage
+
+
+def _codex_output_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Adapt the canonical tool schema to Codex strict structured output.
+
+    Codex requires every declared object property to be required. Canonical v3
+    schemas retain genuinely optional IR fields, so this transport adapter makes
+    only those fields nullable and removes their null placeholders on return.
+    """
+
+    def convert(value: Any) -> Any:
+        if not isinstance(value, dict):
+            return deepcopy(value)
+        result = {key: convert(item) for key, item in value.items()}
+        if result.get("type") == "array" and "items" not in result:
+            result["items"] = {}
+        properties = result.get("properties")
+        if result.get("type") == "object" and isinstance(properties, dict):
+            originally_required = set(result.get("required", []))
+            for key in properties:
+                if key not in originally_required:
+                    properties[key] = _nullable_schema(properties[key])
+            result["required"] = list(properties)
+        return result
+
+    converted = convert(schema)
+    if not isinstance(converted, dict):
+        raise TypeError("output schema must be an object")
+    return converted
+
+
+def _nullable_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    result = deepcopy(schema)
+    schema_type = result.get("type")
+    if isinstance(schema_type, str):
+        result["type"] = [schema_type, "null"]
+    elif isinstance(schema_type, list):
+        if "null" not in schema_type:
+            result["type"] = [*schema_type, "null"]
+    else:
+        result = {"anyOf": [result, {"type": "null"}]}
+    return result
+
+
+def _strip_optional_nulls(value: Any, schema: dict[str, Any]) -> Any:
+    if isinstance(value, dict):
+        properties = schema.get("properties", {})
+        required = set(schema.get("required", []))
+        result: dict[str, Any] = {}
+        for key, item in value.items():
+            child_schema = properties.get(key, {}) if isinstance(properties, dict) else {}
+            if item is None and key not in required:
+                continue
+            result[key] = _strip_optional_nulls(item, child_schema)
+        return result
+    if isinstance(value, list):
+        item_schema = schema.get("items", {})
+        return [_strip_optional_nulls(item, item_schema) for item in value]
+    return value
 
 
 def _resolve_cli_path(cli_path: Path | None) -> Path:

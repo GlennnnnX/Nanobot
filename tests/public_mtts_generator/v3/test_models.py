@@ -305,3 +305,21 @@ def test_output_bindings_are_small_unique_and_closed_typed() -> None:
     with pytest.raises(ProgramValidationError) as exc_info:
         TaskProgramIR.from_dict(nonfinite)
     assert any(item.startswith("nonfinite_parameter_value") for item in exc_info.value.errors)
+
+
+def test_task_program_tool_schema_declares_items_for_every_array() -> None:
+    schema = task_program_tool_schema()
+    missing: list[str] = []
+
+    def visit(value: object, path: str) -> None:
+        if isinstance(value, dict):
+            if value.get("type") == "array" and "items" not in value:
+                missing.append(path)
+            for key, child in value.items():
+                visit(child, f"{path}.{key}")
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                visit(child, f"{path}[{index}]")
+
+    visit(schema, "schema")
+    assert missing == []

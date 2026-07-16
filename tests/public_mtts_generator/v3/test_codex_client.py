@@ -10,6 +10,7 @@ import public_mtts_generator.v3.llm.codex_client as codex_client_module
 from public_mtts_generator.v3.llm.codex_client import (
     CODEX_SUBSCRIPTION_POLICY_VERSION,
     CodexSubscriptionStructuredClient,
+    _codex_output_schema,
 )
 
 
@@ -96,13 +97,61 @@ def test_codex_subscription_client_uses_isolated_structured_exec(
     ]
     assert "shell_tool" in command
     assert "unified_exec" in command
-    assert observed["schema"] == schema
+    assert observed["schema"] == _codex_output_schema(schema)
     assert observed["auth_target"] == client.auth_file.resolve()
     assert "OPENAI_API_KEY" not in observed["environment"]
     assert "direct argument object" in observed["prompt"]
     assert result.arguments == {"status": "ok"}
     assert result.model == "gpt-5.6-sol"
     assert result.usage == {"input_tokens": 123, "output_tokens": 5}
+
+
+def test_codex_schema_requires_and_cleans_canonical_optional_fields(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _client(tmp_path, monkeypatch)
+    observed: dict[str, object] = {}
+
+    def fake_run(command, **kwargs):
+        schema_path = Path(command[command.index("--output-schema") + 1])
+        observed["schema"] = json.loads(schema_path.read_text(encoding="utf-8"))
+        result_path = Path(command[command.index("--output-last-message") + 1])
+        result_path.write_text(
+            json.dumps({"name": "source", "optional_note": None}),
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout=json.dumps({"type": "turn.completed", "usage": {}}),
+            stderr="",
+        )
+
+    monkeypatch.setattr(codex_client_module.subprocess, "run", fake_run)
+    canonical = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["name"],
+        "properties": {
+            "name": {"type": "string"},
+            "optional_note": {"type": "string"},
+        },
+    }
+
+    result = client.call(
+        messages=[],
+        function_name="submit_probe",
+        function_description="Submit a probe.",
+        parameters_schema=canonical,
+        temperature=0.0,
+        max_attempts=1,
+    )
+
+    strict = observed["schema"]
+    assert strict["required"] == ["name", "optional_note"]
+    assert strict["properties"]["optional_note"]["type"] == ["string", "null"]
+    assert result.arguments == {"name": "source"}
 
 
 def test_codex_subscription_manifest_binds_cli_model_and_reasoning(

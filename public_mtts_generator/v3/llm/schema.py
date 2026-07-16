@@ -145,7 +145,11 @@ def task_program_tool_schema() -> dict[str, Any]:
                             "properties": {
                                 "name": {"type": "string"},
                                 "value_type": {"type": "string"},
-                                "values": {"type": "array", "minItems": 1},
+                                "values": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "items": {"type": "string"},
+                                },
                             },
                         },
                     },
