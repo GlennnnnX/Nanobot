@@ -274,3 +274,30 @@ P0 results SHA256：
 这些 attempts 保留为 Round 2 environment-invalid ledger，不替换、不计为 planning evidence。
 为避免把已确认的 shared-runtime I/O contention 扩散到另外 12 attempts，P0.5 与 P1 在
 外部 v2.1 run 释放共享 runtime 前没有启动。Round 2 因此尚未形成完整 paired baseline。
+
+## 11. Round 3 preregistration — clean released runtime
+
+用户确认外部 v2.1 run 已结束。开始任何 Round 3 attempt 前，read-only process check
+未发现 `nanobot agent` 或 `run_nanobot_pool`；Round 3 output root 不存在。Round 2 保留为
+environment-invalid ledger，不 resume、不补跑、不与 Round 3 合并。
+
+Round 3 固定：
+
+- paired artifact 与 manifest SHA256 沿用 Round 2 preregistration；
+- no-thinking config SHA256：
+  `f91c6e0b648793267ab7f2bd002b7a815ad758321a2bf644156c0e9c72ebf45a`；
+- provider/model：`dashscope` / `deepseek-v4-flash`；
+- baseline/no-skill、`timeout_s=600`、`parallel_workers=5`、retries=0；
+- 三个 arms 顺序启动，每个 arm 内使用 5 workers；
+- 每个 task 每个 arm 一次，共 18 attempts；
+- output root：
+  `/private/tmp/public_mtts_v3_experiment_one_dashscope_no_thinking_round3_20260716`；
+- run IDs：
+  `generator-v3-exp1-r3-p0-full-plan`、
+  `generator-v3-exp1-r3-p0-5-constraints`、
+  `generator-v3-exp1-r3-p1-business-contract`。
+
+Admission gate 与 failure taxonomy 不变：P1 至少 4/6 runner-valid；至少 3 个
+`P0 pass / P1 runner-valid wrong`；P1 valid failures 主要属于 join、temporal anchor、
+scope、aggregation 或 ranking；18 variants paired gold parity 必须保持。timeout、provider、
+runner、JSON/schema 与 reasoning failure 分开统计。
