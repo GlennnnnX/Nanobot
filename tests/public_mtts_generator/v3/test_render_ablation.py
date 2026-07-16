@@ -11,6 +11,7 @@ from hybrid_benchmark.reporting_policy import normalize_effective_policy
 from hybrid_benchmark.runner import build_prompt
 import public_mtts_generator.v3.render_ablation as render_ablation_module
 from public_mtts_generator.v3.backends.common import ExecutionResult
+from public_mtts_generator.v3.business_contract import _business_output_description
 from public_mtts_generator.v3.fixtures import manual_recruit_holiday_cascade_program
 from public_mtts_generator.v3.render import materialize_episode_rows
 from public_mtts_generator.v3.render_ablation import (
@@ -18,6 +19,7 @@ from public_mtts_generator.v3.render_ablation import (
     rerender_task_pair,
     write_render_ablation,
 )
+from public_mtts_generator.v3.semantic_render import CompactRenderError
 from public_mtts_generator.v3.validate import ValidatedEpisode
 
 
@@ -154,6 +156,65 @@ def test_render_ablation_rejects_unknown_or_duplicate_arms() -> None:
         )
 
 
+def test_experiment_one_control_aliases_reuse_existing_renderers() -> None:
+    source_agent, source_gold = _source_pair()
+    assert render_ablation_module._RENDERERS["P0_full_plan"] is (
+        render_ablation_module._RENDERERS["T_semantic_explicit"]
+    )
+    assert render_ablation_module._RENDERERS["P0_5_constraints"] is (
+        render_ablation_module._RENDERERS["S_semantic_compact"]
+    )
+    with pytest.raises(
+        CompactRenderError, match="business_contract_unsupported_program"
+    ):
+        rerender_task_pair(
+            source_agent, source_gold, render_arm="P1_business_contract"
+        )
+
+
+def test_business_contract_output_descriptions_hide_successor_pipeline() -> None:
+    description = (
+        "realized visitor count at temporal successor 2 minus "
+        "realized visitor count at temporal successor 1"
+    )
+
+    rendered = _business_output_description(description)
+
+    assert "temporal successor" not in rendered
+    assert rendered == (
+        "realized visitor count on the second response date minus "
+        "realized visitor count on the first response date"
+    )
+
+
+def test_materialization_can_freeze_an_exact_task_id_slice() -> None:
+    source_agent, source_gold = _source_pair()
+    task_id = source_agent["task_id"]
+
+    result = materialize_render_ablation(
+        [source_agent],
+        [source_gold],
+        render_arms=["T_expanded", "T_compact"],
+        source_task_ids=[task_id],
+    )
+
+    assert [row["task_id"] for row in result["T_expanded"]] == [task_id]
+    with pytest.raises(ValueError, match="must be unique"):
+        materialize_render_ablation(
+            [source_agent],
+            [source_gold],
+            render_arms=["T_expanded"],
+            source_task_ids=[task_id, task_id],
+        )
+    with pytest.raises(ValueError, match="unknown source_task_ids"):
+        materialize_render_ablation(
+            [source_agent],
+            [source_gold],
+            render_arms=["T_expanded"],
+            source_task_ids=["public_mtts:v3exp:missing"],
+        )
+
+
 def test_rerender_validates_source_integrity_and_rejects_repairing_twice() -> None:
     source_agent, source_gold = _source_pair()
 
@@ -214,11 +275,14 @@ def test_writer_binds_and_writes_complete_source_partition(tmp_path: Path) -> No
         output_dir=tmp_path / "output",
         source_agent_path=source_agent_path,
         source_gold_path=source_gold_path,
+        source_task_ids=[source_agent["task_id"]],
     )
 
     assert manifest["source_task_count"] == 1
     assert manifest["paired_task_count"] == 1
     assert manifest["rejected_source_task_count"] == 0
+    assert manifest["selected_task_ids"] == [source_agent["task_id"]]
+    assert len(manifest["source"]["selected_agent_tasks_sha256"]) == 64
 
 
 def test_writer_rejects_a_nonempty_output_directory(tmp_path: Path) -> None:

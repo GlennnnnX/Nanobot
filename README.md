@@ -722,6 +722,35 @@ python -m public_mtts_generator.v3.render_ablation \
   --render-arm S_semantic_compact
 ```
 
+实验一的三个 disclosure arms 使用显式别名：`P0_full_plan` 复用
+`T_semantic_explicit`，`P0_5_constraints` 复用 `S_semantic_compact`，
+`P1_business_contract` 使用只支持预注册 6 个 program 的 deterministic renderer。
+用重复的 `--task-id` 固定 paired slice；未知 program 会以
+`business_contract_unsupported_program` fail closed，并写入 evaluator-only rejection：
+
+```bash
+python -m public_mtts_generator.v3.render_ablation \
+  --agent-tasks /path/to/v3_candidate_pool/agent_tasks.jsonl \
+  --gold-key /path/to/v3_candidate_pool/gold_key.jsonl \
+  --output-dir /path/to/experiment_one_paired \
+  --render-arm P0_full_plan \
+  --render-arm P0_5_constraints \
+  --render-arm P1_business_contract \
+  --task-id public_mtts:v3exp:00b12667bc0ae3dfc3106005 \
+  --task-id public_mtts:v3exp:25225f472179413fab56e893
+```
+
+`selected_task_ids` 和 selected-slice hashes 会写入
+`render_ablation_manifest.json`；三个 arm 仍必须分别运行，不能把 18 个 variants
+合并到同一个 run。
+
+DashScope no-thinking 运行必须同时使用
+`agents.defaults.provider=dashscope` 和 `providers.dashscope`；只把 endpoint 指向
+DashScope、但仍配置为 `provider=custom`，不会触发 provider-native
+`extra_body={"enable_thinking": false}`。实验一的 post-baseline diagnostic 已记录在
+`docs/superpowers/specs/2026-07-16-generator-v3-experiment-one-report.md`；diagnostic run
+使用独立 lineage，不得覆盖 first baseline ledger。
+
 所有 requested arms 共享 `paired_episode_id`、同一个 opaque `task_id`、input files、
 `gold_answer`、完整 `gold_program`、validation 和 scorer；Agent-visible task
 除了 `question` 外完全相同，`render_arm`、`question_sha256` 和
@@ -778,6 +807,8 @@ baseline 前的 post-hoc engineering pool，尚未做 blind human audit、no-ski
 下一阶段的 natural-disclosure、data-grounded proposer、Hybrid Evaluator 和
 stable-hard scaling 顺序，以及 6 题 × 3 arm 的首个 paired smoke 验收条件，见
 `docs/superpowers/plans/2026-07-16-natural-task-disclosure-experiments.md`。
+实验一当前的 paired materialization、verification 和 provider-blocked baseline
+证据见 `docs/superpowers/specs/2026-07-16-generator-v3-experiment-one-report.md`。
 
 CSV `date_shift` 对整列严格匹配 `YYYY-MM-DD` 或
 `YYYY-MM-DD HH:MM:SS` 时使用 vectorized formatter；其他 timestamp 形式仍走
@@ -1130,7 +1161,7 @@ trajectory，不能据此断言模型没有在 hidden generation 或 provider st
 前者可以进入单独的 repeated budget-hard diagnosis；后者以及 mixed
 timeout/success 只能算 unstable/inconclusive，不进入 reasoning stable-hard。
 
-对于 `raw_json` tasks，`evaluate_results` 会拒绝 `NaN` / `Infinity` 等 non-finite JSON，并在 parse 成功后收集全部 applicable component：`schema`、`selection`、`numeric`、`temporal`、`evidence`、`causal`。默认保持 path-strict mode：缺少 strict path、数值超出 tolerance、窗口不匹配或 evidence 缺项都会记为 `fail`。`failure_type` 保留 primary compatibility label；`failure_types`、`failures` 和 `components` 是完整诊断 source of truth，不再在第一个 component failure 后停止。
+对于 `raw_json` tasks，`evaluate_results` 会拒绝 `NaN` / `Infinity` 等 non-finite JSON，并在 parse 成功后收集全部 applicable component：`schema`、`selection`、`numeric`、`temporal`、`evidence`、`causal`。默认保持 path-strict mode：缺少 strict path、数值超出 tolerance、窗口不匹配或 evidence 缺项都会记为 `fail`。Generator v3 的 `generator_v3_simple_fields_v1` 会把 `identifier` / `string` / `boolean` fields 映射到 exact `selection` checks，把 `integer` / `number` fields 映射到 tolerance-aware `numeric` checks，并把 `date` / `datetime` fields 映射到 exact `temporal` checks；只通过 parse/schema 不能算 pass。`failure_type` 保留 primary compatibility label；`failure_types`、`failures` 和 `components` 是完整诊断 source of truth，不再在第一个 component failure 后停止。
 
 如需人工复核语义等价字段名，可以在 task `validation` 里启用可选的 `semantic_alias_review: true`，并配置 `semantic_aliases` 或在 numeric spec 上配置 `aliases`。这不会把 alias 当成自动通过；只有当 strict path 缺失、configured alias path 的数值匹配 gold answer 时，scorer 才返回 `needs_review`，用于后续人工确认，而不会污染 baseline 的 path-strict 结果。
 

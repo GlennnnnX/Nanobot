@@ -45,6 +45,39 @@ def _gold_value(gold_answer: Any) -> Any:
     return gold_answer
 
 
+def _simple_field_specs(
+    task: dict[str, Any],
+    *,
+    value_types: set[str],
+) -> list[dict[str, Any]]:
+    scoring = task.get("scoring")
+    gold_answer = task.get("gold_answer")
+    if (
+        not isinstance(scoring, dict)
+        or scoring.get("contract") != "generator_v3_simple_fields_v1"
+        or not isinstance(gold_answer, dict)
+    ):
+        return []
+    fields = scoring.get("fields")
+    if not isinstance(fields, dict):
+        return []
+
+    specs: list[dict[str, Any]] = []
+    for field_name, raw_spec in fields.items():
+        if not isinstance(raw_spec, dict):
+            continue
+        value_type = str(raw_spec.get("value_type") or "").lower()
+        if value_type not in value_types:
+            continue
+        spec = dict(raw_spec)
+        spec["name"] = str(field_name)
+        spec["path"] = str(field_name)
+        if field_name in gold_answer:
+            spec["expected"] = gold_answer[field_name]
+        specs.append(spec)
+    return specs
+
+
 def _top_expected_item(gold_answer: Any) -> Any:
     expected = _gold_value(gold_answer)
     if isinstance(expected, (list, tuple)):
@@ -132,7 +165,14 @@ def _exact_specs(
     ]
     if component == "causal":
         return [spec for spec in specs if spec.get("component") == "causal"]
-    return [spec for spec in specs if spec.get("component") != "causal"]
+    return [spec for spec in specs if spec.get("component") != "causal"] + (
+        _simple_field_specs(
+            task,
+            value_types={"boolean", "identifier", "string"},
+        )
+        if component == "selection"
+        else []
+    )
 
 
 def _type_sensitive_equal(observed: Any, expected: Any) -> bool:
@@ -312,7 +352,7 @@ def _numeric_specs(task: dict[str, Any]) -> list[dict[str, Any]]:
         spec
         for spec in gold_answer.get("numeric_answers") or []
         if isinstance(spec, dict)
-    ]
+    ] + _simple_field_specs(task, value_types={"integer", "number"})
 
 
 def _numeric_failures(
@@ -409,6 +449,10 @@ def _temporal_specs(task: dict[str, Any]) -> list[dict[str, Any]]:
     temporal = gold_answer.get("temporal")
     window_specs = temporal.get("windows") if isinstance(temporal, dict) else []
     return [spec for spec in window_specs or [] if isinstance(spec, dict)]
+
+
+def _temporal_scalar_specs(task: dict[str, Any]) -> list[dict[str, Any]]:
+    return _simple_field_specs(task, value_types={"date", "datetime"})
 
 
 def _temporal_failures(
@@ -983,8 +1027,18 @@ def _evaluate_raw_json_components(
         components["numeric"] = {"status": "not_applicable"}
 
     temporal_specs = _temporal_specs(task)
-    if temporal_specs:
+    temporal_scalar_specs = _temporal_scalar_specs(task)
+    if temporal_specs or temporal_scalar_specs:
         temporal_failures = _temporal_failures(parsed, temporal_specs)
+        temporal_failures.extend(
+            _exact_failures(
+                parsed,
+                temporal_scalar_specs,
+                component="temporal",
+                failure_type="temporal_mismatch",
+                label="temporal",
+            )
+        )
         failures.extend(temporal_failures)
         components["temporal"] = {"status": _component_status(temporal_failures)}
     else:
@@ -1018,6 +1072,7 @@ def _evaluate_raw_json_components(
         exact_specs
         or numeric_specs
         or temporal_specs
+        or temporal_scalar_specs
         or required_tables
         or required_columns
         or causal_specs
