@@ -536,6 +536,10 @@ hash，且只有 strict contract、semantic triage、human rubric 全部通过�
 保留，不能继续用 exact-answer pass/fail。4-task pilot、blind audit 和 v1 false-positive
 calibration 记录在
 `docs/superpowers/specs/2026-07-16-generator-v3-p2-intent-pilot-report.md`。
+`p2_hybrid_v3` evaluation manifest 还会显式绑定 canonical `evaluator_contract` 及其 SHA256；
+该 contract 覆盖 raw JSON field/cardinality rules、semantic dimensions/thresholds、禁止
+judge-only final pass，以及 human audit rubric/factual admission rule，不能在 baseline 结果
+产生后隐式改变 gate。
 
 `intent_only_feasibility_v2` 支持新生成的 arbitrary `TaskProgramIR`，但不会复用 P1 的
 完整 business contract，也不会读取 proposer `rationale`、claims、answer/checkpoint names

@@ -69,6 +69,39 @@ JUDGE_SCHEMA: dict[str, Any] = {
     },
 }
 HUMAN_SCORE_FIELDS = tuple(JUDGE_SCHEMA["properties"]["scores"]["required"])
+DETERMINISTIC_STRING_FIELDS = ("decision", "metric_definition", "temporal_scope")
+DETERMINISTIC_LIST_FIELDS = {
+    "evidence": {"minimum": 2, "maximum": 6},
+    "uncertainties": {"minimum": 1, "maximum": 4},
+}
+EVALUATOR_CONTRACT: dict[str, Any] = {
+    "contract_version": "p2_hybrid_evaluator_contract_v1",
+    "deterministic": {
+        "output_mode": "raw_json",
+        "required_string_fields": list(DETERMINISTIC_STRING_FIELDS),
+        "required_list_fields": DETERMINISTIC_LIST_FIELDS,
+        "list_items": "non_empty_string",
+    },
+    "semantic_triage": {
+        "prompt_version": JUDGE_PROMPT_VERSION,
+        "dimensions": list(HUMAN_SCORE_FIELDS),
+        "score_range": [0, 2],
+        "minimum_total": MINIMUM_TOTAL,
+        "minimum_each_dimension": 1,
+        "minimum_evidence_support": MINIMUM_EVIDENCE_SUPPORT,
+        "final_pass_allowed_without_human_audit": False,
+    },
+    "human_audit": {
+        "protocol": HUMAN_AUDIT_PROTOCOL,
+        "score_fields": list(HUMAN_SCORE_FIELDS),
+        "score_range": [0, 2],
+        "minimum_total": 7,
+        "minimum_each_dimension": 1,
+        "factual_statuses": sorted(FACTUAL_STATUSES),
+        "final_pass_factual_status": "verified",
+    },
+}
+EVALUATOR_CONTRACT_SHA256 = canonical_sha256(EVALUATOR_CONTRACT)
 
 
 class JudgeClient(Protocol):
@@ -96,16 +129,24 @@ def deterministic_check(task: dict[str, Any], result: dict[str, Any]) -> dict[st
     if not schema["schema_pass"] or not isinstance(parsed, dict):
         issues.append("schema_mismatch")
     else:
-        for field in ("decision", "metric_definition", "temporal_scope"):
+        for field in DETERMINISTIC_STRING_FIELDS:
             if not str(parsed.get(field, "")).strip():
                 issues.append(f"empty_{field}")
         evidence = parsed.get("evidence")
         uncertainties = parsed.get("uncertainties")
-        if not isinstance(evidence, list) or not 2 <= len(evidence) <= 6:
+        evidence_bounds = DETERMINISTIC_LIST_FIELDS["evidence"]
+        if not isinstance(evidence, list) or not (
+            evidence_bounds["minimum"] <= len(evidence) <= evidence_bounds["maximum"]
+        ):
             issues.append("evidence_count")
         elif any(not isinstance(item, str) or not item.strip() for item in evidence):
             issues.append("empty_evidence")
-        if not isinstance(uncertainties, list) or not 1 <= len(uncertainties) <= 4:
+        uncertainty_bounds = DETERMINISTIC_LIST_FIELDS["uncertainties"]
+        if not isinstance(uncertainties, list) or not (
+            uncertainty_bounds["minimum"]
+            <= len(uncertainties)
+            <= uncertainty_bounds["maximum"]
+        ):
             issues.append("uncertainty_count")
         elif any(
             not isinstance(item, str) or not item.strip() for item in uncertainties
@@ -300,11 +341,13 @@ def _write_manifest(
     human_audit_path: Path | None,
 ) -> dict[str, Any]:
     payload = {
-        "evaluation_manifest_schema_version": "p2_hybrid_v2",
+        "evaluation_manifest_schema_version": "p2_hybrid_v3",
         "run_id": run_manifest["run_id"],
         "run_manifest_identity_sha256": run_manifest["identity_sha256"],
         "evaluator_sha256": run_manifest["evaluator_sha256"],
         "scoring_contract": SCORING_CONTRACT,
+        "evaluator_contract": EVALUATOR_CONTRACT,
+        "evaluator_contract_sha256": EVALUATOR_CONTRACT_SHA256,
         "judge_prompt_version": JUDGE_PROMPT_VERSION,
         "judge_system_prompt_sha256": hashlib.sha256(
             JUDGE_SYSTEM_PROMPT.encode()

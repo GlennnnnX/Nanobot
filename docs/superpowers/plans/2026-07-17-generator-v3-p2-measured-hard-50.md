@@ -25,6 +25,11 @@ headline benchmark。不得把 provider/timeout/schema transport failure 当作 
 - Final evaluator：strict output contract、semantic triage 与 independent source-grounded
   human-style factual audit 分层。只有 human `verified` 才可能 final pass。
 
+Evaluator manifest schema 固定为 `p2_hybrid_v3`，并绑定 canonical
+`p2_hybrid_evaluator_contract_v1` SHA256。contract 显式列出 deterministic output fields 与
+list cardinality、semantic rubric/threshold、禁止 judge-only final pass，以及 human rubric、
+factual statuses 和 final admission rule；baseline 后不得修改这些 field-level rules。
+
 ## 3. Calibration split
 
 已完成的 4-task P2 pilot 是 calibration-only split，不进入新的 50-task cohort。Blind audit

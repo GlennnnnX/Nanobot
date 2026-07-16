@@ -10,7 +10,13 @@ from public_mtts_generator.v3.fixtures import manual_recruit_holiday_cascade_pro
 from public_mtts_generator.v3.llm.client import StructuredCall
 from public_mtts_generator.v3.models import TaskProgramIR
 from public_mtts_generator.v3.p2_calibration import calibrate
-from public_mtts_generator.v3.p2_hybrid import deterministic_check, evaluate_one
+from public_mtts_generator.v3.p2_hybrid import (
+    EVALUATOR_CONTRACT,
+    EVALUATOR_CONTRACT_SHA256,
+    deterministic_check,
+    evaluate_one,
+)
+from hybrid_benchmark.experiment_manifest import canonical_sha256
 from public_mtts_generator.v3.semantics import ALLOWED_SOURCE_COLUMNS
 import public_mtts_generator.v3.p2_intent as p2_intent
 
@@ -197,6 +203,22 @@ def test_p2_deterministic_contract_rejects_bad_evidence_count() -> None:
     checked = deterministic_check(_task(), result)
     assert checked["status"] == "invalid_output"
     assert checked["failure_type"] == "evidence_count"
+
+
+def test_p2_evaluator_contract_binds_all_admission_layers() -> None:
+    assert EVALUATOR_CONTRACT_SHA256 == canonical_sha256(EVALUATOR_CONTRACT)
+    assert EVALUATOR_CONTRACT["deterministic"]["required_list_fields"] == {
+        "evidence": {"minimum": 2, "maximum": 6},
+        "uncertainties": {"minimum": 1, "maximum": 4},
+    }
+    assert EVALUATOR_CONTRACT["semantic_triage"]["minimum_total"] == 8
+    assert EVALUATOR_CONTRACT["semantic_triage"][
+        "final_pass_allowed_without_human_audit"
+    ] is False
+    assert EVALUATOR_CONTRACT["human_audit"]["minimum_total"] == 7
+    assert EVALUATOR_CONTRACT["human_audit"][
+        "final_pass_factual_status"
+    ] == "verified"
 
 
 def test_p2_hybrid_status_uses_local_threshold() -> None:
