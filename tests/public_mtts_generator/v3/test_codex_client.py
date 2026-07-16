@@ -154,6 +154,48 @@ def test_codex_schema_requires_and_cleans_canonical_optional_fields(
     assert result.arguments == {"name": "source"}
 
 
+def test_codex_schema_encodes_and_restores_unconstrained_json_value(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _client(tmp_path, monkeypatch)
+    observed: dict[str, object] = {}
+
+    def fake_run(command, **kwargs):
+        schema_path = Path(command[command.index("--output-schema") + 1])
+        observed["schema"] = json.loads(schema_path.read_text(encoding="utf-8"))
+        result_path = Path(command[command.index("--output-last-message") + 1])
+        result_path.write_text(
+            json.dumps({"value": '["store_id","event_date"]'}),
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout=json.dumps({"type": "turn.completed", "usage": {}}),
+            stderr="",
+        )
+
+    monkeypatch.setattr(codex_client_module.subprocess, "run", fake_run)
+    result = client.call(
+        messages=[],
+        function_name="submit_probe",
+        function_description="Submit a probe.",
+        parameters_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["value"],
+            "properties": {"value": {}},
+        },
+        temperature=0.0,
+        max_attempts=1,
+    )
+
+    strict = observed["schema"]
+    assert strict["properties"]["value"]["type"] == "string"
+    assert result.arguments == {"value": ["store_id", "event_date"]}
+
+
 def test_codex_subscription_manifest_binds_cli_model_and_reasoning(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

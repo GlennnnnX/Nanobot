@@ -242,6 +242,14 @@ def _codex_output_schema(schema: dict[str, Any]) -> dict[str, Any]:
     def convert(value: Any) -> Any:
         if not isinstance(value, dict):
             return deepcopy(value)
+        if not value:
+            return {
+                "type": "string",
+                "description": (
+                    "JSON-encoded value. Return valid compact JSON text for the "
+                    "intended scalar, array, object, or null."
+                ),
+            }
         result = {key: convert(item) for key, item in value.items()}
         if result.get("type") == "array" and "items" not in result:
             result["items"] = {}
@@ -274,6 +282,8 @@ def _nullable_schema(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 def _strip_optional_nulls(value: Any, schema: dict[str, Any]) -> Any:
+    if not schema and isinstance(value, str):
+        return json.loads(value, parse_constant=_reject_json_constant)
     if isinstance(value, dict):
         properties = schema.get("properties", {})
         required = set(schema.get("required", []))
@@ -337,6 +347,10 @@ def _render_prompt(
             "without a tool-call wrapper, Markdown, or prose."
         ),
         f"Keep the final JSON within approximately {max_tokens} tokens.",
+        (
+            "If an output-schema field is described as a JSON-encoded value, encode that "
+            "field as valid JSON text even when a message shows the native value."
+        ),
     ]
     for index, message in enumerate(messages):
         role = str(message.get("role", "unknown")).upper()
