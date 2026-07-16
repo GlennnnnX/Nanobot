@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from copy import deepcopy
+from datetime import date
 import hashlib
 import json
 from pathlib import Path
@@ -10,11 +12,12 @@ from typing import Any, Mapping, Sequence
 from hybrid_benchmark.task_views import assert_agent_safe_task, assert_gold_safe_row
 
 from .business_contract import business_objective
-from .models import TaskProgramIR
-from .semantic_render import _assert_no_internal_leakage
+from .models import TaskProgramIR, thaw_json
+from .semantic_render import CompactRenderError, _assert_no_internal_leakage
+from .semantics import ALLOWED_SOURCE_COLUMNS, validate_executable_program
 
 
-RENDER_CONTRACT = "intent_only_feasibility_v1"
+RENDER_CONTRACT = "intent_only_feasibility_v2"
 SCORING_CONTRACT = "generator_v3_p2_hybrid_v1"
 OUTPUT_FIELDS = (
     "decision",
@@ -36,20 +39,167 @@ OUTPUT_SCHEMA: dict[str, Any] = {
     },
 }
 
+_ROLE_ORDER = (
+    "stores",
+    "visits",
+    "calendar",
+    "air_reservations",
+    "hpg_reservations",
+    "id_map",
+)
+_ROLE_METADATA: dict[str, tuple[tuple[str, ...], str | None]] = {
+    "stores": (("air_store_id",), None),
+    "visits": (("air_store_id",), "event_date"),
+    "calendar": (("event_date",), "event_date"),
+    "air_reservations": (("air_store_id",), "event_date"),
+    "hpg_reservations": (("hpg_store_id",), "event_date"),
+    "id_map": (("air_store_id", "hpg_store_id"), None),
+}
+
+
+def _bucket(value: int, *, extended_at: int = 3) -> str:
+    if value == 0:
+        return "none"
+    if value == 1:
+        return "single"
+    if value < extended_at:
+        return "multiple"
+    return "extended"
+
+
+def _intensity_prefix(*families: str) -> str:
+    if "extended" in families:
+        return "extended "
+    if "multiple" in families:
+        return "multi-factor "
+    return ""
+
+
+def _generic_business_objective(
+    program: TaskProgramIR, context: Mapping[str, Any]
+) -> str:
+    validate_executable_program(program, require_frozen_context=True)
+    _validate_context(program, context)
+    roles = {source.role for source in program.source_roles}
+    if not {"stores", "visits"}.issubset(roles):
+        raise CompactRenderError(
+            "p2_objective_unsupported_source_mix", ",".join(sorted(roles))
+        )
+    if "hpg_reservations" in roles and "id_map" not in roles:
+        raise CompactRenderError(
+            "p2_objective_unsupported_source_mix", ",".join(sorted(roles))
+        )
+
+    counts = Counter(node.op for node in program.nodes)
+    if not counts["FIRST_AFTER"] and not counts["SEGMENT_CONTIGUOUS"]:
+        raise CompactRenderError("p2_objective_not_temporal")
+
+    if "hpg_reservations" in roles:
+        signal = "cross-platform booking and realized-demand"
+    elif "air_reservations" in roles:
+        signal = "booking and realized-demand"
+    else:
+        signal = "realized-demand"
+
+    difference = _bucket(counts["DIFFERENCE"])
+    ratio = _bucket(counts["RATIO"])
+    if difference == ratio == "none":
+        focus = "overall-strength"
+    elif ratio == "none":
+        focus = _intensity_prefix(difference) + "change"
+    elif difference == "none":
+        focus = _intensity_prefix(ratio) + "relative-strength"
+    else:
+        focus = _intensity_prefix(difference, ratio) + "relative-change"
+
+    temporal_family = _bucket(counts["FIRST_AFTER"])
+    temporal = {
+        "none": "sustained-period",
+        "single": "follow-up",
+        "multiple": "multi-horizon",
+        "extended": "extended-horizon",
+    }[temporal_family]
+    if counts["SEGMENT_CONTIGUOUS"]:
+        temporal += " sustained-pattern"
+
+    qualifiers = []
+    shift = _bucket(counts["CALENDAR_SHIFT"], extended_at=3)
+    if shift == "single":
+        qualifiers.append("calendar-aligned")
+    elif shift == "multiple":
+        qualifiers.append("lag-adjusted")
+    elif shift == "extended":
+        qualifiers.append("extended lag-adjusted")
+    if counts["SUPPORT_GATE"]:
+        qualifiers.append("support-aware")
+    aggregation = _bucket(counts["GROUP_AGG"])
+    if aggregation == "single":
+        qualifiers.append("summarized-evidence")
+    elif aggregation in {"multiple", "extended"}:
+        qualifiers.append("multi-level summarized-evidence")
+    if "calendar" in roles:
+        qualifiers.append("calendar-context")
+
+    genre = json.dumps(str(context["genre"]), ensure_ascii=False)
+    qualifier_text = ""
+    if qualifiers:
+        qualifier_text = " using a " + ", ".join(qualifiers) + " perspective"
+    return (
+        f"For {genre} stores, identify and justify the restaurant case with the "
+        f"strongest actionable {focus} {signal} signal over a {temporal} view"
+        f"{qualifier_text}."
+    )
+
+
+def _business_intent(program: TaskProgramIR, context: Mapping[str, Any]) -> str:
+    try:
+        return business_objective(program, context)
+    except CompactRenderError as exc:
+        if exc.code != "business_contract_unsupported_program":
+            raise
+    return _generic_business_objective(program, context)
+
+
+def _validate_context(program: TaskProgramIR, context: Mapping[str, Any]) -> None:
+    expected = {parameter.name for parameter in program.context_search.parameters}
+    if set(context) != expected:
+        raise CompactRenderError("p2_invalid_context_fields")
+    for parameter in program.context_search.parameters:
+        allowed = [thaw_json(value) for value in parameter.values]
+        if context[parameter.name] not in allowed:
+            raise CompactRenderError("p2_context_outside_domain", parameter.name)
+    try:
+        start = date.fromisoformat(str(context["window_start"]))
+        end = date.fromisoformat(str(context["window_end"]))
+    except (KeyError, ValueError) as exc:
+        raise CompactRenderError("p2_invalid_window") from exc
+    if start >= end:
+        raise CompactRenderError("p2_invalid_window")
+
+
+def _public_catalog_lines(program: TaskProgramIR) -> list[str]:
+    roles = {source.role for source in program.source_roles}
+    unknown = sorted(roles - set(_ROLE_METADATA))
+    if unknown:
+        raise CompactRenderError("p2_catalog_unsupported_role", unknown[0])
+    lines = []
+    for role in _ROLE_ORDER:
+        if role not in roles:
+            continue
+        keys, time_column = _ROLE_METADATA[role]
+        details = [f"columns {', '.join(ALLOWED_SOURCE_COLUMNS[role])}"]
+        details.append(f"entity keys {', '.join(keys)}")
+        if time_column:
+            details.append(f"time column {time_column} at day grain")
+        lines.append(f"- `{role}`: {'; '.join(details)}.")
+    return lines
+
 
 def render_intent_only(program: TaskProgramIR, context: Mapping[str, Any]) -> str:
-    objective = business_objective(program, context)
-    source_lines = []
-    for source in program.source_roles:
-        details = [f"columns {', '.join(source.required_columns)}"]
-        if source.entity_keys:
-            details.append(f"entity keys {', '.join(source.entity_keys)}")
-        if source.temporal_axis is not None:
-            details.append(
-                f"time column {source.temporal_axis.column} at "
-                f"{source.temporal_axis.grain} grain"
-            )
-        source_lines.append(f"- `{source.role}`: {'; '.join(details)}.")
+    validate_executable_program(program, require_frozen_context=True)
+    _validate_context(program, context)
+    objective = _business_intent(program, context)
+    source_lines = _public_catalog_lines(program)
     lines = [
         "Analyze the supplied Recruit Restaurant logical tables.",
         "",
@@ -101,6 +251,7 @@ def materialize_p2_slice(
 
     derived_agents: list[dict[str, Any]] = []
     derived_gold: list[dict[str, Any]] = []
+    surfaces: dict[str, str] = {}
     for task_id in sorted(task_ids):
         agent = deepcopy(agents[task_id])
         gold_row = deepcopy(gold[task_id])
@@ -121,6 +272,20 @@ def materialize_p2_slice(
                 "output_mode": "raw_json",
             }
         )
+        surface_sha256 = _canonical_sha256(
+            {
+                "question": question,
+                "input_context": agent.get("input_context"),
+                "input_files": agent.get("input_files"),
+                "expected_output_schema": agent["expected_output_schema"],
+            }
+        )
+        if surface_sha256 in surfaces:
+            raise CompactRenderError(
+                "p2_duplicate_agent_surface",
+                f"{surfaces[surface_sha256]},{task_id}",
+            )
+        surfaces[surface_sha256] = task_id
         source_scoring = deepcopy(gold_row["scoring"])
         provenance = deepcopy(gold_row["provenance"])
         provenance.update(
@@ -128,6 +293,7 @@ def materialize_p2_slice(
                 "p2_source_scoring_sha256": _canonical_sha256(source_scoring),
                 "p2_render_contract": RENDER_CONTRACT,
                 "p2_question_sha256": hashlib.sha256(question.encode()).hexdigest(),
+                "p2_agent_surface_sha256": surface_sha256,
             }
         )
         gold_row["provenance"] = provenance

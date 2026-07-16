@@ -536,6 +536,15 @@ hash，且只有 strict contract、semantic triage、human rubric 全部通过�
 保留，不能继续用 exact-answer pass/fail。4-task pilot、blind audit 和 v1 false-positive
 calibration 记录在
 `docs/superpowers/specs/2026-07-16-generator-v3-p2-intent-pilot-report.md`。
+
+`intent_only_feasibility_v2` 支持新生成的 arbitrary `TaskProgramIR`，但不会复用 P1 的
+完整 business contract，也不会读取 proposer `rationale`、claims、answer/checkpoint names
+或 gold-selected `required_columns`。P2 business intent 只从 validated frozen context、已暴露
+source-role mix 和无序 coarse semantic families 映射到 audited static phrases；catalog 始终列出
+该 role 的完整 trusted logical schema。P1 的 exact program registry 仍保持 fail-closed。
+materializer 会绑定 `p2_agent_surface_sha256`，若两个 task 的 question、input context/files 与
+schema 完全相同则报 `p2_duplicate_agent_surface`，不能用 opaque hash 或换同义词伪造 50 条题。
+
 50-task P2 measured-hard development run 的 evaluator-first、freeze-before-run、blind factual
 audit 与禁止 cherry-pick protocol 见
 `docs/superpowers/plans/2026-07-17-generator-v3-p2-measured-hard-50.md`。

@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
 
+import pytest
+
 from public_mtts_generator.v3.fixtures import manual_recruit_holiday_cascade_program
 from public_mtts_generator.v3.llm.client import StructuredCall
+from public_mtts_generator.v3.models import TaskProgramIR
 from public_mtts_generator.v3.p2_calibration import calibrate
 from public_mtts_generator.v3.p2_hybrid import deterministic_check, evaluate_one
+from public_mtts_generator.v3.semantics import ALLOWED_SOURCE_COLUMNS
 import public_mtts_generator.v3.p2_intent as p2_intent
 
 
@@ -72,6 +77,113 @@ def test_intent_renderer_hides_prescribed_analysis_contract(monkeypatch: Any) ->
     assert "SELECT_TOP" not in text
     assert "node_id" not in text
     assert list(p2_intent.OUTPUT_SCHEMA["required"]) == list(p2_intent.OUTPUT_FIELDS)
+
+
+def _generic_program(*, canaries: bool = False) -> TaskProgramIR:
+    payload = deepcopy(manual_recruit_holiday_cascade_program().to_dict())
+    for node in payload["nodes"]:
+        if node["op"] == "CALENDAR_SHIFT":
+            for parameter in node["parameters"]:
+                if parameter["name"] == "days":
+                    parameter["value"] += 1
+                    break
+            break
+    if canaries:
+        payload["program_id"] = "CANARY_PROGRAM"
+        payload["rationale"] = "CANARY_RATIONALE join successor pipeline"
+        for index, binding in enumerate(payload["answer_fields"]):
+            binding["name"] = f"CANARY_ANSWER_{index}"
+        for index, binding in enumerate(payload["checkpoint_fields"]):
+            binding["name"] = f"CANARY_CHECKPOINT_{index}"
+        payload["source_roles"].reverse()
+        for source in payload["source_roles"]:
+            source["required_columns"] = list(ALLOWED_SOURCE_COLUMNS[source["role"]])
+    return TaskProgramIR.from_dict(payload)
+
+
+def test_generic_intent_renderer_uses_only_audited_coarse_projection() -> None:
+    context = {
+        "window_start": "2016-04-01",
+        "window_end": "2016-06-01",
+        "genre": "Dining bar",
+    }
+    base = p2_intent.render_intent_only(_generic_program(), context)
+    canary = p2_intent.render_intent_only(_generic_program(canaries=True), context)
+
+    assert base == canary
+    assert p2_intent.RENDER_CONTRACT == "intent_only_feasibility_v2"
+    assert "Business intent:" in base
+    assert "columns air_store_id, genre, area_name, latitude, longitude" in base
+    assert "CANARY" not in base
+    intent_line = next(
+        line for line in base.splitlines() if line.startswith("Business intent:")
+    )
+    for forbidden in (
+        "join",
+        "successor",
+        "pipeline",
+        "checkpoint",
+    ):
+        assert forbidden not in intent_line
+    assert "Metric contract:" not in base
+    assert "Decision target:" not in base
+
+
+def test_generic_intent_renderer_fails_closed_on_invalid_context() -> None:
+    context = {
+        "window_start": "2016-04-01",
+        "window_end": "2016-06-01",
+        "genre": "not-a-declared-genre",
+    }
+
+    with pytest.raises(
+        p2_intent.CompactRenderError, match="p2_context_outside_domain: genre"
+    ):
+        p2_intent.render_intent_only(_generic_program(), context)
+
+
+def test_p2_materializer_rejects_duplicate_agent_surfaces(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    context = {
+        "window_start": "2016-04-01",
+        "window_end": "2016-06-01",
+        "genre": "Dining bar",
+    }
+    program = manual_recruit_holiday_cascade_program().to_dict()
+    agents = [
+        {
+            "task_id": task_id,
+            "input_context": {"context": context},
+            "input_files": ["inputs/recruit/visits.csv"],
+        }
+        for task_id in ("duplicate-a", "duplicate-b")
+    ]
+    gold = [
+        {
+            "task_id": task_id,
+            "gold_program": {"task_program_ir": program, "context": context},
+            "scoring": {},
+            "provenance": {},
+            "validation": {},
+        }
+        for task_id in ("duplicate-a", "duplicate-b")
+    ]
+    monkeypatch.setattr(p2_intent, "assert_agent_safe_task", lambda row: None)
+    monkeypatch.setattr(p2_intent, "assert_gold_safe_row", lambda row: None)
+    monkeypatch.setattr(
+        p2_intent, "render_intent_only", lambda program, context: "same question"
+    )
+
+    with pytest.raises(
+        p2_intent.CompactRenderError,
+        match="p2_duplicate_agent_surface: duplicate-a,duplicate-b",
+    ):
+        p2_intent.materialize_p2_slice(
+            agents,
+            gold,
+            task_ids=["duplicate-a", "duplicate-b"],
+        )
 
 
 def test_p2_deterministic_contract_rejects_bad_evidence_count() -> None:

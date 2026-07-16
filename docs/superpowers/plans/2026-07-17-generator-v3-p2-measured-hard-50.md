@@ -97,6 +97,26 @@ passed。由于 freezer 要求所有 source shards 使用相同 `git_sha` 与
 `implementation_sha256`，不采用 mixed-version salvage；下一轮 `_v4` 必须从修复后的同一
 clean commit 重新 acquisition。
 
+`_v4` 从 post-fix clean commit `794581347bfe1a0ae0305e77241911ee863e5e41`
+重新启动 A/B/C/D（offset 0/20/40/60）。40 个 finalized programs 时得到 8 accepted
+programs / 16 episodes，observed yield=20%，因此在任何 baseline call 前将 supplemental
+decision 冻结到
+`/private/tmp/public_mtts_v3_p2_50_supplemental_prereg_v4_20260717.json`
+（SHA256 `e0fe110d638c86432765615ed0bba447171c88dabbd26ad0a0e6c7f4fe665829`）。
+文件预留 E–J 六个 20-slot ranges（offset 80/100/120/140/160/180）；实际先启动 E/F，
+确认并发 6 无 capacity/transport failure 后启动 G/H。达到 50 episodes 后不再启动 I/J，
+但所有已经启动的 shards 必须完整 finalize，不能按 accepted outcome 中途截断。
+
+首次 A–D preflight40 暴露旧 P2 renderer 依赖 P1 exact hash registry，对 generated program
+fail closed 为 `business_contract_unsupported_program`。P2 render contract 因此升级为
+`intent_only_feasibility_v2`：P1 registry 不变；generic P2 objective 不读取 `rationale`、
+claims、answer/checkpoint names 或 proposer-selected `required_columns`，而是由 validated
+context、source-role mix 和无序 coarse semantic-family buckets 映射到 audited static phrases，
+并展示每个 exposed role 的完整 trusted logical schema。materializer 计算
+`p2_agent_surface_sha256`，对重复 agent surface fail closed。A–D 40-task preflight identity
+`7311728bd8048181cac792dcd75632b3df2e2aac5c536f4f98963e4d5b178639`；独立目录
+repeat materialization byte-identical，40/40 surfaces unique。
+
 Pre-baseline admission 只使用 Generator evidence：source/gold parity、dual-backend validity、
 metamorphic/necessity/ranking checks、P2 render leakage audit、catalog sufficiency 与 task-ID
 deduplication。排除 calibration split IDs 后，按 `(program_sha256, episode_sha256, task_id)`
