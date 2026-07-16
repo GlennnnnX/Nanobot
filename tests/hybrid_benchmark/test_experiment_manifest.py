@@ -32,6 +32,7 @@ EXPECTED_EVALUATOR_PATHS = (
     "hybrid_benchmark/reporting_policy.py",
     "evaluation/scoring/schema_validator.py",
     "evaluation/scoring/json_utils.py",
+    "public_mtts_generator/v3/score.py",
 )
 
 

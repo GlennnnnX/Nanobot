@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from public_mtts_generator.v3.score import score_result, summary
+import json
+from pathlib import Path
+
+from public_mtts_generator.v3.score import score_files, score_result, summary
 
 
 def _gold() -> dict:
@@ -82,3 +85,34 @@ def test_score_treats_wrong_json_type_as_schema_not_reasoning() -> None:
     assert observed["components"]["answer"]["status"] == "pass"
     assert observed["failure_types"] == ["type_mismatch"]
     assert observed["screened_hardness"] == "not_established"
+
+
+def test_score_files_can_select_one_task_without_missing_row_noise(
+    tmp_path: Path,
+) -> None:
+    result_path = tmp_path / "results.jsonl"
+    gold_path = tmp_path / "gold.jsonl"
+    result_path.write_text(
+        json.dumps(
+            {
+                "task_id": "t1",
+                "run_status": "ok",
+                "returncode": 0,
+                "final_answer": (
+                    '{"store_id":"s1","event_date":"2020-01-02","value":2.0}'
+                ),
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    other = _gold() | {"task_id": "t2"}
+    gold_path.write_text(
+        "\n".join(json.dumps(row) for row in (_gold(), other)) + "\n",
+        encoding="utf-8",
+    )
+
+    scores = score_files(result_path, gold_path, selected_ids={"t1"})
+
+    assert [score["task_id"] for score in scores] == ["t1"]
+    assert scores[0]["screened_hardness"] == "reasoning_error"

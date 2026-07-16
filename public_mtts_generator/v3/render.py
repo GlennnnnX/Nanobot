@@ -23,16 +23,17 @@ def materialize_episode_rows(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     program_hash = instantiated_program_fingerprint(program)
     composition_hash = composition_fingerprint(program)
+    used_roles = [source.role for source in program.source_roles]
+    used_view_sha256 = {role: view_manifest["view_sha256"][role] for role in used_roles}
     episode_payload = {
         "program_sha256": program_hash,
         "composition_sha256": composition_hash,
         "context": episode.context,
         "answer": episode.result.answer,
-        "view_sha256": view_manifest["view_sha256"],
+        "view_sha256": used_view_sha256,
     }
     episode_hash = _canonical_sha256(episode_payload)
     task_id = f"public_mtts:v3exp:{episode_hash[:24]}"
-    used_roles = [source.role for source in program.source_roles]
     input_files = [relative_source_paths[role] for role in used_roles]
     output_schema = answer_output_schema(program.answer_fields)
     agent_task = {
@@ -46,9 +47,7 @@ def materialize_episode_rows(
         "input_context": {
             "dataset": "Recruit Restaurant Visitor Forecasting",
             "context": episode.context,
-            "source_files": {
-                role: relative_source_paths[role] for role in used_roles
-            },
+            "source_files": {role: relative_source_paths[role] for role in used_roles},
             "source_view_version": view_manifest["view_version"],
             "window_semantics": "half_open",
         },
@@ -86,9 +85,8 @@ def materialize_episode_rows(
             "program_sha256": program_hash,
             "composition_sha256": composition_hash,
             "episode_sha256": episode_hash,
-            "view_sha256": {
-                role: view_manifest["view_sha256"][role] for role in used_roles
-            },
+            "episode_hash_contract": "exposed_role_views_v2",
+            "view_sha256": used_view_sha256,
         },
         "scoring": {
             "contract": "generator_v3_simple_fields_v1",
@@ -188,6 +186,120 @@ def render_question(program: TaskProgramIR, context: Mapping[str, Any]) -> str:
     )
 
 
+def render_compact_trace_question(
+    program: TaskProgramIR, context: Mapping[str, Any]
+) -> str:
+    """Render the same explicit program trace without repeating node semantics.
+
+    This is the ``T_compact`` diagnostic arm: it still exposes every node, edge,
+    and resolved parameter.  Unlike :func:`render_question`, each operator's
+    exact contract is stated once and each DAG node occupies one line.
+    """
+    source_lines = []
+    for source in program.source_roles:
+        temporal = (
+            f"; time={source.temporal_axis.column}@{source.temporal_axis.grain}"
+            if source.temporal_axis
+            else ""
+        )
+        source_lines.append(
+            f"- {source.role}: columns=[{','.join(source.required_columns)}]{temporal}"
+        )
+
+    nodes = _topological_nodes(program)
+    operator_lines = [
+        f"- {op}: {_render_compact_operator_contract(op)}"
+        for op in sorted({node.op for node in nodes})
+    ]
+    node_lines = []
+    for index, node in enumerate(nodes, start=1):
+        inputs = ",".join(
+            f"{item.kind}:{item.ref}" + ("@scope" if item.dependency == "scope" else "")
+            for item in node.inputs
+        )
+        resolved = json.dumps(
+            parameter_values(node, dict(context)),
+            ensure_ascii=False,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        node_lines.append(
+            f"{index}. {node.node_id} = {node.op}(inputs=[{inputs}], params={resolved})"
+        )
+
+    score_order = ",".join(
+        f"{field}:{direction}"
+        for field, direction in zip(
+            program.ranking.score_fields,
+            program.ranking.directions,
+            strict=True,
+        )
+    )
+    answer_bindings = "; ".join(
+        f"{binding.name}<{binding.value_type}>={binding.node_id}.{binding.column}"
+        for binding in program.answer_fields
+    )
+    checkpoint_bindings = "; ".join(
+        (
+            f"{binding.name}<{binding.value_type}>=row_count({binding.node_id})"
+            if binding.column == "candidate_count"
+            else f"{binding.name}<{binding.value_type}>="
+            f"{binding.node_id}.{binding.column}"
+        )
+        for binding in program.checkpoint_fields
+    )
+    answer_names = ", ".join(binding.name for binding in program.answer_fields)
+    ranking_ties = ",".join(
+        f"{field}:asc" for field in program.ranking.tie_break_fields
+    )
+
+    return "\n".join(
+        [
+            "Analyze the supplied Recruit Restaurant tables. Missing observations are not "
+            "zeros. Follow the exact contracts below; intervals are half-open [start,end).",
+            "",
+            "Sources:",
+            *source_lines,
+            "",
+            "Frozen context: "
+            + json.dumps(
+                dict(context),
+                ensure_ascii=False,
+                allow_nan=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
+            "",
+            "Operator contracts (parameter names refer to each node's params):",
+            *operator_lines,
+            "",
+            "Explicit DAG (@scope marks a data-dependent scope edge):",
+            *node_lines,
+            "",
+            f"Candidate gate: node={program.candidate_contract.node_id}; "
+            f"minimum_rows={program.candidate_contract.minimum_count}; finite_fields=["
+            f"{','.join(program.candidate_contract.finite_fields)}].",
+            f"Final ranking: node={program.ranking.node_id}; score_order=[{score_order}]; "
+            f"tie_break=[{ranking_ties}].",
+            f"Visible answer bindings: {answer_bindings}.",
+            *(
+                [
+                    "Evaluator checkpoints (compute but do not return): "
+                    f"{checkpoint_bindings}."
+                ]
+                if checkpoint_bindings
+                else []
+            ),
+            "",
+            "Return exactly one raw JSON object and no Markdown or prose; it must contain "
+            f"only: {answer_names}. Do not round intermediates. Final number fields must be "
+            "finite and within 1e-6, integer fields must be JSON integers, dates YYYY-MM-DD, "
+            "timestamps ISO-8601, and booleans true/false.",
+        ]
+    )
+
+
 def answer_output_schema(bindings: tuple[FieldBinding, ...]) -> dict[str, Any]:
     properties: dict[str, Any] = {}
     for binding in bindings:
@@ -224,6 +336,70 @@ def _render_binding(binding: FieldBinding, *, checkpoint: bool) -> str:
     else:
         source = f"`{binding.node_id}`.`{binding.column}`"
     return f"- `{binding.name}` (`{binding.value_type}`) = {source}."
+
+
+def _render_compact_operator_contract(op: str) -> str:
+    contracts = {
+        "FILTER": (
+            "scope_match semi-filters input 1 by any input-2 row matching all scope_pairs "
+            "(NULL never matches; matches never duplicate data); otherwise apply "
+            "predicate={not_null,is_null,eq,ne,lt,lte,gt,gte} to column/value, with every "
+            "ordinary NULL comparison false (including NULL != value); preserve duplicates."
+        ),
+        "KEY_JOIN": (
+            "join with how on zipped left_on/right_on; NULL keys never match and many-to-many "
+            "multiplicity is preserved; keep a shared same-named join key once and apply "
+            "suffixes to other colliding left/right columns; suffixes default to "
+            "['_left','_right']."
+        ),
+        "GROUP_AGG": (
+            "one row per group_by tuple (including NULL keys); aggregations map output to "
+            "function/column. count_rows counts rows; count/count_distinct exclude NULL; "
+            "sum/mean/min/max ignore NULL, and all-NULL sum stays NULL."
+        ),
+        "CALENDAR_SHIFT": (
+            "copy rows and set output_column=date_column plus days calendar days; NULL stays NULL."
+        ),
+        "WINDOW_SELECT": ("parse date_column as time and retain start <= value < end."),
+        "SEGMENT_CONTIGUOUS": (
+            "per group_by, normalize date_column to dates and de-duplicate; if supplied, first "
+            "require condition_column == condition_value (NULL fails); sorted dates split when "
+            "gap != 1 day; output_prefix defaults to 'segment'; emit output_prefix_id from 1, "
+            "inclusive _start/_end, and _length as distinct-date count."
+        ),
+        "FIRST_AFTER": (
+            "treat every input-2 row as an anchor; match input 1 on group_by (NULL keys never "
+            "match), require data date_column > anchor_column; inclusive defaults to false and "
+            "changes this to >= when true; choose earliest then tie_break_fields ascending "
+            "(default []), and omit anchors without a successor; retain data plus non-key scope "
+            "columns, repeatedly prefixing collisions with scope_."
+        ),
+        "MEAN": (
+            "one row per group_by tuple; output_column is the arithmetic mean of non-NULL "
+            "value_column values."
+        ),
+        "DIFFERENCE": (
+            "copy rows and set output_column=left_column-right_column; NULL propagates."
+        ),
+        "RATIO": (
+            "reject the context if any denominator_column is NULL or zero; otherwise copy rows "
+            "and set output_column=numerator_column/denominator_column; zero_policy defaults "
+            "to reject and no other policy is supported."
+        ),
+        "SUPPORT_GATE": (
+            "retain minimum <= support_column <= maximum when maximum is supplied; bounds are "
+            "inclusive and NULL fails."
+        ),
+        "SELECT_TOP": (
+            "sort score_fields by paired directions, then tie_break_fields ascending; NULL is "
+            "last for every key; limit defaults to 1; retain limit rows and require row-order "
+            "invariance."
+        ),
+    }
+    try:
+        return contracts[op]
+    except KeyError as exc:
+        raise ValueError(f"unsupported compact render operation: {op}") from exc
 
 
 def _render_node_semantics(op: str, values: Mapping[str, Any]) -> str:
@@ -341,9 +517,7 @@ def _render_node_semantics(op: str, values: Mapping[str, Any]) -> str:
             f"`{values['numerator_column']}` / `{values['denominator_column']}`."
         )
     if op == "SUPPORT_GATE":
-        maximum = (
-            f" and <= {values['maximum']}" if "maximum" in values else ""
-        )
+        maximum = f" and <= {values['maximum']}" if "maximum" in values else ""
         return (
             f"Retain rows whose `{values['support_column']}` is >= {values['minimum']}"
             f"{maximum}; all bounds are inclusive and NULL does not pass."
@@ -397,5 +571,6 @@ def _canonical_sha256(value: Any) -> str:
 __all__ = [
     "answer_output_schema",
     "materialize_episode_rows",
+    "render_compact_trace_question",
     "render_question",
 ]

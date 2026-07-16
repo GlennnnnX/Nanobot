@@ -3,10 +3,13 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
+import pandas as pd
 import pytest
 
 from public_mtts_generator.v3 import validate
 from public_mtts_generator.v3.backends.common import ExecutionResult
+from public_mtts_generator.v3.fixtures import manual_recruit_holiday_cascade_program
+from public_mtts_generator.v3.semantics import parameter_values
 
 
 def _program() -> SimpleNamespace:
@@ -22,6 +25,52 @@ def _contexts() -> list[dict[str, str]]:
             "genre": "Dining bar",
         }
     ]
+
+
+def _ranking_result(
+    *, duplicate_node: str | None = None
+) -> tuple[object, ExecutionResult]:
+    program = manual_recruit_holiday_cascade_program()
+    context = validate.execution_context(_contexts()[0])
+    relations: dict[str, pd.DataFrame] = {}
+    for index, node in enumerate(
+        (item for item in program.nodes if item.op == "SELECT_TOP"), start=1
+    ):
+        values = parameter_values(node, context)
+        fields = list(
+            dict.fromkeys([*values["score_fields"], *values["tie_break_fields"]])
+        )
+        row = {field: index for field in fields}
+        input_rows = [row, dict(row)] if node.node_id == duplicate_node else [row]
+        relations[node.inputs[0].ref] = pd.DataFrame(input_rows)
+        relations[node.node_id] = pd.DataFrame([row])
+    result = ExecutionResult(
+        backend="pandas",
+        relations=relations,
+        relation_hashes={},
+        answer={},
+        checkpoints={},
+        candidate_count=1,
+    )
+    return program, result
+
+
+def test_select_top_total_order_gate_records_unique_winners() -> None:
+    program, result = _ranking_result()
+
+    records = validate._validate_select_top_total_order(program, _contexts()[0], result)
+
+    assert len(records) == 3
+    assert all(record["top_tie_count"] == 1 for record in records)
+
+
+def test_select_top_total_order_gate_rejects_ambiguous_winner() -> None:
+    program, result = _ranking_result(duplicate_node="final_answer")
+
+    with pytest.raises(
+        validate.GoldValidationError, match="select_top_not_total:final_answer:2"
+    ):
+        validate._validate_select_top_total_order(program, _contexts()[0], result)
 
 
 def test_find_valid_episodes_records_candidate_domain_value_errors(
@@ -150,9 +199,7 @@ def test_dual_oracle_uses_canonical_float_comparison_for_bound_fields(
     monkeypatch.setattr(validate, "execute_program_pandas", lambda *args: pandas_result)
     monkeypatch.setattr(validate, "execute_program_duckdb", lambda *args: duckdb_result)
 
-    observed = validate.execute_dual_oracle(
-        SimpleNamespace(), _contexts()[0], {}
-    )
+    observed = validate.execute_dual_oracle(SimpleNamespace(), _contexts()[0], {})
 
     assert observed is pandas_result
 
@@ -179,5 +226,7 @@ def test_dual_oracle_rejects_material_bound_field_disagreement(
     monkeypatch.setattr(validate, "execute_program_pandas", lambda *args: pandas_result)
     monkeypatch.setattr(validate, "execute_program_duckdb", lambda *args: duckdb_result)
 
-    with pytest.raises(validate.GoldValidationError, match="dual_backend_mismatch:answer"):
+    with pytest.raises(
+        validate.GoldValidationError, match="dual_backend_mismatch:answer"
+    ):
         validate.execute_dual_oracle(SimpleNamespace(), _contexts()[0], {})

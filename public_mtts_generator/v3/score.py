@@ -132,11 +132,25 @@ def score_result(result: dict[str, Any], gold: dict[str, Any]) -> dict[str, Any]
     }
 
 
-def score_files(results_path: Path, gold_path: Path) -> list[dict[str, Any]]:
+def score_files(
+    results_path: Path,
+    gold_path: Path,
+    *,
+    selected_ids: set[str] | None = None,
+) -> list[dict[str, Any]]:
     results = _read_jsonl(results_path)
     gold_rows = _read_jsonl(gold_path)
     results_by_id = _index_unique(results, side="result")
     gold_by_id = _index_unique(gold_rows, side="gold")
+    if selected_ids is not None:
+        unknown = sorted(selected_ids - set(gold_by_id))
+        if unknown:
+            raise ValueError(f"unknown selected task_id: {','.join(unknown)}")
+        gold_by_id = {
+            task_id: gold
+            for task_id, gold in gold_by_id.items()
+            if task_id in selected_ids
+        }
     scores = []
     for gold in gold_by_id.values():
         result = results_by_id.get(gold["task_id"])
@@ -179,8 +193,14 @@ def main() -> int:
     parser.add_argument("--gold", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--summary", type=Path)
+    parser.add_argument("--ids", help="Comma-separated task_ids to score.")
     args = parser.parse_args()
-    scores = score_files(args.results, args.gold)
+    selected_ids = None
+    if args.ids is not None:
+        selected_ids = {item.strip() for item in args.ids.split(",") if item.strip()}
+        if not selected_ids:
+            parser.error("--ids must contain at least one task_id")
+    scores = score_files(args.results, args.gold, selected_ids=selected_ids)
     _write_jsonl(args.out, scores)
     summary_path = args.summary or args.out.with_name("screening_summary.json")
     summary_path.write_text(

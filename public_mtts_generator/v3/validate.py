@@ -13,6 +13,7 @@ from .backends.common import ExecutionResult, canonical_relation_payload
 from .backends.duckdb_backend import execute_program_duckdb
 from .backends.pandas_backend import execute_program_pandas
 from .models import TaskProgramIR
+from .semantics import parameter_values
 
 
 class GoldValidationError(ValueError):
@@ -25,6 +26,7 @@ class ValidatedEpisode:
     result: ExecutionResult
     metamorphic_variants: tuple[dict[str, Any], ...]
     necessity_checks: tuple[dict[str, Any], ...]
+    ranking_checks: tuple[dict[str, Any], ...] = ()
 
 
 def execution_context(raw_context: Mapping[str, Any]) -> dict[str, Any]:
@@ -48,24 +50,22 @@ def execute_dual_oracle(
         for node_id in sorted(
             set(pandas_result.relation_hashes) | set(duckdb_result.relation_hashes)
         ):
-            if pandas_result.relation_hashes.get(node_id) != duckdb_result.relation_hashes.get(node_id):
+            if pandas_result.relation_hashes.get(
+                node_id
+            ) != duckdb_result.relation_hashes.get(node_id):
                 mismatches.append(f"node_relation:{node_id}")
     if pandas_result.candidate_count != duckdb_result.candidate_count:
         mismatches.append("candidate_count")
     if not _bound_values_equal(pandas_result.answer, duckdb_result.answer):
         mismatches.append("answer")
-    if not _bound_values_equal(
-        pandas_result.checkpoints, duckdb_result.checkpoints
-    ):
+    if not _bound_values_equal(pandas_result.checkpoints, duckdb_result.checkpoints):
         mismatches.append("checkpoints")
     if mismatches:
         raise GoldValidationError("dual_backend_mismatch:" + ",".join(mismatches))
     return pandas_result
 
 
-def _bound_values_equal(
-    left: Mapping[str, Any], right: Mapping[str, Any]
-) -> bool:
+def _bound_values_equal(left: Mapping[str, Any], right: Mapping[str, Any]) -> bool:
     """Compare bound scalars with the same 12-decimal policy as node hashes."""
 
     return canonical_relation_payload([left]) == canonical_relation_payload([right])
@@ -77,6 +77,7 @@ def validate_episode(
     source_paths: Mapping[str, Path],
 ) -> ValidatedEpisode:
     baseline = execute_dual_oracle(program, context, source_paths)
+    ranking_checks = _validate_select_top_total_order(program, context, baseline)
     variants = _validate_order_variants(program, context, source_paths, baseline)
     necessity = _validate_source_necessity(program, context, source_paths, baseline)
     return ValidatedEpisode(
@@ -84,7 +85,65 @@ def validate_episode(
         result=baseline,
         metamorphic_variants=tuple(variants),
         necessity_checks=tuple(necessity),
+        ranking_checks=tuple(ranking_checks),
     )
+
+
+def _validate_select_top_total_order(
+    program: TaskProgramIR,
+    context: Mapping[str, Any],
+    baseline: ExecutionResult,
+) -> list[dict[str, Any]]:
+    """Reject an episode when a selected row is not unique under its full rank key."""
+
+    records: list[dict[str, Any]] = []
+    resolved_context = execution_context(context)
+    for node in program.nodes:
+        if node.op != "SELECT_TOP":
+            continue
+        if len(node.inputs) != 1 or node.inputs[0].kind != "node":
+            raise GoldValidationError(f"select_top_input_not_auditable:{node.node_id}")
+        values = parameter_values(node, resolved_context)
+        sort_fields: list[str] = []
+        for field in [*values["score_fields"], *values["tie_break_fields"]]:
+            if field not in sort_fields:
+                sort_fields.append(field)
+        input_relation = baseline.relations.get(node.inputs[0].ref)
+        selected_relation = baseline.relations.get(node.node_id)
+        if input_relation is None or selected_relation is None:
+            raise GoldValidationError(f"select_top_relation_missing:{node.node_id}")
+        try:
+            input_key_payload = canonical_relation_payload(
+                input_relation.loc[:, sort_fields]
+            )
+            selected_key_payload = canonical_relation_payload(
+                selected_relation.loc[:, sort_fields]
+            )
+        except (AttributeError, KeyError) as exc:
+            raise GoldValidationError(
+                f"select_top_rank_field_missing:{node.node_id}"
+            ) from exc
+        selected_rows = selected_key_payload["rows"]
+        if len(selected_rows) != 1:
+            raise GoldValidationError(
+                f"select_top_selected_count:{node.node_id}:{len(selected_rows)}"
+            )
+        top_tie_count = sum(
+            row == selected_rows[0] for row in input_key_payload["rows"]
+        )
+        if top_tie_count != 1:
+            raise GoldValidationError(
+                f"select_top_not_total:{node.node_id}:{top_tie_count}"
+            )
+        records.append(
+            {
+                "node_id": node.node_id,
+                "rank_fields": sort_fields,
+                "top_tie_count": top_tie_count,
+                "status": "pass",
+            }
+        )
+    return records
 
 
 def find_valid_episodes(
@@ -166,8 +225,13 @@ def _validate_order_variants(
                 variant_paths[role] = target
             result = execute_dual_oracle(program, context, variant_paths)
             if result.relation_hashes != baseline.relation_hashes:
-                raise GoldValidationError(f"metamorphic_relation_mismatch:{variant_name}")
-            if result.answer != baseline.answer or result.checkpoints != baseline.checkpoints:
+                raise GoldValidationError(
+                    f"metamorphic_relation_mismatch:{variant_name}"
+                )
+            if (
+                result.answer != baseline.answer
+                or result.checkpoints != baseline.checkpoints
+            ):
                 raise GoldValidationError(f"metamorphic_answer_mismatch:{variant_name}")
             records.append(
                 {
@@ -231,12 +295,16 @@ def _validate_source_necessity(
             }
             if len(outcome_classes) != 1:
                 raise GoldValidationError(f"necessity_backend_outcome_mismatch:{role}")
-            if changed_answers and len(
-                {
-                    json.dumps(answer, sort_keys=True, allow_nan=False)
-                    for answer in changed_answers.values()
-                }
-            ) != 1:
+            if (
+                changed_answers
+                and len(
+                    {
+                        json.dumps(answer, sort_keys=True, allow_nan=False)
+                        for answer in changed_answers.values()
+                    }
+                )
+                != 1
+            ):
                 raise GoldValidationError(f"necessity_backend_answer_mismatch:{role}")
             records.append(
                 {
@@ -275,6 +343,7 @@ def validation_summary(episode: ValidatedEpisode) -> dict[str, Any]:
     return {
         "dual_backend_node_agreement": True,
         "candidate_count": episode.result.candidate_count,
+        "select_top_total_order": list(episode.ranking_checks),
         "metamorphic_variants": list(episode.metamorphic_variants),
         "source_necessity": list(episode.necessity_checks),
     }

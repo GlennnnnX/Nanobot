@@ -225,9 +225,102 @@ The proposer receives only allowlisted feedback codes:
 
 Feedback cannot include entity keys, dates, row snippets, expected direction, gold values, winner keys, complete candidate rows or test Agent answers. At most two repair rounds are allowed. Raw and repaired acceptance rates are both reported so repair cannot conceal poor proposal quality.
 
-### 5.5 Task rendering
+### 5.5 Paired task rendering
 
-The formal task contract is rendered deterministically from accepted IR. An LLM may add a natural-language introduction or produce controlled paraphrases, but cannot remove boundary/tie/grain rules. The canonical and paraphrased versions form a surface-language ablation; only versions that pass blind text-to-IR audit may be used.
+Task rendering uses a nested-information ablation. Every rendering arm is derived
+from the same accepted `TaskProgramIR`, frozen context, source-view hashes and
+dual-validated execution result. Rendering never re-selects a context or recomputes
+gold. Paired variants share a stable `episode_id`, input files, `gold_answer`,
+checkpoint/relation hashes, output schema, scorer and the same opaque `task_id`.
+The agent-visible task objects differ only in `question`; `render_arm`,
+`question_sha256` and `task_variant_sha256` live only in evaluator-side gold
+provenance and the run manifest. Each arm is therefore a separate pool with a
+different `run_id` and output directory. Arms must never be concatenated or resumed
+into the same run, because their intentionally shared task identities would collide.
+
+The initial arms are:
+
+| Render arm | Agent-visible information | Interpretation |
+|---|---|---|
+| `T_expanded` | full topological trace, resolved parameters and repeated per-primitive semantics | verbose trace-execution control; not the temporal-planning headline |
+| `T_compact` | the same full trace and parameters, one compact line per node, plus one frozen global semantics contract | controls prompt length while holding the implementation plan visible |
+| `T_semantic_explicit` | the same complete execution plan rewritten as deterministic stage-by-stage business prose without node IDs, operator tokens or verifier bindings | controls DSL-to-prose presentation; still not plan induction |
+| `S_semantic_compact` | business objective and exact gold-critical constraints without a stepwise disclosure of the full executable pipeline | intended temporal plan-induction arm; not implemented until unique semantics pass blind audit |
+| `I_intent_only` | objective, schema and global conventions with minimal prescribed stages | exploratory only; scoreable only after blind reviewers establish unique gold-critical semantics |
+
+`T_expanded` is retained because it measures long-horizon specification execution,
+but it must not be described as ordinary business question answering. The primary
+diagnostics are `verbosity_gap = pass(T_compact) - pass(T_expanded)` and
+`presentation_gap = pass(T_semantic_explicit) - pass(T_compact)`. Once a valid
+`S_semantic_compact` exists, define
+`planning_gap = pass(T_semantic_explicit) - pass(S_semantic_compact)`. A large positive
+verbosity gap indicates context-load artifact; `T_compact` pass with paired
+`T_semantic_explicit` failure indicates a presentation/translation effect, not
+planning. `T_semantic_explicit` pass with paired `S_semantic_compact` failure is the
+cleanest evidence that difficulty comes from temporal plan induction rather than
+from executing a disclosed plan.
+`T_compact` is only a diagnostic dose: its realized character/token reduction is
+reported for every pool, and a null verbosity gap cannot rule out a length effect
+when the predeclared separation threshold is not met.
+
+All renderers are deterministic and fail closed. The implemented
+`T_semantic_explicit` keeps a structural access ledger, but this alone is not proof
+of lossless semantic coverage. `S_semantic_compact` must consume
+every answer-live semantic atom through a coverage ledger and must reject any graph
+whose join, boundary, lineage, scope dependency, aggregation, ranking or answer
+provenance cannot be expressed losslessly. It must never fall back to an LLM summary
+or a heuristic paraphrase. An LLM may produce a separately labelled surface-language
+variant, but that text is excluded unless blind text-to-semantic-invariant audit
+recovers all gold-critical semantics.
+
+### 5.5.1 Renderer-complete engineering snapshot (2026-07-15)
+
+Before any Agent baseline, the post-hoc 8/12 renderable subset was discarded as an
+experimental sample. A new engineering pool was frozen with four revalidated
+renderer-supported pilot compositions plus two blind schema-only replacement
+proposals. This is explicitly not a preregistered sample: the two `GROUP_AGG`
+programs were replaced because `T_semantic_explicit` does not yet support that
+operator, and the selection decision is recorded in the pool manifest.
+
+The resulting pool contains 6 distinct `composition_fingerprint` values and 12
+episodes (two per composition). An initial blind question-only audit found that
+three final rankings happened to have one winner on the frozen data but did not
+structurally include a full input-relation identity in their tie break. That
+snapshot was superseded. The three programs now require the segment start or
+original reservation date needed to cover at least one propagated `unique_key`.
+All 12 episodes were then re-executed and passed Pandas/DuckDB node agreement, two
+row/column metamorphic variants, empty-relation necessity for every declared role,
+structural total-order proof for every `SELECT_TOP`, and 14/14 observed
+`top_tie_count == 1` checks. The patch caused no drift in legacy answers,
+checkpoints, node relation hashes or candidate counts. Candidate counts remain
+`1, 1, 1168, 200, 114, 45, 57, 16, 77, 26, 65, 17`.
+
+Paired rendering produced 12/12 tasks with zero rejection and byte-identical repeat
+materialization:
+
+| arm | median chars | reduction vs `T_expanded` | interpretation |
+| --- | ---: | ---: | --- |
+| `T_expanded` | 8604.5 | 0.0% | full executable trace |
+| `T_compact` | 6426 | 25.3% | weak verbosity control |
+| `T_semantic_explicit` | 4216.5 | 51.0% | full-plan DSL-to-prose control |
+
+The source `agent_tasks.jsonl` and `gold_key.jsonl` hashes are respectively
+`7eede38cb9b7f04ea36c2f79054f2f5ee529d56cc6f9920e1010be7e7cf137c7` and
+`fd1a228cded3432f8b3c3a9017654057be395c6bc8b0e2e596d594557923e18e`.
+Two independent question-only model auditors, forbidden from reading program,
+gold, manifest, other arms or prior reports, each returned 12 PASS / 0 WARN /
+0 FAIL after the repair. This is a model pre-audit, not the required blind human
+audit. The snapshot therefore remains `formal_gold_valid=false` until human
+semantic adjudication, and `stable_hard=false` until the baseline and repeated
+admission protocol run.
+
+Implementation boundary: the schema-level unique-key proof currently runs in the
+`T_semantic_explicit` compiler, while `validate_episode()` independently checks
+uniqueness of the observed top rank key on each frozen episode. The freeze path
+preflights the compiler, so this snapshot passes both gates. Before other renderers
+or datasets can enter a formal pool, the structural proof should be extracted into
+a shared validator called by every generation path; an observed non-tie alone is
+not sufficient admission evidence.
 
 ### 5.6 Discovery-only hardness adversary
 
@@ -288,7 +381,8 @@ Every accepted episode must pass:
 4. at least 3 physical tables and 2 substantive joins;
 5. at least one real `STAGE_DEPENDENT_SCOPE` or equivalent data-dependent temporal branch for the cascade headline set;
 6. Pandas/DuckDB node-level and full-relation agreement;
-7. stable finite answer, winner, runner-up and margin;
+7. stable finite answer, winner, runner-up and margin; every executed `SELECT_TOP`
+   must have `top_tie_count == 1` under its complete score plus tie-break key;
 8. table necessity through both `structural necessity` and `instance answer influence`: removal, role-specific counterfactual perturbation, functional-duplicate/shortcut-path search and answer-sensitive intervention;
 9. row-order invariance;
 10. at least 2 executable metamorphic variants;
@@ -314,7 +408,9 @@ The experiment separates different meanings of “LLM-generated”:
 | `L1_llm_critics_repair` | the exact same L0 proposals receive critics and at most 2 repairs | paired test of critique and repair |
 | `L2_failure_guided` | L1 plus discovery-only sanitized baseline feedback | test adversarial hard-task discovery |
 | `L2_control_no_feedback` | fresh L1 round with identical budget but no failure feedback | causal control for L2's extra generation round |
-| `S1_language_only` | paired paraphrase of an accepted formal task | surface-language difficulty/ambiguity control |
+| `T_expanded` / `T_compact` / `T_semantic_explicit` | deterministic paired disclosures of the same complete plan and hidden gold | separate verbosity and DSL-to-prose presentation |
+| `S_semantic_compact` | business-semantic rendering without full stepwise plan disclosure | intended temporal plan induction; unavailable until blind semantic uniqueness audit |
+| `I_intent_only` | minimally specified paired business intent | exploratory schema-linking/formulation arm; excluded unless uniquely auditable |
 | `X1_open_invention` | may propose new primitives/implementations | exploratory only; excluded from headline unless separately promoted |
 
 Primary causal comparisons:
@@ -322,7 +418,9 @@ Primary causal comparisons:
 1. `L0` vs `C2`: LLM composition versus type-valid random composition;
 2. `L0` vs `L1`: paired contribution of critics and deterministic repair from identical raw proposals;
 3. `L2` vs `L2_control_no_feedback`: contribution and overfitting risk of Agent-failure guidance at equal additional budget;
-4. canonical renderer vs `S1`: paired effect of wording while program/data stay fixed.
+4. `T_expanded` vs `T_compact`: paired effect of verbosity while the full plan stays visible;
+5. `T_compact` vs `T_semantic_explicit`: paired effect of DSL-to-prose presentation while the full plan stays visible;
+6. `T_semantic_explicit` vs `S_semantic_compact`: paired effect of requiring the Agent to induce the temporal plan while program/data/gold stay fixed, once S passes its audit gate.
 
 `C1` answers whether an LLM is merely a better context miner; it is not a valid novelty comparator because it is forbidden from creating new compositions. `C0` and the smaller `C3` are descriptive references, not compute-matched causal arms.
 
@@ -355,7 +453,11 @@ Use three development datasets with different relational topology. This first ru
 - `L2_control_no_feedback`: 20 fresh programs with the same model/call/token budget;
 - maximum 2 repair rounds and all invalid/raw artifacts retained.
 
-`S1_language_only` produces paired paraphrases for a predeclared sample of accepted formal tasks. `C0_manual_v21` contributes a catalog-matched descriptive sample. `X1_open_invention` is reported separately.
+`T_expanded`, `T_compact` and `T_semantic_explicit` are paired renderings for a
+predeclared sample of accepted formal tasks. `S_semantic_compact` and
+`I_intent_only` remain exploratory
+until its semantic audit passes. `C0_manual_v21` contributes a catalog-matched
+descriptive sample. `X1_open_invention` is reported separately.
 
 Pilot intervals use Wilson or exact binomial intervals clustered descriptively by composition. Pilot rates feed a preregistered power analysis; no confirmatory or causal paper claim may be made from 20-program arms.
 
@@ -388,6 +490,31 @@ An optional secondary matched slice may compare arms at similar structural compl
 Every episode used for cross-Agent retention receives exactly three scoreable attempts on the second model/scaffold. `retained_hard` means at least two runner-valid reasoning failures out of three. `near_hard` is a secondary label and cannot satisfy a GO threshold.
 
 An episode is `stable-hard` under the existing three-scoreable-attempt rule. A `stable-hard composition` requires at least two distinct episodes with that `composition_fingerprint`, and at least two episodes must independently satisfy the stable-hard gate. This prevents one difficult data accident from being counted as a new reasoning capability.
+
+Before interpreting any render-arm failure as reasoning hardness, run
+length-bucket-matched sentinel JSON controls and an easy one-table control under
+the same provider, system contract and output mode. Record HTTP status, TTFT,
+first assistant event, first tool event, total duration and tool-call count.
+Classify outcomes separately as `provider_invalid`, `runner_invalid`,
+`active_budget_exhausted` or `scoreable_reasoning_error`; only the last category
+can enter stable-hard admission.
+
+The 12-episode render smoke advances to three-attempt validation only if:
+
+- at least 95% of matched-length controls receive a provider response;
+- bounded replacement leaves at most 10% invalid attempts per render arm;
+- every counted `S_semantic_compact` question has two blind reviewers agree on
+  every gold-critical semantic invariant;
+- at least 9/12 attempts per arm are scoreable;
+- at least 4/12 `S_semantic_compact` episodes are runner-valid reasoning errors
+  across at least three compositions; and
+- at least three paired episodes show `T_compact` pass with
+  `S_semantic_compact` wrong.
+
+These thresholds decide whether the rendering hypothesis is worth a formal run;
+they do not establish stable-hardness. Candidate-count bands must be reported,
+and singleton-ranking episodes cannot by themselves satisfy the composition
+coverage threshold.
 
 ### 8.5 Locked splits
 
@@ -549,6 +676,23 @@ Report:
 This distinguishes `instance patch`, `family/composition solver` and `generic temporal method`.
 
 ## 11. Go / no-go criteria
+
+### `GO_RENDERING_ABLATION`
+
+The smaller paired rendering study advances only when all counted
+`S_semantic_compact` tasks pass blind semantic audit and infrastructure controls.
+For the 12-episode smoke, require at least four `S_semantic_compact` stable-hard
+episodes across at least three compositions, plus a paired
+`planning_gap >= 20` percentage points or at least one third of S-hard episodes
+being solved by `T_compact`. Reasoning errors must dominate valid failures, and
+singleton candidate relations cannot dominate the qualifying set.
+
+Do not use the current full-DAG surface as a headline benchmark if any of these
+holds: `verbosity_gap >= 20` percentage points; matched-length sentinel prompts
+stall at a comparable rate; a frozen generic primitive interpreter reaches at
+least 80% on unseen trace episodes or gains at least 30 points without a
+corresponding gain on `S_semantic_compact`; semantic reviewers find a critical
+ambiguity; or apparent hardness is primarily provider/runner/schema failure.
 
 ### `GO_V3_FEASIBILITY`
 
