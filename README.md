@@ -603,6 +603,182 @@ Gold-validity 自动通过后仍需跑 no-skill baseline 和三次 stable-hard a
 不能直接把 40 条都当成 hard set。详细 contract 与 artifact 说明见
 `public_mtts_generator/v2/README.md`。
 
+### Generator v3：LLM-guided typed program engineering smoke
+
+`public_mtts_generator/v3/` 是隔离的 research experiment，不改写 v2.1 题目、
+gold 或 stable-hard 结果。LLM 只提出/批评/修复 closed-schema `TaskProgramIR`；
+Pandas 与 DuckDB 分别执行同一程序，并在每个 node 的 canonical relation hash、
+checkpoint 和最终答案上达成一致，再通过 row/column-order metamorphic checks 与
+逐 source empty-relation necessity checks；每个 `SELECT_TOP` 的完整 score + tie key
+还必须在实际 episode 中产生唯一 winner，才生成 evaluator-only candidate gold。
+任一 context 出现 dual-backend、metamorphic、necessity 或 ranking verifier disagreement 时，
+整个 program 立即拒绝，不能跳过该 context 后继续搜索较容易的 episode。
+该结果标为 `provisional_verified`；在 independent raw-to-view verification 和 blind
+human semantic audit 完成前不能称为 formal gold-valid。Proposer、critic 和 repair
+只看到同一个公开 Recruit logical-view schema、aggregate profile、join rates、
+raw-to-logical provenance 与 synthetic examples，不看到真实行、gold、Agent
+trajectory、secret 或本地绝对路径。
+
+推荐的 10-proposal Recruit smoke 使用当前 ChatGPT subscription 登录态，通过
+ChatGPT desktop app 内置的新版 `codex exec` 调用固定的 `gpt-5.6-sol`，并显式设置
+`model_reasoning_effort=medium`：
+
+```bash
+python -m public_mtts_generator.v3.run_generation_ablation \
+  --provider codex_subscription \
+  --approved-external-provider codex_subscription \
+  --external-transfer-approval-id user-chat-YYYYMMDD-recruit-profile-v1 \
+  --source-root /path/to/recruit/raw \
+  --output-dir /path/to/public_mtts_v3_smoke \
+  --proposal-count 10 \
+  --max-repair-rounds 2 \
+  --episodes-per-program 2 \
+  --llm-timeout-seconds 300
+```
+
+该 backend 不读取 API key：它要求本机 `codex login status` 为 ChatGPT login，默认
+优先使用 `/Applications/ChatGPT.app/Contents/Resources/codex`，也可通过
+`PUBLIC_MTTS_CODEX_CLI` 固定另一个新版 CLI。每次 call 使用 isolated temporary
+`CODEX_HOME`、`--ephemeral`、`--ignore-user-config`、`--sandbox read-only` 和
+`--output-schema`；只链接本地 `auth.json` 供 CLI 鉴权，禁用 shell/apps/plugins 等
+Agent tools，并在 call 结束后删除临时目录。manifest 固化 CLI path/hash/version、
+model、reasoning effort 和 request controls。Codex 自带的 base instructions/skills
+仍会产生固定 input-token overhead，因此 token usage 必须从 `llm_calls.jsonl` 如实报告。
+
+OpenAI-compatible provider 仍保留为兼容/对照路径：
+
+```bash
+python -m pip install -r public_mtts_generator/v3/requirements-v3.txt
+# Load VOLCENGINE_API_URL / VOLCENGINE_API_KEY / VOLCENGINE_MODEL locally.
+# In this checkout the private operator environment is typically:
+source nanobot/.envrc
+
+python -m public_mtts_generator.v3.run_generation_ablation \
+  --provider volcengine \
+  --approved-external-provider volcengine \
+  --external-transfer-approval-id user-chat-YYYYMMDD-recruit-profile-v1 \
+  --source-root /path/to/recruit/raw \
+  --output-dir /path/to/public_mtts_v3_smoke \
+  --proposal-count 10 \
+  --max-repair-rounds 2 \
+  --episodes-per-program 2
+```
+
+Measured smoke 要求 clean git worktree，并把 git/runtime/provider/config、logical
+profile、prompt/tool schema、source/view 和输出 artifact hashes 固化进
+`generation_manifest.json`。`--approved-external-provider` 与
+`--external-transfer-approval-id` 是 operator 对既有授权范围的显式记录，不会由
+脚本替用户推断授权。若 provider quota/auth 失败，本轮保持
+`retryable_provider_failure`，不会把失败 proposal 计成 candidate rejection。
+
+快速 hardness screen 对每条 `provisional_verified` task 只跑一次 no-skill baseline：
+
+```bash
+python hybrid_benchmark/scripts/run_nanobot_pool.py \
+  --pool /path/to/public_mtts_v3_smoke/agent_tasks.jsonl \
+  --input-root /path/to/public_mtts_v3_smoke \
+  --config evaluation/configs/nanobot_dashscope.yaml \
+  --workspace /path/to/public_mtts_v3_smoke/workspace \
+  --out /path/to/public_mtts_v3_smoke/baseline_results.jsonl \
+  --run-id public-mtts-v3-smoke \
+  --timeout-s 600 \
+  --parallel-workers 2 \
+  --incremental
+
+python -m public_mtts_generator.v3.score \
+  --results /path/to/public_mtts_v3_smoke/baseline_results.jsonl \
+  --gold /path/to/public_mtts_v3_smoke/gold_key.jsonl \
+  --out /path/to/public_mtts_v3_smoke/screening_scores.jsonl
+```
+
+补跑单题时给 runner 和 scorer 传入同一个 `--ids <task_id>`；scorer 只评该
+subset，不会把 gold pool 中其余题误记为 `missing result row`。experiment manifest
+会把 `public_mtts_generator/v3/score.py` 纳入 evaluator hash，避免运行后更换 scorer
+却仍宣称结果可复现。使用 sparse worktree 时至少 materialize `evaluation/`、
+`skills/`、`hybrid_benchmark/` 和 `public_mtts_generator/`；本地 ignored Nanobot
+runtime 若是 editable source，启动命令必须显式固定其 source root（例如设置
+`PYTHONPATH=/path/to/nanobot-runtime`），并在 runtime disclosure 中记录该路径和源码
+hash，不能依赖当前工作目录碰巧可 import。
+
+`screening_scores.jsonl` 会保留 `expected_answer` 和 mismatch diagnostics，因此与
+`gold_key.jsonl` 一样属于 evaluator-only artifact，不能放入 Agent workspace 或 prompt。
+
+单次正确答案失败只能标为 `screened_hardness=reasoning_error`；timeout、runner
+错误和 JSON/schema 错误保持单独统计。它不能替代三次 scoreable attempts 的
+formal stable-hard admission，也不能直接支持论文 headline claim。
+
+现有逐 node 的长题面定义为 `T_expanded`，它测的是 full-plan trace execution，
+不直接作为 temporal planning headline。可在不重算或改动 hidden gold 的前提下，
+物化 paired `T_expanded` / `T_compact` pools：
+
+```bash
+python -m public_mtts_generator.v3.render_ablation \
+  --agent-tasks /path/to/v3_candidate_pool/agent_tasks.jsonl \
+  --gold-key /path/to/v3_candidate_pool/gold_key.jsonl \
+  --output-dir /path/to/v3_render_ablation \
+  --render-arm T_expanded \
+  --render-arm T_compact \
+  --render-arm T_semantic_explicit \
+  --render-arm S_semantic_compact
+```
+
+所有 requested arms 共享 `paired_episode_id`、同一个 opaque `task_id`、input files、
+`gold_answer`、完整 `gold_program`、validation 和 scorer；Agent-visible task
+除了 `question` 外完全相同，`render_arm`、`question_sha256` 和
+`task_variant_sha256` 只写入 evaluator-only provenance/manifest。各 arm 必须使用
+不同的 `run_id` 和输出目录分别运行，不能合并为一个 pool 或在同一个 run 上 resume。
+`render_ablation_manifest.json` 会记录输入/输出 hashes、题面长度和
+`paired_gold_parity`；writer 会从实际 question、hidden-gold payload 和 render metadata
+重新计算 `question_sha256`、`paired_gold_sha256` 与 `task_variant_sha256`，而不是信任
+内存中的旧 hash。gold validity 完全继承 source pool，不会因为重新渲染而升级。
+`T_compact` 仍然披露完整 DAG，只把每个 primitive 的语义
+集中声明一次，因此它是 verbosity control，不是最终的 business-style 题面。
+`T_semantic_explicit` 会把同一完整执行计划改写成没有 node ID/operator token 的
+stage-by-stage business prose；它是 semantic presentation control，仍然不是
+plan-induction arm。`S_semantic_compact` 的 engineering implementation 会复用同一
+semantic coverage compiler，保留 gold-critical business constraints，但把它们写成
+declarative sections，不再按完整 DAG dependency order 逐步披露 pipeline；它仍须通过
+blind human semantic audit，audit 前不能作为 formal plan-induction pool 或 headline。
+当任一 requested arm 拒绝一条 source task 时，该 episode 会从所有 arm 同时排除，
+原因写入 evaluator-only `render_rejections.jsonl`，从而保持 paired sample 一致。
+新生成 episode 使用 `episode_hash_contract=exposed_role_views_v2`，只绑定该题实际
+暴露的 role-view hashes，并允许 paired materializer 重算核验；旧 pilot artifact
+没有这个 contract，只按其既有 file hash/manifest lineage 作为 legacy input。
+
+当前 12 条 renderer-complete engineering pool 使用仓库内 freeze command 复现；
+`--override-program` 可重复，用于按 `program_id` 替换 kept program，同时仍对旧
+episode 的 answer/checkpoint/relation hash/candidate count 做严格 parity check：
+
+```bash
+python scripts/freeze_public_mtts_v3_renderer_pool.py \
+  --source-pool /path/to/original_v3_candidate_pool \
+  --program-a /path/to/replacement_a.json \
+  --program-b /path/to/replacement_b.json \
+  --override-program /path/to/patched_kept_program.json \
+  --output-dir /path/to/new_renderer_complete_pool
+```
+
+2026-07-15 total-order 修复后的 renderer-complete engineering snapshot 已在本地
+冻结为 `public_mtts_v3_renderer_complete12_totalorder_final_20260715`：6 个
+composition 各 2 条，共 12 条。初版 blind text audit 发现 3 个 final ranking 虽然在
+当前数据上 `top_tie_count == 1`，但没有从 program semantics 上保证唯一；修复后每个
+`SELECT_TOP` 的 score + tie fields 都覆盖一组 relation unique key。12 条随后全部重跑
+dual backend、2 个 metamorphic variants、逐 role necessity 和 14 个实际
+`top_tie_count == 1` checks，且修复前后的 answer、checkpoint、relation hash 与
+candidate count 均无 drift。对应三臂 artifact 为
+`public_mtts_v3_renderer_complete12_totalorder_final_ablation_20260715`，12/12 paired、
+0 rejection，重复物化 byte-identical；`agent_tasks.jsonl` / `gold_key.jsonl` hashes
+分别为 `7eede38c...137c7` / `fd1a228c...e18e`。两个只看
+`T_semantic_explicit` agent question 的独立 model auditor 均给出 12 PASS / 0 WARN /
+0 FAIL；这属于 human audit 前的 pre-audit，不能替代人工签核。该 snapshot 仍是
+baseline 前的 post-hoc engineering pool，尚未做 blind human audit、no-skill baseline
+或 stable-hard admission，因此 `formal_gold_valid=false`、`stable_hard=false`，不得
+作为 headline。
+
+下一阶段的 natural-disclosure、data-grounded proposer、Hybrid Evaluator 和
+stable-hard scaling 顺序，以及 6 题 × 3 arm 的首个 paired smoke 验收条件，见
+`docs/superpowers/plans/2026-07-16-natural-task-disclosure-experiments.md`。
+
 CSV `date_shift` 对整列严格匹配 `YYYY-MM-DD` 或
 `YYYY-MM-DD HH:MM:SS` 时使用 vectorized formatter；其他 timestamp 形式仍走
 原 scalar formatter。当前 contract 支持 naive `T` separator、fractional seconds
