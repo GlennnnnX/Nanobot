@@ -25,6 +25,8 @@ EVALUATOR_RELATIVE_PATHS = (
     "evaluation/scoring/schema_validator.py",
     "evaluation/scoring/json_utils.py",
     "public_mtts_generator/v3/score.py",
+    "public_mtts_generator/v3/p2_hybrid.py",
+    "public_mtts_generator/v3/llm/client.py",
 )
 
 # These paths are produced by benchmark execution rather than authored source.

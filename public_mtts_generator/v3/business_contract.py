@@ -278,4 +278,20 @@ def render_business_contract(
     return text
 
 
-__all__ = ["RENDER_CONTRACT", "render_business_contract"]
+def business_objective(
+    program: TaskProgramIR,
+    context: Mapping[str, Any],
+) -> str:
+    """Return only the frozen program's natural business objective."""
+
+    program_sha256 = instantiated_program_fingerprint(program)
+    try:
+        contract_builder = _PROGRAM_CONTRACTS[program_sha256]
+    except KeyError as exc:
+        raise CompactRenderError(
+            "business_contract_unsupported_program", program_sha256
+        ) from exc
+    return contract_builder(compile_public_semantic_plan(program, context)).objective
+
+
+__all__ = ["RENDER_CONTRACT", "business_objective", "render_business_contract"]

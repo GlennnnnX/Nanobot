@@ -522,6 +522,14 @@ DashScope、但仍配置为 `provider=custom`，不会触发 provider-native
 artifact、field-level evaluator hash、DashScope no-thinking runtime、`workers=5` 和 600s
 timeout，再开始 20 attempts。该 run 与实验一各轮保持独立 lineage。
 
+`P2_intent_only` 使用独立 feasibility workflow：
+`public_mtts_generator.v3.p2_intent` 物化只含 business intent、最小 catalog 与 analysis
+JSON contract 的 tasks；`public_mtts_generator.v3.p2_hybrid` 先做 deterministic validation，
+再用 manifest-bound、source-blind semantic rubric 评估分析是否自洽。P2 hidden gold 仅作为
+non-unique reference 保留，不能继续用 exact-answer pass/fail。4-task pilot 的冻结设计和
+结果记录在
+`docs/superpowers/specs/2026-07-16-generator-v3-p2-intent-pilot-report.md`。
+
 所有 requested arms 共享 `paired_episode_id`、同一个 opaque `task_id`、input files、
 `gold_answer`、完整 `gold_program`、validation 和 scorer；Agent-visible task
 除了 `question` 外完全相同，`render_arm`、`question_sha256` 和
