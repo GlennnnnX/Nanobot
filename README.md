@@ -539,6 +539,24 @@ calibration 记录在
 50-task P2 measured-hard development run 的 evaluator-first、freeze-before-run、blind factual
 audit 与禁止 cherry-pick protocol 见
 `docs/superpowers/plans/2026-07-17-generator-v3-p2-measured-hard-50.md`。
+完成所有 preregistered Generator shards、且在任何 Nanobot baseline call 前，用固定
+program-round-robin policy 物化 cohort：
+
+```bash
+python -m public_mtts_generator.v3.p2_cohort \
+  --generation-artifact /path/to/shard_a \
+  --generation-artifact /path/to/shard_b \
+  --generation-artifact /path/to/shard_c \
+  --output-dir /path/to/p2_cohort_50 \
+  --count 50 \
+  --max-episodes-per-program 2 \
+  --exclude-task-id public_mtts:v3exp:CALIBRATION_TASK_ID
+```
+
+`p2_cohort` 要求 shard metadata 一致、proposal slots 不重叠、agent/gold hashes 与 manifest
+相符；selection 只读取 Generator provenance，不读取 baseline outputs。输出同时包含 source
+slice、P2 materialization、bound Recruit views、candidate inventory 和 immutable cohort
+manifest；应在独立目录重复运行并核对 byte-identical hashes。
 
 所有 requested arms 共享 `paired_episode_id`、同一个 opaque `task_id`、input files、
 `gold_answer`、完整 `gold_program`、validation 和 scorer；Agent-visible task

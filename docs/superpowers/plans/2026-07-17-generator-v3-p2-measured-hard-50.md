@@ -61,6 +61,13 @@ provider schema validation 阶段 fail closed；修复 explicit source-manifest 
 strict-schema transport 后，第三次确认 `gpt-5.6-sol` + medium proposal/critic 完成且
 `provider_failure_programs=0`。该 slot 及其 output 不进入 candidate pool。
 
+第一次启动 A/B/C shards 时，三个 subprocess 都误用 managed sandbox network，而不是与成功
+smoke 相同的 escalated transport；每个 shard 的前 4–5 slots 全部复现
+`stream disconnected before completion`，没有 accepted task。发现共同 transport cause 后立即
+Ctrl-C，保留 partial directories 作为 invalid-network preflight evidence，但这些未 finalized
+artifacts 不进入 candidate pool。Authoritative shards 使用新 clean commit、`_v2` directories
+和 escalated network；slot ranges 与其他 frozen controls 不变。
+
 Pre-baseline admission 只使用 Generator evidence：source/gold parity、dual-backend validity、
 metamorphic/necessity/ranking checks、P2 render leakage audit、catalog sufficiency 与 task-ID
 deduplication。排除 calibration split IDs 后，按 `(program_sha256, episode_sha256, task_id)`

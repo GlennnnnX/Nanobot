@@ -154,6 +154,8 @@ def write_p2_artifact(
     output_dir: Path,
     source_agent_path: Path,
     source_gold_path: Path,
+    artifact_kind: str = "generator_v3_p2_intent_feasibility_pilot",
+    status: str = "non_unique_reference_hybrid_evaluation_only",
 ) -> dict[str, Any]:
     if output_dir.exists() and any(output_dir.iterdir()):
         raise ValueError("output directory must be absent or empty")
@@ -163,8 +165,8 @@ def write_p2_artifact(
     _write_jsonl(agent_path, agents)
     _write_jsonl(gold_path, gold)
     manifest = {
-        "artifact_kind": "generator_v3_p2_intent_feasibility_pilot",
-        "status": "non_unique_reference_hybrid_evaluation_only",
+        "artifact_kind": artifact_kind,
+        "status": status,
         "render_contract": RENDER_CONTRACT,
         "scoring_contract": SCORING_CONTRACT,
         "selected_task_ids": [row["task_id"] for row in agents],
