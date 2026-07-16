@@ -301,3 +301,22 @@ Admission gate 与 failure taxonomy 不变：P1 至少 4/6 runner-valid；至少
 `P0 pass / P1 runner-valid wrong`；P1 valid failures 主要属于 join、temporal anchor、
 scope、aggregation 或 ranking；18 variants paired gold parity 必须保持。timeout、provider、
 runner、JSON/schema 与 reasoning failure 分开统计。
+
+### 11.1 Runtime preflight addendum
+
+外部 process 释放后，原共享 `.venv` 仍出现 host-level slow read：serial
+`nanobot agent --help` 在 300s 内未完成。Round 3 尚未开始 attempts，因此在保持 config、
+model、task、timeout 和 concurrency 不变的前提下，使用同一 `uv.lock` 构建独立 runtime：
+
+- executable：`/private/tmp/nanobot_round3_runtime3_20260716/bin/nanobot`；
+- Python：`3.11.15`；Nanobot：`0.2.1`；
+- dependency lock SHA256：
+  `24d27cad6cf3d0c2222a806a8e667fb36d0bcae60cb410df59a262209aa23888`；
+- frozen source snapshot aggregate SHA256：
+  `92719cd3def9a9c79b05dbefe5566a06cdbd474b95b3aba9cb2b10d87e595712`；
+- wrapper SHA256：
+  `80119e8e9225767f2f6fcef354c6f8b00404d716482931a0de3358b92e6b796b`。
+
+Local CLI startup 为 3.3242s；同一 no-thinking config 的 network preflight 在 4.9238s
+返回 exact payload，且无 provider error。三个 Round 3 arms 必须全部使用该 executable；
+不得在 arm 之间切回 shared venv。
