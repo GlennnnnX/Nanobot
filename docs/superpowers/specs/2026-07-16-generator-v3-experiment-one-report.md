@@ -217,3 +217,34 @@ Short health probes 均返回 exact payload 且无 provider error：
 改为原生 `dashscope` 后该故障不再复现。剩余 timeout 是可观察的 agent tool-loop /
 non-convergence 问题，仍不构成 runner-valid temporal planning failure。因此原实验保持
 `NO-GO`，下一轮正式 baseline 可以使用修正配置重新预注册，但不能与旧结果合并。
+
+## 9. Round 2 preregistration — DashScope no-thinking
+
+Round 2 是新的完整 18-attempt baseline，不是 Round 1 replacement 或 resume。开始任何
+attempt 前固定以下 lineage：
+
+- paired artifact：
+  `/private/tmp/public_mtts_v3_experiment_one_paired_v3_20260716`；
+- paired manifest SHA256：
+  `a1a73aef550786c2e009ff71fcc7b37f0d8cbfbe74591fc0798f20c9e2411bcd`；
+- config：
+  `/Users/glenxin/.codex/worktrees/8326/Nanobot/nanobot_probe/configs/dashscope_no_thinking_100k.json`；
+- config SHA256：
+  `f91c6e0b648793267ab7f2bd002b7a815ad758321a2bf644156c0e9c72ebf45a`；
+- effective provider/model：`dashscope` / `deepseek-v4-flash`；
+- `reasoningEffort=none`，runtime request 必须包含
+  `extra_body={"enable_thinking": false}`；
+- baseline/no-skill、`timeout_s=600`、`parallel_workers=5`、retries=0；
+- 每个 task 每个 arm 只运行一次，共 18 attempts；
+- output root：
+  `/private/tmp/public_mtts_v3_experiment_one_dashscope_no_thinking_round2_20260716`；
+- run IDs：
+  `generator-v3-exp1-r2-p0-full-plan`、
+  `generator-v3-exp1-r2-p0-5-constraints`、
+  `generator-v3-exp1-r2-p1-business-contract`。
+
+Round 2 继续使用 Round 1 的 preregistered gate：P1 至少 4/6 runner-valid；至少 3 个
+`P0 pass / P1 runner-valid wrong` paired cases；P1 valid failures 主要属于 join、temporal
+anchor、scope、aggregation 或 ranking；全部 18 variants 保持 paired gold parity。
+timeout、provider、runner、JSON/schema 与 reasoning failure 分开统计。Round 2 只与自身三个
+arms 做 paired comparison，不与 Round 1 或 post-baseline diagnostic 合并计数。
