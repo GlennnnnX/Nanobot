@@ -172,7 +172,7 @@ def find_valid_episodes(
                 }
             )
             return [], rejections
-        except ValueError as exc:
+        except (TypeError, ValueError) as exc:
             rejections.append(
                 {
                     "context": context,

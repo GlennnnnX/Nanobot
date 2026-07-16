@@ -102,6 +102,35 @@ def test_find_valid_episodes_records_candidate_domain_value_errors(
     ]
 
 
+def test_find_valid_episodes_records_candidate_domain_type_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    error = TypeError("cannot subtract DatetimeArray from ndarray[object]")
+
+    def reject_candidate(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(validate, "validate_episode", reject_candidate)
+
+    accepted, rejections = validate.find_valid_episodes(
+        _program(), _contexts(), {}, episode_limit=1
+    )
+
+    assert accepted == []
+    assert rejections == [
+        {
+            "context": {
+                "window_start": "2016-04-01",
+                "window_end": "2016-06-01",
+                "genre": "Dining bar",
+            },
+            "failure_domain": "candidate",
+            "error_type": type(error).__name__,
+            "error": str(error),
+        }
+    ]
+
+
 def test_find_valid_episodes_rejects_program_on_verification_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

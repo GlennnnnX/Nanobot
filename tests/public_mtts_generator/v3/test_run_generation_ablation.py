@@ -161,3 +161,14 @@ def test_execution_error_codes_preserve_allowlisted_repair_details() -> None:
         "execution_rejected_valueerror",
         "binding_relation_not_singleton:n_aligned_store_summary",
     ]
+
+
+def test_execution_error_codes_classify_candidate_type_errors() -> None:
+    assert _execution_error_codes(
+        [
+            {
+                "error_type": "TypeError",
+                "error": "cannot subtract DatetimeArray from ndarray[object]",
+            }
+        ]
+    ) == ["execution_rejected_typeerror"]

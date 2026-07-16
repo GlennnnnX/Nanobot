@@ -83,6 +83,20 @@ threshold。对被中断的 exact repaired program 做 24-context replay，在 5
 明确返回 missing successor columns；旧实现数分钟停留在逐 scope sort。新的 authoritative
 shards 使用 `_v3` directories、同一 0/20/40 slot ranges 与新 clean commit。
 
+`_v3` acquisition 暴露新的 Harness robustness gap：C shard 的
+slot 47 对 incompatible date representations 执行 `DIFFERENCE` 时，Pandas 抛出未捕获
+`TypeError: cannot subtract DatetimeArray from ndarray[object]`，导致整个 shard exit=1。
+这不是 provider failure，也不能记成 candidate rejection。A/B/D 随即 graceful stop；最终
+partial ledgers 分别保留 A=7、B=8、C=7、D=5 个 finalized slots，全部作为 excluded
+diagnostic，不进入 cohort。最小 fail-closed 修复让
+`find_valid_episodes` 将 candidate execution 的 `TypeError` 与 `ValueError` 一样写入 rejection
+ledger，同时继续让 `GoldValidationError`、`RuntimeError`、`FileNotFoundError` 与
+`AssertionError` fail fast。Exact slot47 repaired program 在修复后重放 24 contexts，得到
+0 accepted、24 recorded candidate rejections，不再 crash；targeted tests 22 passed，ruff
+passed。由于 freezer 要求所有 source shards 使用相同 `git_sha` 与
+`implementation_sha256`，不采用 mixed-version salvage；下一轮 `_v4` 必须从修复后的同一
+clean commit 重新 acquisition。
+
 Pre-baseline admission 只使用 Generator evidence：source/gold parity、dual-backend validity、
 metamorphic/necessity/ranking checks、P2 render leakage audit、catalog sufficiency 与 task-ID
 deduplication。排除 calibration split IDs 后，按 `(program_sha256, episode_sha256, task_id)`
