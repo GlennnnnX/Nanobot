@@ -6,6 +6,7 @@ import re
 import pytest
 
 from public_mtts_generator.v3.models import TaskProgramIR
+from public_mtts_generator.v3.semantic_compact import render_semantic_compact
 from public_mtts_generator.v3.semantic_render import (
     CompactRenderError,
     compile_public_semantic_plan,
@@ -458,6 +459,44 @@ def test_render_is_node_alpha_rename_and_storage_order_invariant() -> None:
     renamed["program_id"] = "different_private_program_id"
 
     assert render_semantic_explicit(_program(renamed), _context()) == baseline
+
+
+@pytest.mark.parametrize("payload_factory", [_row_payload, _segment_payload])
+def test_semantic_compact_preserves_semantics_without_execution_recipe(
+    payload_factory,
+) -> None:
+    program = _program(payload_factory())
+    explicit = render_semantic_explicit(program, _context())
+    compact = render_semantic_compact(program, _context())
+
+    assert "simultaneous declarative constraints" in compact
+    assert "dependency order" not in compact
+    assert "strictly after" in compact
+    assert "omit an anchor with no successor" in compact
+    assert "visitor_change" in compact
+    assert compact.count("\n-") < explicit.count("\n-")
+    for node in program.nodes:
+        if node.node_id != "visitor_change" and any(
+            character in node.node_id for character in "_-0123456789"
+        ):
+            assert not re.search(
+                rf"(?<![A-Za-z0-9_]){re.escape(node.node_id)}(?![A-Za-z0-9_])",
+                compact,
+            )
+        assert node.op not in compact
+    assert "private_checkpoint_canary" not in compact
+    assert "PRIVATE_RATIONALE_CANARY" not in compact
+    assert program.program_id not in compact
+
+
+def test_semantic_compact_is_node_alpha_rename_and_storage_order_invariant() -> None:
+    payload = _row_payload()
+    baseline = render_semantic_compact(_program(payload), _context())
+    renamed = _rename_nodes(payload)
+    renamed["nodes"].reverse()
+    renamed["program_id"] = "different_private_program_id"
+
+    assert render_semantic_compact(_program(renamed), _context()) == baseline
 
 
 def test_render_is_derived_column_alpha_rename_invariant() -> None:

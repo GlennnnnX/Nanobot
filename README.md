@@ -458,7 +458,8 @@ python -m public_mtts_generator.v3.render_ablation \
   --output-dir /path/to/v3_render_ablation \
   --render-arm T_expanded \
   --render-arm T_compact \
-  --render-arm T_semantic_explicit
+  --render-arm T_semantic_explicit \
+  --render-arm S_semantic_compact
 ```
 
 所有 requested arms 共享 `paired_episode_id`、同一个 opaque `task_id`、input files、
@@ -474,8 +475,10 @@ python -m public_mtts_generator.v3.render_ablation \
 集中声明一次，因此它是 verbosity control，不是最终的 business-style 题面。
 `T_semantic_explicit` 会把同一完整执行计划改写成没有 node ID/operator token 的
 stage-by-stage business prose；它是 semantic presentation control，仍然不是
-plan-induction arm。真正的 `S_semantic_compact` 尚未实现：它必须在不逐步披露完整
-pipeline 的同时保持 gold-critical semantics 唯一，并通过 blind audit。
+plan-induction arm。`S_semantic_compact` 的 engineering implementation 会复用同一
+semantic coverage compiler，保留 gold-critical business constraints，但把它们写成
+declarative sections，不再按完整 DAG dependency order 逐步披露 pipeline；它仍须通过
+blind human semantic audit，audit 前不能作为 formal plan-induction pool 或 headline。
 当任一 requested arm 拒绝一条 source task 时，该 episode 会从所有 arm 同时排除，
 原因写入 evaluator-only `render_rejections.jsonl`，从而保持 paired sample 一致。
 新生成 episode 使用 `episode_hash_contract=exposed_role_views_v2`，只绑定该题实际

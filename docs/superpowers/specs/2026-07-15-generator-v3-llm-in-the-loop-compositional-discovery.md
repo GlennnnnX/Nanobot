@@ -245,7 +245,7 @@ The initial arms are:
 | `T_expanded` | full topological trace, resolved parameters and repeated per-primitive semantics | verbose trace-execution control; not the temporal-planning headline |
 | `T_compact` | the same full trace and parameters, one compact line per node, plus one frozen global semantics contract | controls prompt length while holding the implementation plan visible |
 | `T_semantic_explicit` | the same complete execution plan rewritten as deterministic stage-by-stage business prose without node IDs, operator tokens or verifier bindings | controls DSL-to-prose presentation; still not plan induction |
-| `S_semantic_compact` | business objective and exact gold-critical constraints without a stepwise disclosure of the full executable pipeline | intended temporal plan-induction arm; not implemented until unique semantics pass blind audit |
+| `S_semantic_compact` | business objective and exact gold-critical constraints without a stepwise disclosure of the full executable pipeline | engineering plan-induction arm; excluded from formal claims until unique semantics pass blind audit |
 | `I_intent_only` | objective, schema and global conventions with minimal prescribed stages | exploratory only; scoreable only after blind reviewers establish unique gold-critical semantics |
 
 `T_expanded` is retained because it measures long-horizon specification execution,
@@ -263,10 +263,10 @@ from executing a disclosed plan.
 reported for every pool, and a null verbosity gap cannot rule out a length effect
 when the predeclared separation threshold is not met.
 
-All renderers are deterministic and fail closed. The implemented
-`T_semantic_explicit` keeps a structural access ledger, but this alone is not proof
-of lossless semantic coverage. `S_semantic_compact` must consume
-every answer-live semantic atom through a coverage ledger and must reject any graph
+All renderers are deterministic and fail closed. `T_semantic_explicit` and the
+engineering `S_semantic_compact` share the same structural access ledger, but this
+alone is not proof of lossless semantic coverage. `S_semantic_compact` consumes
+every answer-live semantic atom through that coverage ledger and rejects any graph
 whose join, boundary, lineage, scope dependency, aggregation, ranking or answer
 provenance cannot be expressed losslessly. It must never fall back to an LLM summary
 or a heuristic paraphrase. An LLM may produce a separately labelled surface-language
@@ -303,6 +303,7 @@ materialization:
 | `T_expanded` | 8604.5 | 0.0% | full executable trace |
 | `T_compact` | 6426 | 25.3% | weak verbosity control |
 | `T_semantic_explicit` | 4216.5 | 51.0% | full-plan DSL-to-prose control |
+| `S_semantic_compact` | 4397.5 | 48.9% | declarative plan-induction engineering arm |
 
 The source `agent_tasks.jsonl` and `gold_key.jsonl` hashes are respectively
 `7eede38cb9b7f04ea36c2f79054f2f5ee529d56cc6f9920e1010be7e7cf137c7` and

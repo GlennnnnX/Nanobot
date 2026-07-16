@@ -9,6 +9,7 @@ import pytest
 
 from public_mtts_generator.v3 import profiles
 from public_mtts_generator.v3.llm.prompts import (
+    HARDNESS_MECHANISMS,
     critic_messages,
     proposer_messages,
     repair_messages,
@@ -567,3 +568,46 @@ def test_all_llm_roles_receive_the_same_approved_logical_profile(
 
     with pytest.raises(ValueError, match="Recruit LLM profile"):
         proposer_messages(dataset_profile, 0)
+
+
+def test_proposer_and_critic_share_data_dependent_hardness_mechanism(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source_root = _write_source_fixture(tmp_path / "recruit", monkeypatch)
+    dataset_profile = profiles.build_recruit_dataset_profile(source_root)
+    paths, view_manifest = _write_logical_view_fixture(
+        tmp_path / "logical_views",
+        raw_sha256=dataset_profile["source_binding"]["raw_file_sha256"],
+    )
+    llm_profile = profiles.build_recruit_llm_profile(
+        dataset_profile,
+        paths,
+        view_manifest=view_manifest,
+    )
+    slot = 7
+    expected = HARDNESS_MECHANISMS[slot % len(HARDNESS_MECHANISMS)]
+
+    proposer = json.loads(proposer_messages(llm_profile, slot)[1]["content"])
+    critic = json.loads(
+        critic_messages(
+            {"program_id": "proposal_7"},
+            llm_profile=llm_profile,
+            local_errors=[],
+            slot=slot,
+        )[1]["content"]
+    )
+    repair = json.loads(
+        repair_messages(
+            {"program_id": "proposal_7"},
+            llm_profile=llm_profile,
+            slot=slot,
+            local_errors=[],
+            critic={"proposal_id": "proposal_7", "decision": "accept", "findings": []},
+        )[1]["content"]
+    )
+
+    assert proposer["requirements"]["hardness_mechanism"] == expected
+    assert critic["hardness_mechanism"] == expected
+    assert repair["hardness_mechanism"] == expected
+    assert "merely long DAG" in critic["instruction"]

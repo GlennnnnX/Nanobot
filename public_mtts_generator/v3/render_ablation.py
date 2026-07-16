@@ -18,12 +18,17 @@ from .semantic_render import (
     RENDER_CONTRACT,
     render_semantic_explicit,
 )
+from .semantic_compact import (
+    RENDER_CONTRACT as SEMANTIC_COMPACT_RENDER_CONTRACT,
+    render_semantic_compact,
+)
 
 
 RENDERER_VERSIONS = {
     "T_expanded": "expanded_trace_v1",
     "T_compact": "compact_trace_v1",
     "T_semantic_explicit": RENDER_CONTRACT,
+    "S_semantic_compact": SEMANTIC_COMPACT_RENDER_CONTRACT,
 }
 
 _PAIR_RENDER_METADATA_KEYS = {
@@ -40,6 +45,7 @@ _RENDERERS: dict[str, Callable[[TaskProgramIR, Mapping[str, Any]], str]] = {
     "T_expanded": render_question,
     "T_compact": render_compact_trace_question,
     "T_semantic_explicit": render_semantic_explicit,
+    "S_semantic_compact": render_semantic_compact,
 }
 
 

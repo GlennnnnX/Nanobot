@@ -13,16 +13,60 @@ from public_mtts_generator.v3.semantics import (
 
 
 SLOT_BRIEFS = (
-    "holiday versus ordinary-day visitor behavior, followed by a winner-dependent downstream event",
-    "air-platform versus HPG-platform reservation disagreement, followed by observed visits",
-    "reservation lead-time or support selects a store, then a later visitation response is located",
-    "a contiguous temporal segment selects scope, followed by the first eligible event after it",
-    "day-of-week behavior selects a store or period, then a different table determines the final score",
-    "reservation-to-visit ratios across joined sources with explicit denominator support gates",
-    "a calendar-shifted comparison whose winning entity controls a downstream temporal search",
-    "cross-platform booking volume selects scope, then a visitor change or ratio ranks candidates",
-    "an event-segment and aftermath cascade using at least one operator uncommon in the other slots",
-    "a defensible free composition with a different operator sequence from the obvious aggregate-and-rank template",
+    "align Air and HPG activity at the same store and date, then follow the matched Air date into later visits",
+    "derive a cross-platform disagreement row whose provenance determines the first temporal anchor",
+    "start from many independent booking rows and preserve one successor chain per original anchor",
+    "make the scope-row date and matched-row date both plausible but semantically non-interchangeable",
+    "let a data-derived intermediate eligibility decision change which later temporal anchor exists",
+    "align cross-platform reservation support before locating two strictly later observed visits",
+    "use a provenance-sensitive calendar or segment match whose matched date controls the aftermath",
+    "create multiple independent temporal anchors, each with its own two-stage successor chain",
+    "make a shifted or segmented scope date distinct from the matched event date used downstream",
+    "use a support gate, ratio, or segment result to change the downstream temporal search relation",
+)
+
+
+HARDNESS_MECHANISMS = (
+    {
+        "name": "cross_platform_temporal_alignment",
+        "requirements": [
+            "Use both Air and HPG reservation roles plus id_map.",
+            "Alignment must constrain entity and date, not entity alone.",
+            "A downstream temporal anchor must come from the aligned row rather than a pre-join proxy.",
+        ],
+    },
+    {
+        "name": "provenance_sensitive_join",
+        "requirements": [
+            "Join two temporal relations whose date columns require explicit suffixes or lineage.",
+            "Use a derived quantity from both sides before the successor search.",
+            "The intended downstream anchor must name the correct joined-side date lineage.",
+        ],
+    },
+    {
+        "name": "independent_anchor_successor_chain",
+        "requirements": [
+            "Preserve multiple scope rows per entity as independent anchors.",
+            "The first successor is selected separately for every scope row.",
+            "The second successor must use the first selected successor date, never the original anchor date.",
+        ],
+    },
+    {
+        "name": "scope_matched_date_disambiguation",
+        "requirements": [
+            "Keep both the scope-row date and matched-row date semantically visible after a temporal match.",
+            "Use one of those dates for a later operation where substituting the other remains superficially plausible but wrong.",
+            "Expose enough business semantics to disambiguate the dates without stating a procedural plan.",
+        ],
+    },
+    {
+        "name": "data_dependent_anchor_transition",
+        "requirements": [
+            "Use data values to filter, gate, segment, or score an intermediate relation before the next temporal search.",
+            "That intermediate result must change the eligible downstream anchors or search relation.",
+            "Do not simulate difficulty by appending operations that cannot affect the winner.",
+        ],
+    },
 )
 
 
@@ -61,10 +105,12 @@ STRICT_EXECUTION_CONSTRAINTS = [
 
 def proposer_messages(llm_profile: dict[str, Any], slot: int) -> list[dict[str, str]]:
     validate_recruit_llm_profile(llm_profile)
+    hardness_mechanism = HARDNESS_MECHANISMS[slot % len(HARDNESS_MECHANISMS)]
     requirements = {
         "protocol_version": PROTOCOL_VERSION,
         "proposal_slot": slot,
         "slot_brief": SLOT_BRIEFS[slot % len(SLOT_BRIEFS)],
+        "hardness_mechanism": hardness_mechanism,
         "logical_agent_visible_sources": ALLOWED_SOURCE_COLUMNS,
         "frozen_context_domains": FROZEN_CONTEXT_DOMAINS,
         "operator_parameter_contracts": operator_prompt_contract(),
@@ -72,6 +118,9 @@ def proposer_messages(llm_profile: dict[str, Any], slot: int) -> list[dict[str, 
         "strict_execution_constraints": STRICT_EXECUTION_CONSTRAINTS,
         "additional_constraints": [
             "Use at least 3 primitive classes.",
+            "Difficulty must come from data-dependent relation choice, provenance, or temporal anchor lineage; a merely longer DAG is not hard enough.",
+            "When joining temporal relations, retain unambiguous left/right date lineage and make every later anchor_column refer to the intended lineage.",
+            "A later successor stage must anchor on the row selected by the preceding stage, not on the original scope date.",
             "The final answer exposes 2 to 5 simple fields, preferably identifiers/dates plus one or two finite numbers.",
             "candidate_contract points to the pre-selection candidate relation and finite_fields are numeric columns present there.",
             "Add at least 2 executable-looking metamorphic claims, one necessity claim per used source, and shortcut hypotheses.",
@@ -120,8 +169,10 @@ def critic_messages(
     *,
     llm_profile: dict[str, Any],
     local_errors: list[str],
+    slot: int = 0,
 ) -> list[dict[str, str]]:
     validate_recruit_llm_profile(llm_profile)
+    hardness_mechanism = HARDNESS_MECHANISMS[slot % len(HARDNESS_MECHANISMS)]
     return [
         {
             "role": "system",
@@ -139,11 +190,16 @@ def critic_messages(
                 {
                     "approved_dataset_profile": llm_profile,
                     "program": program_payload,
+                    "hardness_mechanism": hardness_mechanism,
                     "deterministic_local_validation_errors": local_errors,
                     "operator_semantics": OP_SEMANTICS,
                     "strict_execution_constraints": STRICT_EXECUTION_CONSTRAINTS,
                     "required_lenses": ["semantic", "shortcut", "verification"],
-                    "instruction": "Use typed concise finding codes and cover all three lenses.",
+                    "instruction": (
+                        "Use typed concise finding codes and cover all three lenses. Under the shortcut lens, "
+                        "reject a merely long DAG and verify that the requested hardness mechanism changes "
+                        "relation membership, date provenance, or a downstream temporal anchor."
+                    ),
                 }
             ),
         },
@@ -176,6 +232,9 @@ def repair_messages(
                 {
                     "approved_dataset_profile": llm_profile,
                     "proposal_slot": slot,
+                    "hardness_mechanism": HARDNESS_MECHANISMS[
+                        slot % len(HARDNESS_MECHANISMS)
+                    ],
                     "program": program_payload,
                     "local_errors": local_errors,
                     "critic": critic,
@@ -201,6 +260,7 @@ def _json(value: Any) -> str:
 
 
 __all__ = [
+    "HARDNESS_MECHANISMS",
     "OP_SEMANTICS",
     "SLOT_BRIEFS",
     "STRICT_EXECUTION_CONSTRAINTS",

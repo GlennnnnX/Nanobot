@@ -311,6 +311,7 @@ def _run_slot(
             raw_payload,
             llm_profile=llm_profile,
             local_errors=raw_errors,
+            slot=slot,
         )
         critic_call = client.call(
             messages=critic_prompt,
