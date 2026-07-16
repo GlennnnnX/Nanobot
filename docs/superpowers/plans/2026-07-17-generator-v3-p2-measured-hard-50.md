@@ -38,9 +38,12 @@ headline benchmark。不得把 provider/timeout/schema transport failure 当作 
 
 ## 4. Candidate acquisition 与 cohort freeze
 
-Primary acquisition 使用一个 clean-worktree Generator v3 run：
+Primary acquisition 在同一个 clean git commit 上使用 3 个预先固定、互不重叠的 shards；
+sharding 只为降低 GPT structured-call wall time，不根据任何 proposal/result 动态路由：
 
-- `proposal_count=50`；
+- shard A：`proposal_count=20`、`proposal_slot_offset=0`；
+- shard B：`proposal_count=20`、`proposal_slot_offset=20`；
+- shard C：`proposal_count=20`、`proposal_slot_offset=40`；
 - `episodes_per_program=2`；
 - `max_repair_rounds=2`；
 - `llm_timeout_seconds=300`；
@@ -48,9 +51,15 @@ Primary acquisition 使用一个 clean-worktree Generator v3 run：
 - source manifest：
   `/private/tmp/nanobot-benchmark-data/recruit/official/source_manifest.json`。
 
-如果 accepted task 数不足 50，只能创建新的 acquisition batch/manifest，使用显式
-`proposal_slot_offset` 避免重用 prompt slots；所有补充 batch 都必须发生在 baseline freeze
-之前。不得根据任何 Nanobot result 决定补充或保留哪条 task。
+三个 shards 可并行运行，但每个 shard 有独立 output directory、manifest 和 calls ledger；
+合并时必须验证相同 git/implementation/profile/model/reasoning metadata。如果 accepted task 数
+不足 50，只能创建 offset ≥60 的新 acquisition batch/manifest；所有补充 batch 都必须发生在
+baseline freeze 之前。不得根据任何 Nanobot result 决定补充或保留哪条 task。
+
+Live transport calibration 使用独立 excluded slot `proposal_slot=10000`。前两次在外部 call 前或
+provider schema validation 阶段 fail closed；修复 explicit source-manifest binding 与 free-JSON
+strict-schema transport 后，第三次确认 `gpt-5.6-sol` + medium proposal/critic 完成且
+`provider_failure_programs=0`。该 slot 及其 output 不进入 candidate pool。
 
 Pre-baseline admission 只使用 Generator evidence：source/gold parity、dual-backend validity、
 metamorphic/necessity/ranking checks、P2 render leakage audit、catalog sufficiency 与 task-ID
