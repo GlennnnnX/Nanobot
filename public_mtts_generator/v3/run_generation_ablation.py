@@ -28,7 +28,7 @@ from .source_views import prepare_recruit_analysis_views, source_paths_from_view
 from .validate import ValidatedEpisode, find_valid_episodes
 
 
-RUN_PROTOCOL = "generator_v3_10_proposal_engineering_smoke_v1"
+RUN_PROTOCOL = "generator_v3_llm_acquisition_v2"
 StructuredClient = OpenAICompatibleStructuredClient | CodexSubscriptionStructuredClient
 
 
@@ -799,6 +799,9 @@ def _execution_error_codes(rejections: list[dict[str, Any]]) -> list[str]:
                 if code not in codes:
                     codes.append(code)
             continue
+        detail_code = _allowlisted_execution_detail(message)
+        if detail_code and detail_code not in codes:
+            codes.append(detail_code)
         if "candidate contract" in message or "no eligible" in message:
             code = "insufficient_eligible_candidates"
         elif "zero_policy" in message or "non-finite" in message:
@@ -820,6 +823,28 @@ def _execution_error_codes(rejections: list[dict[str, Any]]) -> list[str]:
         if code not in codes:
             codes.append(code)
     return codes
+
+
+def _allowlisted_execution_detail(message: str) -> str | None:
+    patterns = (
+        ("relation is missing columns:", "missing_relation_columns"),
+        ("relation is missing column:", "missing_relation_columns"),
+        ("candidate finite field is invalid:", "invalid_candidate_finite_field"),
+        (
+            "binding relation must contain exactly one row:",
+            "binding_relation_not_singleton",
+        ),
+    )
+    for marker, code in patterns:
+        if marker not in message:
+            continue
+        raw = message.partition(marker)[2].strip()
+        detail = "".join(
+            character if character.isalnum() or character in "_,-" else "_"
+            for character in raw[:160]
+        ).strip("_")
+        return f"{code}:{detail}" if detail else code
+    return None
 
 
 def _summarize(

@@ -439,27 +439,33 @@ def _first_after(inputs: list[pd.DataFrame], values: Mapping[str, Any]) -> pd.Da
         scope_outputs.append((column, output))
         output_columns.append(output)
 
+    ordered = data.sort_values(
+        [date_column, *tie_break_fields], kind="mergesort", na_position="last"
+    ).reset_index(drop=True)
+    if group_by:
+        grouped = {
+            key if isinstance(key, tuple) else (key,): group.reset_index(drop=True)
+            for key, group in ordered.groupby(group_by, dropna=False, sort=False)
+        }
+    else:
+        grouped = {(): ordered}
+
     rows: list[dict[str, Any]] = []
     inclusive = _as_bool(values.get("inclusive", False))
     for scope_row in scope.to_dict(orient="records"):
-        eligible = data
-        for column in group_by:
-            value = scope_row[column]
-            if pd.isna(value):
-                eligible = eligible.iloc[0:0]
-                break
-            eligible = eligible.loc[eligible[column] == value]
         anchor = scope_row[anchor_column]
-        eligible = eligible.loc[
-            eligible[date_column] >= anchor
-            if inclusive
-            else eligible[date_column] > anchor
-        ]
-        if eligible.empty:
+        group_values = tuple(scope_row[column] for column in group_by)
+        if pd.isna(anchor) or any(pd.isna(value) for value in group_values):
             continue
-        chosen = eligible.sort_values(
-            [date_column, *tie_break_fields], kind="mergesort", na_position="last"
-        ).iloc[0]
+        eligible = grouped.get(group_values)
+        if eligible is None or eligible.empty:
+            continue
+        position = eligible[date_column].searchsorted(
+            anchor, side="left" if inclusive else "right"
+        )
+        if position >= len(eligible) or pd.isna(eligible.iloc[position][date_column]):
+            continue
+        chosen = eligible.iloc[position]
         row = chosen.to_dict()
         for source_column, output_column in scope_outputs:
             row[output_column] = scope_row[source_column]

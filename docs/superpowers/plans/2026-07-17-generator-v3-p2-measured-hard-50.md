@@ -68,6 +68,21 @@ Ctrl-C，保留 partial directories 作为 invalid-network preflight evidence，
 artifacts 不进入 candidate pool。Authoritative shards 使用新 clean commit、`_v2` directories
 和 escalated network；slot ranges 与其他 frozen controls 不变。
 
+`_v2` authoritative diagnostic 在 escalated transport 下完成 9 个 finalized slots（A=1、
+B=4、C=4），另有 A slot1 完成两轮 repair 后进入 local validation；provider calls 正常，
+但 accepted tasks=0。Rejection evidence 暴露两个 Harness/Generator 问题：repair prompt 只收到
+粗粒度 `execution_rejected_valueerror`，丢失 missing column、invalid finite field 与
+non-singleton binding 的具体 allowlisted identifiers；Pandas `FIRST_AFTER` 还会对每个 scope
+重复 full sort，导致某些 invalid programs 的 context validation 长时间卡住。Diagnostic gate
+触发后保留并停止 `_v2` partial shards，不进入 candidate pool。
+
+Generator acquisition v2（run protocol `generator_v3_llm_acquisition_v2`）只做等价的
+Harness improvements：repair feedback 保留 allowlisted schema/node detail；Pandas
+`FIRST_AFTER` 预排序并按 group 使用 `searchsorted`，不改变 operator semantics 或 admission
+threshold。对被中断的 exact repaired program 做 24-context replay，在 59.151s 内 fail closed，
+明确返回 missing successor columns；旧实现数分钟停留在逐 scope sort。新的 authoritative
+shards 使用 `_v3` directories、同一 0/20/40 slot ranges 与新 clean commit。
+
 Pre-baseline admission 只使用 Generator evidence：source/gold parity、dual-backend validity、
 metamorphic/necessity/ranking checks、P2 render leakage audit、catalog sufficiency 与 task-ID
 deduplication。排除 calibration split IDs 后，按 `(program_sha256, episode_sha256, task_id)`

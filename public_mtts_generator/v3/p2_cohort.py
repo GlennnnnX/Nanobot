@@ -16,6 +16,7 @@ from .p2_intent import materialize_p2_slice, write_p2_artifact
 
 COHORT_PROTOCOL = "generator_v3_p2_fixed_cohort_v1"
 REQUIRED_SHARED_MANIFEST_FIELDS = (
+    "protocol",
     "git_sha",
     "implementation_sha256",
     "dataset_profile_sha256",

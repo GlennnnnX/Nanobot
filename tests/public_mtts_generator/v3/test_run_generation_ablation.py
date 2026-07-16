@@ -131,3 +131,33 @@ def test_execution_error_codes_distinguish_checkpoint_only_noise() -> None:
     )
 
     assert codes == ["dual_backend_checkpoint_mismatch"]
+
+
+def test_execution_error_codes_preserve_allowlisted_repair_details() -> None:
+    codes = _execution_error_codes(
+        [
+            {
+                "error_type": "ValueError",
+                "error": "relation is missing columns: event_date_air",
+            },
+            {
+                "error_type": "ValueError",
+                "error": "candidate finite field is invalid: successor_gap_days",
+            },
+            {
+                "error_type": "ValueError",
+                "error": (
+                    "binding relation must contain exactly one row: "
+                    "n_aligned_store_summary"
+                ),
+            },
+        ]
+    )
+
+    assert codes == [
+        "missing_relation_columns:event_date_air",
+        "declared_column_lineage_error",
+        "invalid_candidate_finite_field:successor_gap_days",
+        "execution_rejected_valueerror",
+        "binding_relation_not_singleton:n_aligned_store_summary",
+    ]
