@@ -21,7 +21,7 @@ from .llm.client import OpenAICompatibleStructuredClient, StructuredCall
 from .p2_intent import SCORING_CONTRACT
 
 
-JUDGE_PROMPT_VERSION = "p2_coherent_analysis_judge_v1"
+JUDGE_PROMPT_VERSION = "p2_coherent_analysis_judge_v2"
 JUDGE_MAX_ATTEMPTS = 3
 JUDGE_MAX_TOKENS = 1800
 JUDGE_SYSTEM_PROMPT = """You evaluate an intentionally under-specified business analysis.
@@ -29,8 +29,16 @@ Use only the agent-visible task and submitted JSON. Do not assume a hidden canon
 unique exact answer. Score five dimensions from 0 to 2: intent_alignment, metric_operationality,
 temporal_coherence, evidence_support, and uncertainty_handling. A 2 is clear and strong, 1 is
 usable but incomplete, and 0 is absent, contradictory, or not operational. evidence_support
-checks whether the stated observations logically support the decision; it does not independently
-certify the underlying dataset values. Be strict, concise, and source-blind."""
+is 0 when the stated observations do not demonstrate the comparison or ranking in the decision.
+It is 2 only when concrete candidate comparisons and internally consistent arithmetic support the
+decision. You are source-blind and therefore cannot certify that dataset values, entity mappings,
+eligibility, or the claimed winner are factually correct. A passing source-blind score is triage
+for factual review, never final factual approval. Be strict and concise."""
+
+MINIMUM_TOTAL = 8
+MINIMUM_EVIDENCE_SUPPORT = 2
+HUMAN_AUDIT_PROTOCOL = "blind_source_csv_v1"
+FACTUAL_STATUSES = {"verified", "partially_verified", "contradicted", "not_verifiable"}
 JUDGE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
@@ -60,6 +68,7 @@ JUDGE_SCHEMA: dict[str, Any] = {
         "rationale": {"type": "string"},
     },
 }
+HUMAN_SCORE_FIELDS = tuple(JUDGE_SCHEMA["properties"]["scores"]["required"])
 
 
 class JudgeClient(Protocol):
@@ -116,13 +125,22 @@ def evaluate_one(
     result: dict[str, Any],
     *,
     client: JudgeClient,
+    human_audit: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     deterministic = deterministic_check(task, result)
+    audited = _validate_human_audit(human_audit, task["task_id"]) if human_audit else None
+    if audited and (audited["strict_contract"] == "pass") != (
+        deterministic["status"] == "pass"
+    ):
+        raise ValueError(
+            f"human audit strict_contract disagrees with deterministic check: {task['task_id']}"
+        )
     base = {
         "task_id": task["task_id"],
         "deterministic": {
             key: value for key, value in deterministic.items() if key != "parsed"
         },
+        "human_audit": audited,
     }
     if deterministic["status"] != "pass":
         return {
@@ -157,16 +175,29 @@ def evaluate_one(
     scores = judgment["scores"]
     total = sum(scores.values())
     failed_dimensions = [name for name, value in scores.items() if value < 1]
-    passed = total >= 7 and not failed_dimensions
+    source_blind_passed = (
+        total >= MINIMUM_TOTAL
+        and not failed_dimensions
+        and scores["evidence_support"] >= MINIMUM_EVIDENCE_SUPPORT
+    )
+    status, failure_type = _final_status(
+        source_blind_passed=source_blind_passed,
+        human_audit=audited,
+    )
     return {
         **base,
-        "status": "pass" if passed else "fail",
-        "failure_type": None if passed else "semantic_coherence_failure",
+        "status": status,
+        "failure_type": failure_type,
         "semantic_judge": {
             **judgment,
             "total_score": total,
             "failed_dimensions": failed_dimensions,
-            "threshold": {"minimum_total": 7, "minimum_each_dimension": 1},
+            "source_blind_triage_pass": source_blind_passed,
+            "threshold": {
+                "minimum_total": MINIMUM_TOTAL,
+                "minimum_each_dimension": 1,
+                "minimum_evidence_support": MINIMUM_EVIDENCE_SUPPORT,
+            },
             "request_sha256": call.request_sha256,
             "response_sha256": call.response_sha256,
             "model": call.model,
@@ -175,6 +206,71 @@ def evaluate_one(
             "duration_seconds": call.duration_seconds,
         },
     }
+
+
+def _final_status(
+    *,
+    source_blind_passed: bool,
+    human_audit: dict[str, Any] | None,
+) -> tuple[str, str | None]:
+    if not source_blind_passed:
+        return "fail", "semantic_coherence_failure"
+    if human_audit is None:
+        return "needs_review", "factual_evidence_unverified"
+    factual = human_audit["factual_evidence_status"]
+    if factual == "contradicted":
+        return "fail", "factual_evidence_contradicted"
+    if human_audit["rubric_status"] == "fail":
+        return "fail", "human_rubric_failure"
+    if factual == "verified":
+        return "pass", None
+    return "needs_review", "factual_evidence_not_verified"
+
+
+def _validate_human_audit(value: dict[str, Any], task_id: str) -> dict[str, Any]:
+    required = {
+        "task_id",
+        "strict_contract",
+        "scores",
+        "total",
+        "rubric_status",
+        "factual_evidence_status",
+        "rationale",
+        "evidence_checks",
+        "audit_protocol",
+    }
+    if set(value) != required:
+        raise ValueError(f"human audit fields are invalid: {task_id}")
+    if value["task_id"] != task_id:
+        raise ValueError(f"human audit task_id mismatch: {task_id}")
+    if value["strict_contract"] not in {"pass", "fail"}:
+        raise ValueError(f"invalid human strict_contract: {task_id}")
+    if value["rubric_status"] not in {"pass", "fail"}:
+        raise ValueError(f"invalid human rubric_status: {task_id}")
+    if value["factual_evidence_status"] not in FACTUAL_STATUSES:
+        raise ValueError(f"invalid factual_evidence_status: {task_id}")
+    if value["audit_protocol"] != HUMAN_AUDIT_PROTOCOL:
+        raise ValueError(f"invalid human audit_protocol: {task_id}")
+    scores = value["scores"]
+    if not isinstance(scores, dict) or set(scores) != set(HUMAN_SCORE_FIELDS):
+        raise ValueError(f"invalid human score fields: {task_id}")
+    if any(type(score) is not int or score < 0 or score > 2 for score in scores.values()):
+        raise ValueError(f"invalid human score value: {task_id}")
+    if value["total"] != sum(scores.values()):
+        raise ValueError(f"human score total mismatch: {task_id}")
+    expected_rubric = (
+        "pass" if value["total"] >= 7 and min(scores.values()) >= 1 else "fail"
+    )
+    if value["rubric_status"] != expected_rubric:
+        raise ValueError(f"human rubric_status disagrees with scores: {task_id}")
+    if not isinstance(value["rationale"], str) or not value["rationale"].strip():
+        raise ValueError(f"human rationale must be non-empty: {task_id}")
+    checks = value["evidence_checks"]
+    if not isinstance(checks, list) or not checks or any(
+        not isinstance(item, str) or not item.strip() for item in checks
+    ):
+        raise ValueError(f"human evidence_checks must be non-empty strings: {task_id}")
+    return value
 
 
 def _validate_judgment(value: dict[str, Any]) -> dict[str, Any]:
@@ -201,9 +297,10 @@ def _write_manifest(
     results_path: Path,
     scores_path: Path,
     judge_metadata: dict[str, Any],
+    human_audit_path: Path | None,
 ) -> dict[str, Any]:
     payload = {
-        "evaluation_manifest_schema_version": "p2_hybrid_v1",
+        "evaluation_manifest_schema_version": "p2_hybrid_v2",
         "run_id": run_manifest["run_id"],
         "run_manifest_identity_sha256": run_manifest["identity_sha256"],
         "evaluator_sha256": run_manifest["evaluator_sha256"],
@@ -223,6 +320,14 @@ def _write_manifest(
         "gold_key_sha256": sha256_file(gold_path),
         "results_sha256": sha256_file(results_path),
         "scores_sha256": sha256_file(scores_path),
+        "human_audit": (
+            {
+                "protocol": HUMAN_AUDIT_PROTOCOL,
+                "labels_sha256": sha256_file(human_audit_path),
+            }
+            if human_audit_path
+            else None
+        ),
     }
     payload["identity_sha256"] = canonical_sha256(payload)
     if path.exists():
@@ -246,6 +351,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--evaluation-manifest", type=Path, required=True)
     parser.add_argument("--provider", choices=["dashscope"], default="dashscope")
+    parser.add_argument("--human-audit-labels", type=Path)
     args = parser.parse_args()
     if args.out.exists():
         raise FileExistsError(f"score output already exists: {args.out}")
@@ -269,10 +375,27 @@ def main() -> int:
     if [task["task_id"] for task in tasks] != list(run_manifest["selected_task_ids"]):
         raise ValueError("task order must exactly match run manifest selected_task_ids")
 
+    human_audits: dict[str, dict[str, Any]] = {}
+    if args.human_audit_labels:
+        rows = read_jsonl(args.human_audit_labels)
+        for row in rows:
+            task_id = str(row.get("task_id") or "")
+            if not task_id or task_id in human_audits:
+                raise ValueError("human audit labels require unique non-empty task_id")
+            human_audits[task_id] = row
+        expected_ids = list(run_manifest["selected_task_ids"])
+        if set(human_audits) != set(expected_ids):
+            raise ValueError("human audit labels must exactly match selected_task_ids")
+
     client = OpenAICompatibleStructuredClient(provider=args.provider)
     scores: list[dict[str, Any]] = []
     for task in tasks:
-        score = evaluate_one(task, indexed_results[task["task_id"]], client=client)
+        score = evaluate_one(
+            task,
+            indexed_results[task["task_id"]],
+            client=client,
+            human_audit=human_audits.get(task["task_id"]),
+        )
         runtime = run_manifest["runtime_plan"]["by_task"][task["task_id"]]
         score.update(
             {
@@ -296,6 +419,7 @@ def main() -> int:
         results_path=args.results,
         scores_path=args.out,
         judge_metadata=client.manifest_metadata(),
+        human_audit_path=args.human_audit_labels,
     )
     print(f"wrote {len(scores)} scores; evaluation={manifest['identity_sha256']}")
     return 0

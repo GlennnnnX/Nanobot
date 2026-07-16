@@ -182,6 +182,9 @@ Pilot gate 通过，说明 P2 intent-only 在当前 4 条上不是必然 timeout
 metric、temporal scope、evidence 和 uncertainty contract，并有一半 outputs 同时满足 strict
 format 与最低 semantic coherence threshold。
 
+> 该段是 preregistered v1 gate 的原始判定。后续 independent blind audit 已推翻
+> `2/4 evaluator-valid` interpretation；详见第 7 节。`4/4 runner-valid` 仍成立。
+
 但这只是 feasibility signal：
 
 - 2/4 被 formatting 淘汰，说明 raw JSON contract robustness 仍是明显瓶颈；
@@ -217,3 +220,77 @@ Output root：
 - run manifest：clean git + frozen evaluator/config/runtime；
 - Hybrid evaluation manifest 绑定 exact agent/gold/results/scores hashes；
 - `git diff --check`：passed。
+
+## 7. Independent blind audit 与 evaluator calibration
+
+### 7.1 Audit boundary
+
+独立 subagent 在不知道 hidden gold、P0/P1 outputs、v1 Hybrid scores、experiment report 和
+prior conversation 的条件下，只读取 agent-visible P2 tasks、raw P2 results 与 Recruit source
+CSVs。完整 audit artifact：
+
+`/private/tmp/public_mtts_v3_p2_intent_pilot4_dashscope_20260716/blind_human_audit.md`
+
+SHA256：`e1367d3c52ad08f0942b0e0830accebd03857c447d51f1694f96c8b213e67152`。
+
+结构化 labels 已冻结在
+`reports/generator_v3_p2_intent_pilot4_blind_audit_labels.jsonl`，SHA256：
+`2ea43ef3acfbed980afbef403046bed7fb42f1cbfca39a1a10e80776c545b1f2`。每条 label 绑定
+`task_id`、strict contract、五维 human scores、rubric status、factual evidence status、
+rationale、evidence checks 与 `audit_protocol=blind_source_csv_v1`。
+
+### 7.2 Human result
+
+| task suffix | strict | human rubric | factual evidence | audited final |
+|---|---|---|---|---|
+| `00b126...` | fail | pass | partially_verified | fail |
+| `25225...` | pass | fail | partially_verified | fail |
+| `6cbef0...` | fail | fail | contradicted | fail |
+| `84ace...` | pass | fail | contradicted | fail |
+
+Aggregate：strict contract `2/4`，human rubric `1/4`，factual `verified=0`、
+`partially_verified=2`、`contradicted=2`，combined audited pass `0/4`。主要错误不是
+under-specification 本身，而是 wrong genre/entity mapping、跨 entity splice、不可复现算术、
+eligibility coverage 不完整和 false winner。
+
+### 7.3 v1 calibration matrix
+
+`public_mtts_generator.v3.p2_calibration` 对原始 v1 scores 与 human labels 做只读 post-hoc
+comparison。它不会覆盖原始 score 或伪装为 original manifest-bound evaluation：
+
+|  | human audited pass | human audited non-pass |
+|---|---:|---:|
+| v1 pass | TP=0 | FP=2 |
+| v1 fail | FN=0 | TN=2 |
+
+v1 pass precision=`0.0`，calibration gate=`fail`。因此原 pilot 的 `2/4 Hybrid pass` 是
+same-model source-blind false-positive signal；只保留 `4/4 runner-valid` 的执行可行性结论。
+
+Post-hoc artifacts：
+
+| artifact | SHA256 / identity |
+|---|---|
+| calibration rows | `394102540c9b13421fa7b9877108ea9d70d79a86a4339044040e8029316ca4c3` |
+| calibration manifest file | `18577d63ff1015d9acc5f0c5a8dfe69c9728a7cbb029539eb141c3e89f09dfe9` |
+| calibration identity | `d86e20a88663a19ca96d9b0bae641b9cd628c14423a8fe8f21432a6f86a3e2f7` |
+
+Manifest 明示
+`trust_status=posthoc_human_calibration_not_original_run_score`，并绑定原 v1 evaluation
+identity、v1 scores hash、human labels hash 和 calibration rows hash。
+
+### 7.4 Calibrated v2 policy
+
+`p2_coherent_analysis_judge_v2` 仍只做 source-blind triage：每个 dimension ≥1、total ≥8、
+`evidence_support=2` 才达到 triage threshold；即使达到也只能返回 `needs_review`，不能独立
+产生 final pass。
+
+传入 manifest-bound `--human-audit-labels` 后，final pass 必须同时满足：
+
+1. deterministic strict contract pass；
+2. source-blind triage threshold pass；
+3. independent human rubric pass；
+4. `factual_evidence_status=verified`。
+
+`contradicted` 或 human rubric fail 返回 `fail`；`partially_verified` / `not_verifiable` 返回
+`needs_review`。evaluation manifest 使用 `p2_hybrid_v2` schema，并绑定 human label SHA256。
+原 4-task run 不做追溯性 v2 rescore，也不升级为 formal benchmark evidence。

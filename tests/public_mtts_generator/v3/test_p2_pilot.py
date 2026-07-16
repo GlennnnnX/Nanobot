@@ -5,6 +5,7 @@ from typing import Any
 
 from public_mtts_generator.v3.fixtures import manual_recruit_holiday_cascade_program
 from public_mtts_generator.v3.llm.client import StructuredCall
+from public_mtts_generator.v3.p2_calibration import calibrate
 from public_mtts_generator.v3.p2_hybrid import deterministic_check, evaluate_one
 import public_mtts_generator.v3.p2_intent as p2_intent
 
@@ -91,8 +92,8 @@ def test_p2_hybrid_status_uses_local_threshold() -> None:
     passing_scores = {
         "intent_alignment": 2,
         "metric_operationality": 2,
-        "temporal_coherence": 1,
-        "evidence_support": 1,
+        "temporal_coherence": 2,
+        "evidence_support": 2,
         "uncertainty_handling": 1,
     }
     failing_scores = {**passing_scores, "temporal_coherence": 0}
@@ -100,11 +101,86 @@ def test_p2_hybrid_status_uses_local_threshold() -> None:
     passing = evaluate_one(_task(), result, client=_FakeClient(passing_scores))
     failing = evaluate_one(_task(), result, client=_FakeClient(failing_scores))
 
-    assert passing["status"] == "pass"
-    assert passing["semantic_judge"]["total_score"] == 7
+    assert passing["status"] == "needs_review"
+    assert passing["failure_type"] == "factual_evidence_unverified"
+    assert passing["semantic_judge"]["total_score"] == 9
     assert failing["status"] == "fail"
     assert failing["failure_type"] == "semantic_coherence_failure"
     assert failing["semantic_judge"]["failed_dimensions"] == ["temporal_coherence"]
+
+
+def _human_audit(
+    *, factual_status: str = "verified", rubric_status: str = "pass"
+) -> dict[str, Any]:
+    scores = {
+        "intent_alignment": 2,
+        "metric_operationality": 2,
+        "temporal_coherence": 2,
+        "evidence_support": 2 if rubric_status == "pass" else 0,
+        "uncertainty_handling": 2,
+    }
+    return {
+        "task_id": "p2-test",
+        "strict_contract": "pass",
+        "scores": scores,
+        "total": sum(scores.values()),
+        "rubric_status": rubric_status,
+        "factual_evidence_status": factual_status,
+        "rationale": "Independent source-data audit.",
+        "evidence_checks": ["Recomputed the declared ranking across eligible candidates."],
+        "audit_protocol": "blind_source_csv_v1",
+    }
+
+
+def test_p2_hybrid_human_audit_controls_final_admission() -> None:
+    scores = {
+        "intent_alignment": 2,
+        "metric_operationality": 2,
+        "temporal_coherence": 2,
+        "evidence_support": 2,
+        "uncertainty_handling": 2,
+    }
+    result = {"run_status": "ok", "final_answer": _answer()}
+
+    verified = evaluate_one(
+        _task(), result, client=_FakeClient(scores), human_audit=_human_audit()
+    )
+    partial = evaluate_one(
+        _task(),
+        result,
+        client=_FakeClient(scores),
+        human_audit=_human_audit(factual_status="partially_verified"),
+    )
+    contradicted = evaluate_one(
+        _task(),
+        result,
+        client=_FakeClient(scores),
+        human_audit=_human_audit(factual_status="contradicted"),
+    )
+
+    assert verified["status"] == "pass"
+    assert partial["status"] == "needs_review"
+    assert partial["failure_type"] == "factual_evidence_not_verified"
+    assert contradicted["status"] == "fail"
+    assert contradicted["failure_type"] == "factual_evidence_contradicted"
+
+
+def test_p2_hybrid_rejects_human_contract_disagreement() -> None:
+    audit = _human_audit()
+    audit["strict_contract"] = "fail"
+    scores = audit["scores"]
+
+    try:
+        evaluate_one(
+            _task(),
+            {"run_status": "ok", "final_answer": _answer()},
+            client=_FakeClient(scores),
+            human_audit=audit,
+        )
+    except ValueError as exc:
+        assert "strict_contract disagrees" in str(exc)
+    else:
+        raise AssertionError("expected contract disagreement to fail closed")
 
 
 def test_p2_runner_failure_never_calls_judge() -> None:
@@ -126,3 +202,26 @@ def test_p2_runner_failure_never_calls_judge() -> None:
     assert score["status"] == "fail"
     assert score["failure_type"] == "timeout"
     assert score["semantic_judge"] is None
+
+
+def test_p2_posthoc_calibration_counts_v1_false_positives() -> None:
+    labels = [
+        _human_audit(factual_status="partially_verified", rubric_status="fail"),
+        {**_human_audit(factual_status="contradicted", rubric_status="fail"), "task_id": "p2-other"},
+    ]
+    scores = [
+        {"task_id": "p2-test", "status": "pass", "deterministic": {"status": "pass"}},
+        {"task_id": "p2-other", "status": "pass", "deterministic": {"status": "pass"}},
+    ]
+
+    rows, aggregate = calibrate(scores, labels)
+
+    assert [row["confusion_cell"] for row in rows] == ["false_positive"] * 2
+    assert aggregate["confusion"] == {
+        "true_positive": 0,
+        "false_positive": 2,
+        "true_negative": 0,
+        "false_negative": 0,
+    }
+    assert aggregate["v1_pass_precision"] == 0.0
+    assert aggregate["calibration_gate"] == "fail"

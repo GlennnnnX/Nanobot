@@ -525,9 +525,13 @@ timeout，再开始 20 attempts。该 run 与实验一各轮保持独立 lineage
 `P2_intent_only` 使用独立 feasibility workflow：
 `public_mtts_generator.v3.p2_intent` 物化只含 business intent、最小 catalog 与 analysis
 JSON contract 的 tasks；`public_mtts_generator.v3.p2_hybrid` 先做 deterministic validation，
-再用 manifest-bound、source-blind semantic rubric 评估分析是否自洽。P2 hidden gold 仅作为
-non-unique reference 保留，不能继续用 exact-answer pass/fail。4-task pilot 的冻结设计和
-结果记录在
+再用 source-blind semantic rubric 做 triage。校准后的 v2 不允许 semantic judge 单独产生
+final pass：无 independent audit 时，达到 threshold 也只返回 `needs_review`；传入
+`--human-audit-labels` 时，labels 必须与 manifest task set 完全一致并写入 evaluation manifest
+hash，且只有 strict contract、semantic triage、human rubric 全部通过并且
+`factual_evidence_status=verified` 才能 final pass。P2 hidden gold 仅作为 non-unique reference
+保留，不能继续用 exact-answer pass/fail。4-task pilot、blind audit 和 v1 false-positive
+calibration 记录在
 `docs/superpowers/specs/2026-07-16-generator-v3-p2-intent-pilot-report.md`。
 
 所有 requested arms 共享 `paired_episode_id`、同一个 opaque `task_id`、input files、
