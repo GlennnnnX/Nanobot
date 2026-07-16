@@ -397,6 +397,7 @@ python -m public_mtts_generator.v3.run_generation_ablation \
   --source-root /path/to/recruit/raw \
   --output-dir /path/to/public_mtts_v3_smoke \
   --proposal-count 10 \
+  --proposal-slot-offset 0 \
   --max-repair-rounds 2 \
   --episodes-per-program 2 \
   --llm-timeout-seconds 300
@@ -533,6 +534,9 @@ hash，且只有 strict contract、semantic triage、human rubric 全部通过�
 保留，不能继续用 exact-answer pass/fail。4-task pilot、blind audit 和 v1 false-positive
 calibration 记录在
 `docs/superpowers/specs/2026-07-16-generator-v3-p2-intent-pilot-report.md`。
+50-task P2 measured-hard development run 的 evaluator-first、freeze-before-run、blind factual
+audit 与禁止 cherry-pick protocol 见
+`docs/superpowers/plans/2026-07-17-generator-v3-p2-measured-hard-50.md`。
 
 所有 requested arms 共享 `paired_episode_id`、同一个 opaque `task_id`、input files、
 `gold_answer`、完整 `gold_program`、validation 和 scorer；Agent-visible task

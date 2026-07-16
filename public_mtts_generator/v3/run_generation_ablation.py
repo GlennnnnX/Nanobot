@@ -122,7 +122,8 @@ def run_smoke(args: argparse.Namespace) -> dict[str, Any]:
     agent_rows: list[dict[str, Any]] = []
     gold_rows: list[dict[str, Any]] = []
     seen_task_ids: set[str] = set()
-    for slot in range(args.proposal_count):
+    for batch_index in range(args.proposal_count):
+        slot = args.proposal_slot_offset + batch_index
         try:
             slot_record, slot_episodes = _run_slot(
                 slot=slot,
@@ -150,7 +151,7 @@ def run_smoke(args: argparse.Namespace) -> dict[str, Any]:
             slot_episodes = []
         slots.append(slot_record)
         print(
-            f"slot {slot + 1}/{args.proposal_count}: "
+            f"slot {batch_index + 1}/{args.proposal_count} (absolute={slot}): "
             f"l0={slot_record['l0']['status']} "
             f"critic={slot_record.get('critic', {}).get('decision', 'missing')} "
             f"l1={slot_record['l1']['status']} "
@@ -943,6 +944,7 @@ def _initial_manifest(
             ],
         },
         "proposal_count": args.proposal_count,
+        "proposal_slot_offset": args.proposal_slot_offset,
         "max_repair_rounds": args.max_repair_rounds,
         "episodes_per_program": args.episodes_per_program,
         "profile_prompt_policy": "synthetic_schema_examples_v1",
@@ -974,6 +976,7 @@ def _assert_resume_compatible(existing: dict[str, Any], current: dict[str, Any])
         "runtime",
         "external_data_boundary",
         "proposal_count",
+        "proposal_slot_offset",
         "max_repair_rounds",
         "episodes_per_program",
     )
@@ -1136,6 +1139,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Non-secret operator record identifying the approval scope.",
     )
     parser.add_argument("--proposal-count", type=int, default=10)
+    parser.add_argument("--proposal-slot-offset", type=int, default=0)
     parser.add_argument("--max-repair-rounds", type=int, default=2)
     parser.add_argument("--episodes-per-program", type=int, default=2)
     parser.add_argument("--llm-timeout-seconds", type=int, default=180)
@@ -1145,6 +1149,8 @@ def _build_parser() -> argparse.ArgumentParser:
 def _validate_args(args: argparse.Namespace) -> None:
     if args.proposal_count < 1:
         raise ValueError("--proposal-count must be positive")
+    if args.proposal_slot_offset < 0:
+        raise ValueError("--proposal-slot-offset must be non-negative")
     if args.episodes_per_program < 2:
         raise ValueError("engineering smoke requires at least two episodes per program")
     if args.max_repair_rounds < 1:

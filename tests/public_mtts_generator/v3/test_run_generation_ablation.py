@@ -60,6 +60,7 @@ def test_invalid_accept_is_forced_to_repair() -> None:
 def _valid_args(**overrides: object) -> argparse.Namespace:
     values = {
         "proposal_count": 10,
+        "proposal_slot_offset": 0,
         "episodes_per_program": 2,
         "max_repair_rounds": 2,
         "provider": "volcengine",
@@ -92,6 +93,11 @@ def test_codex_subscription_approval_accepts_matching_provider() -> None:
             external_transfer_approval_id="user-current-turn-gpt-5.6-sol-medium",
         )
     )
+
+
+def test_proposal_slot_offset_must_be_nonnegative() -> None:
+    with pytest.raises(ValueError, match="must be non-negative"):
+        _validate_args(_valid_args(proposal_slot_offset=-1))
 
 
 def test_execution_error_codes_preserve_dual_backend_components() -> None:

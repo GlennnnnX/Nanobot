@@ -1,0 +1,104 @@
+# Generator v3 P2 Measured-hard 50 Plan
+
+## 1. Objective 与边界
+
+今晚目标是验证 `P2_intent_only` 的端到端 benchmark design，并产出 exactly 50 条
+pre-baseline frozen tasks。固定 cohort 在 Nanobot no-skill baseline 上必须至少
+`45/50 runner-valid`，且以 runner-valid attempts 为分母的 final pass rate `<50%`。
+
+该结果只标记为 `measured_hard_development`：不是 formal gold-valid、stable-hard 或
+headline benchmark。不得把 provider/timeout/schema transport failure 当作 planning hardness，
+不得根据同一轮 baseline outputs 从候选池 cherry-pick failures，也不得向 baseline prompt
+注入 metric、join、temporal anchor、ranking 或 skill hints。
+
+## 2. Frozen role separation
+
+- Task proposer：只使用 ChatGPT subscription `gpt-5.6-sol`，
+  `model_reasoning_effort=medium`。Proposer/critic/repair 只能看到 allowlisted Recruit profile，
+  不能看到 real rows、gold、baseline outputs 或 human audit labels。
+- Generator/oracle：Pandas + DuckDB deterministic dual execution、metamorphic checks、
+  source necessity、unique winner 和 existing Generator v3 validation；LLM 不能直接 admit task。
+- Baseline solver：只使用 Nanobot + DashScope `deepseek-v4-flash`，
+  `enable_thinking=false`、`parallel_workers=5`、`timeout_s=600`、no-skill。
+- Semantic triage：`p2_coherent_analysis_judge_v2`；source-blind judge 达标也只能
+  `needs_review`。
+- Final evaluator：strict output contract、semantic triage 与 independent source-grounded
+  human-style factual audit 分层。只有 human `verified` 才可能 final pass。
+
+## 3. Calibration split
+
+已完成的 4-task P2 pilot 是 calibration-only split，不进入新的 50-task cohort。Blind audit
+证明 v1 的两个 pass 均为 false positives（TP=0、FP=2、TN=2、FN=0），因此 v2 policy 为：
+
+- source-blind threshold：每维 ≥1、total ≥8、`evidence_support=2`；
+- 未提供 audit label：最高状态为 `needs_review`；
+- `contradicted` 或 human rubric fail：`fail`；
+- `partially_verified` / `not_verifiable`：`needs_review`；
+- strict + semantic + human rubric 均通过且 factual status=`verified`：`pass`。
+
+## 4. Candidate acquisition 与 cohort freeze
+
+Primary acquisition 使用一个 clean-worktree Generator v3 run：
+
+- `proposal_count=50`；
+- `episodes_per_program=2`；
+- `max_repair_rounds=2`；
+- `llm_timeout_seconds=300`；
+- source：`/private/tmp/nanobot-benchmark-data/recruit/raw`。
+
+如果 accepted task 数不足 50，只能创建新的 acquisition batch/manifest，使用显式
+`proposal_slot_offset` 避免重用 prompt slots；所有补充 batch 都必须发生在 baseline freeze
+之前。不得根据任何 Nanobot result 决定补充或保留哪条 task。
+
+Pre-baseline admission 只使用 Generator evidence：source/gold parity、dual-backend validity、
+metamorphic/necessity/ranking checks、P2 render leakage audit、catalog sufficiency 与 task-ID
+deduplication。排除 calibration split IDs 后，按 `(program_sha256, episode_sha256, task_id)`
+排序，以 program round-robin 方式选择 exactly 50；每个 program 最多 2 episodes。Selection
+algorithm、input hashes、rejection ledger、selected IDs 和 output hashes 写入 immutable
+cohort manifest，repeat materialization 必须 byte-identical。
+
+## 5. Baseline preregistration
+
+在任何 solver call 前冻结：
+
+- clean git commit、evaluator aggregate hash、P2 render/scoring contract；
+- agent/gold/cohort manifest hashes；
+- DashScope config SHA256 与 provider-native no-thinking preflight；
+- exact 50 IDs、run ID、workspace namespace、`workers=5`、600s timeout；
+- one attempt per task、no reasoning retry/replacement。
+
+Provider/transport failure 不能算 task fail。只有在完成诊断后才允许建立独立 replacement
+lineage；replacement 不能覆盖 primary ledger，且必须保持 task/model/config 不变。
+
+## 6. Blind review 与 reporting
+
+先产出 deterministic + semantic triage ledger，再让 blind subagents 只读取 agent-visible
+task、raw result 和对应 source CSVs。至少 audit 所有 strict-valid potential pass、semantic
+borderline 和随机 negative controls；若未审核全部 50，任何未审核条目只能是
+`needs_review`，不得记为 pass。Audit labels 必须完整记录 task ID、五维 rubric、strict
+contract、factual status、rationale 和 reproducible evidence checks，并由 evaluation manifest
+绑定 exact SHA256。
+
+最终报告至少分开统计：
+
+- `runner_valid`、`timeout`、`retryable_provider_failure`、`runner_failure`；
+- `schema_mismatch`、`semantic_coherence_failure`；
+- `factual_evidence_contradicted`、`human_rubric_failure`、`needs_review`、`pass`；
+- source-blind vs human confusion matrix；
+- pass rate denominator、exact hashes、cost/token/time、known limitations。
+
+若 runner-valid `<45/50`，不能判 hardness goal 达成。若 final pass rate `>=50%`，只能根据
+aggregate taxonomy 改进新的 Generator/Evaluator version，并冻结一个全新 cohort；不能在当前
+50 条中删掉 passes 后补 failures。
+
+## 7. Acceptance criteria
+
+1. GPT proposer metadata 确认 `gpt-5.6-sol` + medium，且 accepted tasks 全部通过 deterministic
+   Generator v3 gates。
+2. Exactly 50 non-calibration P2 tasks，cohort selection 与 repeat hashes 可复现。
+3. Baseline manifest 绑定 task/scorer/config/code，Nanobot runtime 确认 DashScope no-thinking、
+   workers=5、timeout=600。
+4. 至少 45 runner-valid，所有 non-runner failures 单独分类。
+5. Independent blind factual review 可复现，potential pass 不由 same-model judge 独立决定。
+6. Final pass rate `<50%`，结果诚实标记为 `measured_hard_development`。
+7. Relevant tests、ruff、`git diff --check` 全部通过，README/report/artifact lineage 完整。
