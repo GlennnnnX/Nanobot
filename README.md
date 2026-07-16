@@ -927,7 +927,7 @@ trajectory，不能据此断言模型没有在 hidden generation 或 provider st
 前者可以进入单独的 repeated budget-hard diagnosis；后者以及 mixed
 timeout/success 只能算 unstable/inconclusive，不进入 reasoning stable-hard。
 
-对于 `raw_json` tasks，`evaluate_results` 会拒绝 `NaN` / `Infinity` 等 non-finite JSON，并在 parse 成功后收集全部 applicable component：`schema`、`selection`、`numeric`、`temporal`、`evidence`、`causal`。默认保持 path-strict mode：缺少 strict path、数值超出 tolerance、窗口不匹配或 evidence 缺项都会记为 `fail`。`failure_type` 保留 primary compatibility label；`failure_types`、`failures` 和 `components` 是完整诊断 source of truth，不再在第一个 component failure 后停止。
+对于 `raw_json` tasks，`evaluate_results` 会拒绝 `NaN` / `Infinity` 等 non-finite JSON，并在 parse 成功后收集全部 applicable component：`schema`、`selection`、`numeric`、`temporal`、`evidence`、`causal`。默认保持 path-strict mode：缺少 strict path、数值超出 tolerance、窗口不匹配或 evidence 缺项都会记为 `fail`。Generator v3 的 `generator_v3_simple_fields_v1` 会把 `identifier` / `string` / `boolean` fields 映射到 exact `selection` checks，把 `integer` / `number` fields 映射到 tolerance-aware `numeric` checks，并把 `date` / `datetime` fields 映射到 exact `temporal` checks；只通过 parse/schema 不能算 pass。`failure_type` 保留 primary compatibility label；`failure_types`、`failures` 和 `components` 是完整诊断 source of truth，不再在第一个 component failure 后停止。
 
 如需人工复核语义等价字段名，可以在 task `validation` 里启用可选的 `semantic_alias_review: true`，并配置 `semantic_aliases` 或在 numeric spec 上配置 `aliases`。这不会把 alias 当成自动通过；只有当 strict path 缺失、configured alias path 的数值匹配 gold answer 时，scorer 才返回 `needs_review`，用于后续人工确认，而不会污染 baseline 的 path-strict 结果。
 

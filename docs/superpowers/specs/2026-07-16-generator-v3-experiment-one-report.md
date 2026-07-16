@@ -2,11 +2,21 @@
 
 ## 1. 当前结论
 
-截至 2026-07-16，三臂 paired materialization 和 18 个 DashScope baseline attempts
-均已完成。实验一结论为 `NO-GO — runner-validity gate failed`：
-`P1_business_contract` 只有 `1/6` runner-valid，低于 preregistered `4/6`；其余 5 条
-都是 timeout，而不是 runner-valid reasoning error。当前结果不能证明隐藏完整解题流程
-产生了 temporal planning hardness，也不能进入扩大实验。
+截至 2026-07-16，三臂 paired materialization 和使用修正 DashScope no-thinking config 的
+Round 3 共 18 个 baseline attempts 均已完成。三个 arm 都固定
+`parallel_workers=5`、`timeout_s=600`、retries=0、baseline/no-skill。
+
+当前实验决策为 `NO-GO — paired hardness gate failed`。Round 3 的
+`P1_business_contract` 达到 `4/6` runner-valid，其中 `2 pass + 2 runner-valid wrong`；
+`P0_full_plan` 为 `6/6` runner-valid 且 post-hoc gold-bound 全对。因此只有 2 个
+`P0 pass / P1 runner-valid wrong` paired cases，低于 preregistered 3 个。另有 2 条 P1
+timeout，均是 observable `agent_tool_loop` / non-convergence，不计为 planning evidence。
+
+同时发现 preregistered generic evaluator 没有消费
+`generator_v3_simple_fields_v1` 的 field-level gold，只验证 parse/schema。原 Round 3
+manifest-bound scores 因而不能用于正确性结论；修正 evaluator 后触发预期的
+`evaluator drift` fail-closed。下文的 field-level scores 明确标为
+`unmanifested_auxiliary`，只能支持本轮 engineering decision，不能称为 formal headline。
 
 本报告只覆盖实验一，不涉及 Generator v3.1、`P2_intent_only`、Hybrid Evaluator、
 多数据集扩展或 formal stable-hard admission。
@@ -70,6 +80,7 @@ Question length：
 
 ## 4. Verification
 
+- `python3 -m pytest -q tests/hybrid_benchmark`：`346 passed`
 - dependency-complete venv：`109 passed` for
   `tests/public_mtts_generator/v3`
 - `ruff check public_mtts_generator/v3 tests/public_mtts_generator/v3`：passed
@@ -157,9 +168,9 @@ Artifact hashes：
 | P0.5 scores | `6ce2786db6bcadb9a3d401facde549c63dea5a2a4b5c33b518f4d4bea637b3e1` |
 | P1 scores | `6f7e433c783f0daf34dca04445d97fd1a21d45b8f216c6182744b47cc34dec09` |
 
-## 6. Go / no-go
+## 6. Round 1 go / no-go
 
-当前状态：`NO-GO — runner-validity gate failed`。
+Round 1 状态：`NO-GO — runner-validity gate failed`。
 
 | preregistered gate | observed |
 |---|---|
@@ -172,7 +183,7 @@ Volcengine 的 7 个 provider-invalid attempts（完整 6 条加 1 条 diagnosti
 每题每 arm 的 DashScope baseline attempt。DashScope 的 18 条是本实验的 first baseline
 ledger；不能因为 timeout 或分数不理想而 replacement rerun。
 
-## 7. Decision
+## 7. Round 1 decision
 
 本轮不进入 Generator v3.1、P2、Hybrid Evaluator 或扩大 stable-hard mining。若后续要
 继续研究，必须先另立 runner/provider diagnostic experiment，解释为何短于 P0 的 P1
@@ -320,3 +331,93 @@ model、task、timeout 和 concurrency 不变的前提下，使用同一 `uv.loc
 Local CLI startup 为 3.3242s；同一 no-thinking config 的 network preflight 在 4.9238s
 返回 exact payload，且无 provider error。三个 Round 3 arms 必须全部使用该 executable；
 不得在 arm 之间切回 shared venv。
+
+## 12. Round 3 execution result
+
+Round 3 使用上述 isolated runtime 和同一修正 config 完成全部 18 attempts。Manifest
+逐 arm 记录 `runner.parallel_workers=5`、`timeout_s=600`、retries=0；没有在 run 中途
+修改并发或替换 attempt。
+
+Runner result：
+
+| arm | runner-valid | timeout | timeout attribution |
+|---|---:|---:|---|
+| `P0_full_plan` | 6 | 0 | n/a |
+| `P0_5_constraints` | 3 | 3 | observable `agent_tool_loop` / non-convergence |
+| `P1_business_contract` | 4 | 2 | observable `agent_tool_loop` / non-convergence |
+
+P0.5 timeout task suffix 为 `25225f...`、`91e55a...`、`a5abd5...`；P1 timeout 为
+`00b126...`、`91e55a...`。所有 5 条 timeout 均有 persisted prompt、logged tool calls 和
+runtime checkpoint，`provider_transient_error_count=0`。因此它们不是 provider、startup、
+JSON-schema 或 invisible reasoning failure，也不计入 runner-valid wrong。
+
+Artifact hashes：
+
+| artifact | SHA256 |
+|---|---|
+| P0 manifest | `c3c60d84af03d1e1d384c18407c72f0130fac2b8ae1b6b9308f49c3f59ba6e16` |
+| P0 results | `c480d889f0bcf2cf5d529dad268aa7ed308a8276242178d901deba8128add863` |
+| P0.5 manifest | `8ea37c3638a4e308a741218a14b91ab549ca300ade6c5e6c085edae3b4391743` |
+| P0.5 results | `479e8eaefdeadfb4ff30d83e99072405dcaf4ae50db6fa0e864a1a7d78734b9d` |
+| P1 manifest | `c63915b1e515e8b30363f773356dcdae1ccf5f66967b253a03df9158a7c0bade` |
+| P1 results | `27ce4cdc7ff6a039eb1d3af5f63230f0e65c3453a98bd8f20ac920302cc1d0c6` |
+
+## 13. Scorer audit、paired analysis 与 decision
+
+Run 后审计发现 generic `raw_json` evaluator 只从 legacy
+`numeric_answers` / `temporal.windows` / exact specs 读取 field checks，没有把 Generator v3
+的 `scoring.contract=generator_v3_simple_fields_v1` 映射到 gold-bound components。于是原
+manifest-bound `${arm}_scores.jsonl` 把所有 runner-valid、schema-valid JSON 都错误标为
+pass。它们保留为审计 evidence，但明确 superseded，不用于本节 correctness 或 gate。
+
+最小 deterministic adapter 只识别该 contract：
+
+- `identifier` / `string` / `boolean` → exact `selection`；
+- `integer` / `number` → tolerance-aware `numeric`；
+- `date` / `datetime` → exact scalar `temporal`。
+
+由于 adapter 是 run 后修改，official evaluation 正确拒绝并报
+`evaluator drift: manifest=feffa4a3... current=31e5eef8...`。因此使用
+`--allow-unmanifested` 生成独立 `${arm}_goldbound_aux_scores.jsonl`，summary 的
+`trust_status=unmanifested_auxiliary` 且 `headline_total_scores=0`。没有修改 run manifest、
+source task、gold、validation、scorer metadata 或 expected output schema。
+
+Auxiliary field-level paired result：
+
+| task suffix | `P0_full_plan` | `P0_5_constraints` | `P1_business_contract` |
+|---|---|---|---|
+| `00b12667bc0ae3dfc3106005` | pass | pass | timeout |
+| `25225f472179413fab56e893` | pass | timeout | runner-valid wrong |
+| `6cbef0c78fe84002116bcdac` | pass | pass | runner-valid wrong |
+| `84aceadc0d81c467fa8bd182` | pass | pass | pass |
+| `91e55afdbe3a1a329f3d69c4` | pass | timeout | timeout |
+| `a5abd50f14ad0363b950e77c` | pass | timeout | pass |
+
+两个 P1 runner-valid wrong 都是 substantive、cascading planning errors：
+
+- `25225f...` 选错 `store_id`，把 `segment_end` 从 `2016-05-05` 错定为
+  `2016-05-04`，`visitor_to_reserved_ratio` 从 `1.8333...` 算成 `3.3333...`；
+- `6cbef0...` 选错 `store_id` 和 booking/visit temporal anchor，继而把
+  `lead_time_gap` 从 `0.4583...` 算成 `18.9401...`、`response_change` 从 40 算成 43。
+
+Gate decision：
+
+| preregistered gate | Round 3 observed | result |
+|---|---|---|
+| P1 至少 4/6 runner-valid | `4/6` | pass |
+| 至少 3 个 `P0 pass / P1 runner-valid wrong` | `2` | **fail** |
+| P1 valid failures 主要属于 planning taxonomy | 2/2 为 selection/ranking + temporal scope/anchor + downstream aggregation | pass，但样本少 |
+| 18 variants paired gold parity | `true` | pass |
+
+最终状态：`NO-GO — paired hardness gate failed`。Round 3 提供了 2 个符合预期机制的
+paired signal，但未达到预注册阈值；另外 scorer preregistration gap 使 field-level score
+只能作为 post-hoc auxiliary evidence。不得将本轮称为 formal stable-hard 或 headline，
+也不应进入 Generator v3.1、P2、Hybrid Evaluator 或多数据集扩展。
+
+Gold-bound auxiliary hashes：
+
+| artifact | SHA256 |
+|---|---|
+| P0 scores | `78f462e6a33daaa353403177465411f3b77e81e3125d5eab189c83fc72cc8417` |
+| P0.5 scores | `0e8206bc94f16a8f5739cbd8c8088a85b0a60b5bf7bec14a08138ce7cc9692e4` |
+| P1 scores | `d5a9207741b788da187f65a2ac04cfeb2f098f448de5f580fb9a99fe70da42b1` |

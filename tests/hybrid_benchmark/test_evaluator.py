@@ -218,6 +218,81 @@ def test_raw_json_evaluator_checks_numeric_specs() -> None:
     assert "numeric mismatch" in failing["reason"]
 
 
+def test_raw_json_evaluator_checks_generator_v3_simple_fields_contract() -> None:
+    task = {
+        "task_id": "j2-v3-simple-fields",
+        "answer_contract": "raw_json",
+        "expected_output_schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["store_id", "event_date", "value"],
+            "properties": {
+                "store_id": {"type": "string"},
+                "event_date": {"type": "string"},
+                "value": {"type": "number"},
+            },
+        },
+        "gold_answer": {
+            "store_id": "store_1",
+            "event_date": "2026-07-16",
+            "value": 12.5,
+        },
+        "scoring": {
+            "contract": "generator_v3_simple_fields_v1",
+            "require_exact_schema": True,
+            "fields": {
+                "store_id": {
+                    "value_type": "identifier",
+                    "absolute_tolerance": 0,
+                },
+                "event_date": {
+                    "value_type": "date",
+                    "absolute_tolerance": 0,
+                },
+                "value": {
+                    "value_type": "number",
+                    "absolute_tolerance": 1e-6,
+                },
+            },
+        },
+        "validation": {},
+    }
+
+    passing = evaluate_one(
+        task,
+        {
+            "final_answer": (
+                '{"store_id":"store_1","event_date":"2026-07-16","value":12.5}'
+            )
+        },
+    )
+    failing = evaluate_one(
+        task,
+        {
+            "final_answer": (
+                '{"store_id":"store_2","event_date":"2026-07-17","value":11.0}'
+            )
+        },
+    )
+
+    assert passing["status"] == "pass"
+    assert passing["reason"] == "raw JSON structured specs matched"
+    assert failing["status"] == "fail"
+    assert failing["failure_types"] == [
+        "selection_mismatch",
+        "numeric_mismatch",
+        "temporal_mismatch",
+    ]
+    assert failing["components"] == {
+        "parse": {"status": "pass"},
+        "schema": {"status": "pass"},
+        "selection": {"status": "fail"},
+        "numeric": {"status": "fail"},
+        "temporal": {"status": "fail"},
+        "evidence": {"status": "not_applicable"},
+    }
+
+
 def test_raw_json_evaluator_checks_expected_schema_required_fields() -> None:
     task = {
         "task_id": "j2schema",
