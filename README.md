@@ -510,6 +510,13 @@ python -m public_mtts_generator.v3.render_ablation \
 `render_ablation_manifest.json`；三个 arm 仍必须分别运行，不能把 18 个 variants
 合并到同一个 run。
 
+DashScope no-thinking 运行必须同时使用
+`agents.defaults.provider=dashscope` 和 `providers.dashscope`；只把 endpoint 指向
+DashScope、但仍配置为 `provider=custom`，不会触发 provider-native
+`extra_body={"enable_thinking": false}`。实验一的 post-baseline diagnostic 已记录在
+`docs/superpowers/specs/2026-07-16-generator-v3-experiment-one-report.md`；diagnostic run
+使用独立 lineage，不得覆盖 first baseline ledger。
+
 所有 requested arms 共享 `paired_episode_id`、同一个 opaque `task_id`、input files、
 `gold_answer`、完整 `gold_program`、validation 和 scorer；Agent-visible task
 除了 `question` 外完全相同，`render_arm`、`question_sha256` 和

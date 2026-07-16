@@ -178,3 +178,42 @@ ledger；不能因为 timeout 或分数不理想而 replacement rerun。
 继续研究，必须先另立 runner/provider diagnostic experiment，解释为何短于 P0 的 P1
 仍有 5/6 `initial_model_response_pending` timeout，以及为何 P0.5 6/6 无 observable
 trajectory；该诊断不能作为本轮 replacement，也不能改变本轮 `NO-GO`。
+
+## 8. Post-baseline runner/provider diagnostic
+
+该 diagnostic 使用全新 run lineage，不计入或覆盖上述 18 attempts。用户确认旧配置虽然
+指向 DashScope-compatible endpoint，但使用了 `provider=custom` / `providers.custom`；
+因此 Nanobot 没有命中 DashScope-specific `thinking_style=enable_thinking`。修正后直接复用：
+
+`/Users/glenxin/.codex/worktrees/8326/Nanobot/nanobot_probe/configs/dashscope_no_thinking_100k.json`
+
+Config SHA256 为
+`f91c6e0b648793267ab7f2bd002b7a815ad758321a2bf644156c0e9c72ebf45a`，其
+`agents.defaults.provider=dashscope`、唯一 provider block 为 `providers.dashscope`，
+`reasoningEffort=none`。Live manifest 解析为 provider `dashscope`、model
+`deepseek-v4-flash`；runtime request 使用 `extra_body={"enable_thinking": false}`。
+
+Short health probes 均返回 exact payload 且无 provider error：
+
+| probe | success | duration range |
+|---|---:|---:|
+| workers=5 concurrent | 5/5 | 3.9436–4.9418s |
+| workers=1 sequential | 5/5 | 3.3442–4.4637s |
+
+同一条先前 timeout 的 exact P1 task
+`public_mtts:v3exp:25225f472179413fab56e893` 在 workers=1、300s diagnostic 中仍 timeout，
+但已从 initial-response wait 转为 observable `agent_tool_loop`：initial response 5.383s，
+`reasoning_deltas=0`，41 logged tool calls，checkpoint iteration 35，
+`provider_transient_error_count=0`。结果 SHA256：
+`a64f58da8a190aa60d97617fa39aaa3c67298db7679a3ba76782e2d80c43b386`。
+
+对原先五条 P1 initial-response timeout task 做 workers=5、120s diagnostic 后，5/5 都在
+5.178–8.211s 完成 initial response，且全部进入 `agent_tool_loop`；没有
+`reasoning_deltas` 或 provider transient error。它们仍全部达到 120s diagnostic timeout，
+但分别产生 12–55 logged tool calls，checkpoint iteration 为 8–13。结果 SHA256：
+`79aba4fd52a1a4cd216dfdc6f6d207d657c5f586f9cfe034e6e72fe92ce73040`。
+
+结论：旧 P1 的 `initial_model_response_pending` 主要由 provider identity 配置错误导致；
+改为原生 `dashscope` 后该故障不再复现。剩余 timeout 是可观察的 agent tool-loop /
+non-convergence 问题，仍不构成 runner-valid temporal planning failure。因此原实验保持
+`NO-GO`，下一轮正式 baseline 可以使用修正配置重新预注册，但不能与旧结果合并。
