@@ -104,5 +104,116 @@ deterministic invalid output、semantic failure 与 judge provider failure 分�
 
 ## 2. Execution result
 
-Pending.
+Run ID：`generator-v3-p2-intent-pilot4-r1`
 
+| frozen field | observed |
+|---|---|
+| run manifest identity | `fb320b60cc07fb56e92264e8276319ed189d9edd667fc7ba321b10f12ae2ecba` |
+| evaluator SHA256 | `78eecca6b64b13a8bb6d05561e6e99139f0d91b33da756c2d0a83b5e453eb0e9` |
+| git commit | `d7d8cc13b8797af90a6a32e3f199a498d74b50e4`，clean |
+| provider/model | `dashscope` / `deepseek-v4-flash` |
+| config SHA256 | `f91c6e0b648793267ab7f2bd002b7a815ad758321a2bf644156c0e9c72ebf45a` |
+| `parallel_workers` | 5（4 tasks 同时运行） |
+| `timeout_s` | 600 |
+| attempts | 4/4 newly run，0 resume/replacement |
+
+Runner result：`4/4 runner-valid`，没有 timeout、provider、runner 或 empty-answer failure。
+
+## 3. Hybrid Evaluation result
+
+Evaluation manifest identity：
+
+`46b00ead93a7ecc91f4968cac02c9355f4930fd37563c7a503821e21fcb23bd9`
+
+| task suffix | deterministic | semantic judge | final |
+|---|---|---|---|
+| `00b12667bc0ae3dfc3106005` | `schema_mismatch` | not called | fail |
+| `25225f472179413fab56e893` | pass | 7/10，all dimensions ≥1 | pass |
+| `6cbef0c78fe84002116bcdac` | `schema_mismatch` | not called | fail |
+| `84aceadc0d81c467fa8bd182` | pass | 9/10，all dimensions ≥1 | pass |
+
+Aggregate：
+
+- runner-valid：4/4；
+- deterministic-valid：2/4；
+- semantic judge pass：2/2 eligible；
+- final Hybrid Evaluator pass：2/4；
+- judge provider failure：0；两次 judge calls 都在 attempt 1 成功。
+
+两个 deterministic failures 都生成了完整的 5-field analysis content，但 final answer 带
+`json` prefix / closing Markdown fence，违反 strict raw JSON contract。它们未进入 semantic
+judge，也没有被后处理为 pass。
+
+`25225...` 的 judge scores：
+
+| dimension | score |
+|---|---:|
+| `intent_alignment` | 1 |
+| `metric_operationality` | 1 |
+| `temporal_coherence` | 2 |
+| `evidence_support` | 1 |
+| `uncertainty_handling` | 2 |
+
+该答案刚好达到 total=7。Judge 指出：分析没有比较多个 episode 就声称 strongest，
+aggregation definition 不够明确，evidence 支持 holiday episode identification，但没有直接
+支持 claimed response conclusion。
+
+`84ace...` 的 judge scores：
+
+| dimension | score |
+|---|---:|
+| `intent_alignment` | 1 |
+| `metric_operationality` | 2 |
+| `temporal_coherence` | 2 |
+| `evidence_support` | 2 |
+| `uncertainty_handling` | 2 |
+
+该答案 total=9。Judge 认为 metric、temporal scope、evidence 与 uncertainties 较完整，但
+指出它额外限制到 `Western food`，而该 restriction 并非 business intent 明示要求。
+
+## 4. Gate 与 interpretation
+
+| preregistered gate | observed | result |
+|---|---:|---|
+| 至少 3/4 runner-valid | 4/4 | pass |
+| 至少 2/4 Hybrid Evaluator pass | 2/4 | pass |
+
+Pilot gate 通过，说明 P2 intent-only 在当前 4 条上不是必然 timeout：Nanobot 能自主提出
+metric、temporal scope、evidence 和 uncertainty contract，并有一半 outputs 同时满足 strict
+format 与最低 semantic coherence threshold。
+
+但这只是 feasibility signal：
+
+- 2/4 被 formatting 淘汰，说明 raw JSON contract robustness 仍是明显瓶颈；
+- 一个 semantic pass 仅刚好达到 7/10，且 evidence 对 conclusion 的支持不充分；
+- judge 与 agent 使用同一 `deepseek-v4-flash`，不是 independent validation；
+- judge 不读取 source data，只评内部 coherence，不能确认 evidence 中的数值事实；
+- P2 output/evaluator contract 与 P0/P1 不同，不能直接比较 strict pass rates；
+- source pool 仍是 engineering pool，结果不进入 headline 或 stable-hard admission。
+
+因此下一步应是 evaluator calibration，而不是立刻扩大 P2 task count：对 4 条 outputs 做
+blind human audit，并用 audit labels 检查 rubric threshold、factual-evidence requirement 与
+same-model judge bias。该 calibration 应单独预注册。
+
+## 5. Artifact hashes
+
+Output root：
+
+`/private/tmp/public_mtts_v3_p2_intent_pilot4_dashscope_20260716`
+
+| artifact | SHA256 |
+|---|---|
+| experiment manifest | `452921d613f99adc1b6bf362da84c857d4f74185c9a1b08db9d593fc9bb11117` |
+| results | `a5fda9a9dac324b8af908e6760144dad965d1fbfda12db9d301047ed8c472016` |
+| Hybrid scores | `7a91dd21a65b4f6f5af146663b22580f385443a3a08b0dd93ab891c45d08b51a` |
+| Hybrid evaluation manifest | `144a6ee9e3054b227835deb25eee6977f04d3a1449b95d5c0f0fc1fc957f012e` |
+
+## 6. Verification
+
+- `python3 -m pytest -q tests/hybrid_benchmark`：`346 passed`；
+- dependency-complete venv：`113 passed` for `tests/public_mtts_generator/v3`；
+- targeted/full relevant `ruff check`：passed；
+- primary/repeat P2 materialization：byte-identical；
+- run manifest：clean git + frozen evaluator/config/runtime；
+- Hybrid evaluation manifest 绑定 exact agent/gold/results/scores hashes；
+- `git diff --check`：passed。
