@@ -541,6 +541,10 @@ baseline 前的 post-hoc engineering pool，尚未做 blind human audit、no-ski
 或 stable-hard admission，因此 `formal_gold_valid=false`、`stable_hard=false`，不得
 作为 headline。
 
+下一阶段的 natural-disclosure、data-grounded proposer、Hybrid Evaluator 和
+stable-hard scaling 顺序，以及 6 题 × 3 arm 的首个 paired smoke 验收条件，见
+`docs/superpowers/plans/2026-07-16-natural-task-disclosure-experiments.md`。
+
 CSV `date_shift` 对整列严格匹配 `YYYY-MM-DD` 或
 `YYYY-MM-DD HH:MM:SS` 时使用 vectorized formatter；其他 timestamp 形式仍走
 原 scalar formatter。当前 contract 支持 naive `T` separator、fractional seconds
