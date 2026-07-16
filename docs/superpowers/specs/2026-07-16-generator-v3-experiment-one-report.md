@@ -248,3 +248,29 @@ Round 2 继续使用 Round 1 的 preregistered gate：P1 至少 4/6 runner-valid
 anchor、scope、aggregation 或 ranking；全部 18 variants 保持 paired gold parity。
 timeout、provider、runner、JSON/schema 与 reasoning failure 分开统计。Round 2 只与自身三个
 arms 做 paired comparison，不与 Round 1 或 post-baseline diagnostic 合并计数。
+
+## 10. Round 2 execution incident — shared runtime contention
+
+Round 2 的 `P0_full_plan` 开始后发现另一个独立 Codex session 正在同机运行
+`public-mtts-v21-thinking-control-fix-transfer8-explicit-off-baseline`，并共享
+`/Users/glenxin/Desktop/Nanobot/nanobot/.venv` 与同一 no-thinking config。该外部 run
+不是本实验的一部分，且在 P0 启动前未被报告或纳入 preregistration。
+
+P0 的前五个 workers 均启动了 Nanobot process，但 600s 内没有 provider TCP socket、
+assistant output、tool call 或 runtime checkpoint。Read-only `sample` / `lsof` evidence
+显示 process 阻塞于读取共享 venv 的 Python bytecode，例如
+`click/__pycache__/decorators.cpython-311.pyc`。第六条在前五条 timeout 后启动，也阻塞于
+读取 `openai/types/responses/__pycache__/*.pyc`，同样没有 provider request。最终 6/6：
+
+- `run_error=timeout`；
+- `classification=timeout_without_observable_trajectory`；
+- `last_observable_phase=initial_model_response_pending`；
+- `provider_transient_error_count=0`；
+- `logged_tool_call_count=0`。
+
+P0 results SHA256：
+`599d5e4486a941de515974f95ba546b4cc4c6ef3c367ecae97a0b4bf82da8ced`。
+
+这些 attempts 保留为 Round 2 environment-invalid ledger，不替换、不计为 planning evidence。
+为避免把已确认的 shared-runtime I/O contention 扩散到另外 12 attempts，P0.5 与 P1 在
+外部 v2.1 run 释放共享 runtime 前没有启动。Round 2 因此尚未形成完整 paired baseline。
