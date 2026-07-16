@@ -42,7 +42,12 @@ def run_smoke(args: argparse.Namespace) -> dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     artifact_dir = output_dir / "program_artifacts"
     artifact_dir.mkdir(exist_ok=True)
-    profile = build_recruit_dataset_profile(args.source_root.resolve())
+    profile = build_recruit_dataset_profile(
+        args.source_root.resolve(),
+        source_manifest_path=(
+            args.source_manifest.resolve() if args.source_manifest else None
+        ),
+    )
     view_root = output_dir / "inputs" / "recruit"
     view_manifest = prepare_recruit_analysis_views(
         args.source_root.resolve(), view_root
@@ -1121,6 +1126,7 @@ def _reject_constant(value: str) -> None:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-root", type=Path, required=True)
+    parser.add_argument("--source-manifest", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument(
         "--provider",

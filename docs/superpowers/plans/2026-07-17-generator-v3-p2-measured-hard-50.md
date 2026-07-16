@@ -45,6 +45,8 @@ Primary acquisition 使用一个 clean-worktree Generator v3 run：
 - `max_repair_rounds=2`；
 - `llm_timeout_seconds=300`；
 - source：`/private/tmp/nanobot-benchmark-data/recruit/raw`。
+- source manifest：
+  `/private/tmp/nanobot-benchmark-data/recruit/official/source_manifest.json`。
 
 如果 accepted task 数不足 50，只能创建新的 acquisition batch/manifest，使用显式
 `proposal_slot_offset` 避免重用 prompt slots；所有补充 batch 都必须发生在 baseline freeze

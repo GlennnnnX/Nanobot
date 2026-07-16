@@ -395,6 +395,7 @@ python -m public_mtts_generator.v3.run_generation_ablation \
   --approved-external-provider codex_subscription \
   --external-transfer-approval-id user-chat-YYYYMMDD-recruit-profile-v1 \
   --source-root /path/to/recruit/raw \
+  --source-manifest /path/to/recruit/official/source_manifest.json \
   --output-dir /path/to/public_mtts_v3_smoke \
   --proposal-count 10 \
   --proposal-slot-offset 0 \
@@ -425,6 +426,7 @@ python -m public_mtts_generator.v3.run_generation_ablation \
   --approved-external-provider volcengine \
   --external-transfer-approval-id user-chat-YYYYMMDD-recruit-profile-v1 \
   --source-root /path/to/recruit/raw \
+  --source-manifest /path/to/recruit/official/source_manifest.json \
   --output-dir /path/to/public_mtts_v3_smoke \
   --proposal-count 10 \
   --max-repair-rounds 2 \
