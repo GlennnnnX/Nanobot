@@ -22,6 +22,10 @@ from .semantic_compact import (
     RENDER_CONTRACT as SEMANTIC_COMPACT_RENDER_CONTRACT,
     render_semantic_compact,
 )
+from .business_contract import (
+    RENDER_CONTRACT as BUSINESS_CONTRACT_RENDER_CONTRACT,
+    render_business_contract,
+)
 
 
 RENDERER_VERSIONS = {
@@ -29,6 +33,9 @@ RENDERER_VERSIONS = {
     "T_compact": "compact_trace_v1",
     "T_semantic_explicit": RENDER_CONTRACT,
     "S_semantic_compact": SEMANTIC_COMPACT_RENDER_CONTRACT,
+    "P0_full_plan": RENDER_CONTRACT,
+    "P0_5_constraints": SEMANTIC_COMPACT_RENDER_CONTRACT,
+    "P1_business_contract": BUSINESS_CONTRACT_RENDER_CONTRACT,
 }
 
 _PAIR_RENDER_METADATA_KEYS = {
@@ -46,6 +53,9 @@ _RENDERERS: dict[str, Callable[[TaskProgramIR, Mapping[str, Any]], str]] = {
     "T_compact": render_compact_trace_question,
     "T_semantic_explicit": render_semantic_explicit,
     "S_semantic_compact": render_semantic_compact,
+    "P0_full_plan": render_semantic_explicit,
+    "P0_5_constraints": render_semantic_compact,
+    "P1_business_contract": render_business_contract,
 }
 
 
@@ -194,6 +204,7 @@ def materialize_render_ablation(
     gold_rows: Sequence[Mapping[str, Any]],
     *,
     render_arms: Sequence[str],
+    source_task_ids: Sequence[str] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     if not render_arms:
         raise ValueError("at least one render arm is required")
@@ -206,6 +217,21 @@ def materialize_render_ablation(
         raise ValueError("source pool must contain at least one task")
     if set(agents_by_id) != set(gold_by_id):
         raise ValueError("agent/gold source task_id sets differ")
+    if source_task_ids is not None:
+        if not source_task_ids:
+            raise ValueError("source_task_ids must not be empty")
+        if len(set(source_task_ids)) != len(source_task_ids):
+            raise ValueError("source_task_ids must be unique")
+        missing = sorted(set(source_task_ids) - set(agents_by_id))
+        if missing:
+            raise ValueError(f"unknown source_task_ids: {','.join(missing)}")
+        selected = set(source_task_ids)
+        agents_by_id = {
+            task_id: row for task_id, row in agents_by_id.items() if task_id in selected
+        }
+        gold_by_id = {
+            task_id: row for task_id, row in gold_by_id.items() if task_id in selected
+        }
 
     result: dict[str, list[dict[str, Any]]] = {arm: [] for arm in render_arms}
     result.update({f"{arm}:gold": [] for arm in render_arms})
@@ -249,6 +275,7 @@ def write_render_ablation(
     output_dir: Path,
     source_agent_path: Path,
     source_gold_path: Path,
+    source_task_ids: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     if not render_arms:
         raise ValueError("at least one render arm is required")
@@ -258,6 +285,7 @@ def write_render_ablation(
         render_arms=render_arms,
         source_agent_path=source_agent_path,
         source_gold_path=source_gold_path,
+        source_task_ids=source_task_ids,
     )
     if output_dir.exists() and any(output_dir.iterdir()):
         raise ValueError("output directory must be absent or empty")
@@ -311,7 +339,17 @@ def write_render_ablation(
         "source": {
             "agent_tasks_sha256": _file_sha256(source_agent_path),
             "gold_key_sha256": _file_sha256(source_gold_path),
+            "selected_agent_tasks_sha256": _rows_sha256(
+                result[render_arms[0]], exclude_keys={"question"}
+            ),
+            "selected_gold_invariants_sha256": _canonical_sha256(
+                [
+                    _gold_invariant_sha256(row)
+                    for row in result[f"{render_arms[0]}:gold"]
+                ]
+            ),
         },
+        "selected_task_ids": [row["task_id"] for row in result[render_arms[0]]],
         "render_arms": arm_summary,
         "source_task_count": source_task_count,
         "paired_task_count": len(result[render_arms[0]]),
@@ -528,9 +566,22 @@ def _assert_source_partition(
     render_arms: Sequence[str],
     source_agent_path: Path,
     source_gold_path: Path,
+    source_task_ids: Sequence[str] | None,
 ) -> int:
     source_agents = _index_rows(_read_jsonl(source_agent_path), side="agent")
     source_gold = _index_rows(_read_jsonl(source_gold_path), side="gold")
+    if source_task_ids is not None:
+        selected = set(source_task_ids)
+        if len(selected) != len(source_task_ids):
+            raise AssertionError("source_task_ids must be unique")
+        if not selected <= set(source_agents) or not selected <= set(source_gold):
+            raise AssertionError("source_task_ids are not present in both source files")
+        source_agents = {
+            task_id: row for task_id, row in source_agents.items() if task_id in selected
+        }
+        source_gold = {
+            task_id: row for task_id, row in source_gold.items() if task_id in selected
+        }
     source_ids = set(source_agents)
     if source_ids != set(source_gold):
         raise AssertionError("source agent/gold task_id sets differ")
@@ -633,6 +684,24 @@ def _text_sha256(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+def _rows_sha256(
+    rows: Sequence[Mapping[str, Any]], *, exclude_keys: set[str] | None = None
+) -> str:
+    excluded = exclude_keys or set()
+    content = "".join(
+        json.dumps(
+            {key: value for key, value in row.items() if key not in excluded},
+            ensure_ascii=False,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        + "\n"
+        for row in rows
+    )
+    return _text_sha256(content)
+
+
 def _file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -701,6 +770,12 @@ def _parse_args() -> argparse.Namespace:
         dest="render_arms",
         required=True,
     )
+    parser.add_argument(
+        "--task-id",
+        action="append",
+        dest="source_task_ids",
+        help="Materialize only this source task ID; repeat to freeze a paired slice.",
+    )
     return parser.parse_args()
 
 
@@ -712,6 +787,7 @@ def main() -> int:
         agent_tasks,
         gold_rows,
         render_arms=args.render_arms,
+        source_task_ids=args.source_task_ids,
     )
     manifest = write_render_ablation(
         result,
@@ -719,6 +795,7 @@ def main() -> int:
         output_dir=args.output_dir,
         source_agent_path=args.agent_tasks,
         source_gold_path=args.gold_key,
+        source_task_ids=args.source_task_ids,
     )
     print(json.dumps(manifest, ensure_ascii=False, allow_nan=False, indent=2))
     return 0
