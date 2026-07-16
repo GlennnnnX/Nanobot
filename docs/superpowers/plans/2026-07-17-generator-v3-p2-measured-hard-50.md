@@ -129,6 +129,13 @@ deduplication。排除 calibration split IDs 后，按 `(program_sha256, episode
 algorithm、input hashes、rejection ledger、selected IDs 和 output hashes 写入 immutable
 cohort manifest，repeat materialization 必须 byte-identical。
 
+首次 full-pool freeze 在任何 baseline call 前正确 fail closed：固定顺序的前 50 中有两条
+`p2_agent_surface_sha256` 完全相同。`generator_v3_p2_fixed_cohort_v2` 因此把既有
+duplicate-surface gate 前移到 selection admission：先对全部 candidates 做 deterministic P2
+projection，在相同 program round-robin 顺序中保留首条、将后续相同 surface 标为
+`rejected_duplicate_agent_surface`，再从预冻结 candidate pool 顺延补足 50。该修复不读取
+Nanobot outputs，也不改变 renderer 或题面。
+
 ## 5. Baseline preregistration
 
 在任何 solver call 前冻结：

@@ -6,7 +6,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import shutil
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 from hybrid_benchmark.experiment_manifest import canonical_sha256, sha256_file
 from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
@@ -14,7 +14,7 @@ from hybrid_benchmark.io_utils import read_jsonl, write_jsonl
 from .p2_intent import materialize_p2_slice, write_p2_artifact
 
 
-COHORT_PROTOCOL = "generator_v3_p2_fixed_cohort_v1"
+COHORT_PROTOCOL = "generator_v3_p2_fixed_cohort_v2"
 REQUIRED_SHARED_MANIFEST_FIELDS = (
     "protocol",
     "git_sha",
@@ -37,6 +37,7 @@ def select_fixed_cohort(
     count: int,
     excluded_task_ids: set[str],
     max_episodes_per_program: int,
+    surface_sha256_by_task_id: Mapping[str, str] | None = None,
 ) -> tuple[list[tuple[dict[str, Any], dict[str, Any]]], list[dict[str, Any]]]:
     if count < 1 or max_episodes_per_program < 1:
         raise ValueError("count and max_episodes_per_program must be positive")
@@ -83,11 +84,24 @@ def select_fixed_cohort(
             )
         )
     selected: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    selected_surfaces: dict[str, str] = {}
+    duplicate_surfaces: dict[str, str] = {}
     for episode_index in range(max_episodes_per_program):
         for program_sha in sorted(eligible):
             program_rows = eligible[program_sha]
             if episode_index < len(program_rows):
-                selected.append(program_rows[episode_index])
+                pair = program_rows[episode_index]
+                task_id = str(pair[0]["task_id"])
+                if surface_sha256_by_task_id is not None:
+                    surface_sha256 = surface_sha256_by_task_id.get(task_id)
+                    if not isinstance(surface_sha256, str) or len(surface_sha256) != 64:
+                        raise ValueError(f"invalid P2 agent surface sha256: {task_id}")
+                    duplicate_of = selected_surfaces.get(surface_sha256)
+                    if duplicate_of is not None:
+                        duplicate_surfaces[task_id] = duplicate_of
+                        continue
+                    selected_surfaces[surface_sha256] = task_id
+                selected.append(pair)
                 if len(selected) == count:
                     break
         if len(selected) == count:
@@ -102,16 +116,23 @@ def select_fixed_cohort(
         if task_id in excluded_task_ids:
             continue
         provenance = pair[1]["provenance"]
-        inventory.append(
-            {
+        row = {
                 "task_id": task_id,
                 "program_sha256": provenance["program_sha256"],
                 "episode_sha256": provenance["episode_sha256"],
                 "status": (
-                    "selected" if task_id in selected_ids else "not_selected_fixed_count"
+                    "selected"
+                    if task_id in selected_ids
+                    else (
+                        "rejected_duplicate_agent_surface"
+                        if task_id in duplicate_surfaces
+                        else "not_selected_fixed_count"
+                    )
                 ),
             }
-        )
+        if task_id in duplicate_surfaces:
+            row["duplicate_surface_of_task_id"] = duplicate_surfaces[task_id]
+        inventory.append(row)
     inventory.sort(key=lambda row: (row["task_id"], row["status"]))
     return selected, inventory
 
@@ -194,11 +215,25 @@ def main() -> int:
         raise ValueError("output directory must be absent or empty")
 
     pairs, source_records = _load_generation_artifacts(args.generation_artifact)
+    surface_sha256_by_task_id: dict[str, str] = {}
+    for agent, gold in pairs:
+        task_id = str(agent["task_id"])
+        if task_id in surface_sha256_by_task_id:
+            continue
+        _, rendered_gold = materialize_p2_slice(
+            [agent],
+            [gold],
+            task_ids=[task_id],
+        )
+        surface_sha256_by_task_id[task_id] = rendered_gold[0]["provenance"][
+            "p2_agent_surface_sha256"
+        ]
     selected, inventory = select_fixed_cohort(
         pairs,
         count=args.count,
         excluded_task_ids=set(args.exclude_task_id),
         max_episodes_per_program=args.max_episodes_per_program,
+        surface_sha256_by_task_id=surface_sha256_by_task_id,
     )
     args.output_dir.mkdir(parents=True, exist_ok=True)
     source_root = args.output_dir / "source"
@@ -233,7 +268,10 @@ def main() -> int:
         "cohort_implementation_sha256": sha256_file(Path(__file__)),
         "status": "prebaseline_frozen",
         "task_count": len(p2_agents),
-        "selection_policy": "program_sha256_round_robin_then_episode_sha256_v1",
+        "selection_policy": (
+            "program_sha256_round_robin_then_episode_sha256_"
+            "skip_duplicate_p2_agent_surface_v2"
+        ),
         "max_episodes_per_program": args.max_episodes_per_program,
         "excluded_task_ids": sorted(set(args.exclude_task_id)),
         "selection_order_task_ids": selection_ids,

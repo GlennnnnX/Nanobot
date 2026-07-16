@@ -569,7 +569,11 @@ python -m public_mtts_generator.v3.p2_cohort \
 `p2_cohort` 要求 shard metadata 一致、proposal slots 不重叠、agent/gold hashes 与 manifest
 相符；selection 只读取 Generator provenance，不读取 baseline outputs。输出同时包含 source
 slice、P2 materialization、bound Recruit views、candidate inventory 和 immutable cohort
-manifest；应在独立目录重复运行并核对 byte-identical hashes。
+manifest；应在独立目录重复运行并核对 byte-identical hashes。`generator_v3_p2_fixed_cohort_v2`
+会先对全部 candidate 计算 deterministic `p2_agent_surface_sha256`，然后在固定
+program-round-robin 顺序中 fail closed 地跳过后出现的 duplicate surface，并在 inventory
+记录 `rejected_duplicate_agent_surface` 与 `duplicate_surface_of_task_id`，再顺延补足固定数量；
+该 admission 不读取 baseline outputs。
 
 所有 requested arms 共享 `paired_episode_id`、同一个 opaque `task_id`、input files、
 `gold_answer`、完整 `gold_program`、validation 和 scorer；Agent-visible task

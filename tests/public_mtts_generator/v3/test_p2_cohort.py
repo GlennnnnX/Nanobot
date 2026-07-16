@@ -49,3 +49,31 @@ def test_fixed_cohort_excludes_calibration_and_deduplicates_exact_rows() -> None
     assert [pair[0]["task_id"] for pair in selected] == ["keep"]
     assert any(row["status"] == "duplicate_exact" for row in inventory)
     assert any(row["status"] == "excluded_calibration_split" for row in inventory)
+
+
+def test_fixed_cohort_skips_duplicate_agent_surface_before_fixed_count() -> None:
+    rows = [
+        _pair("a", "1", "a1"),
+        _pair("b", "1", "b1"),
+        _pair("c", "1", "c1"),
+        _pair("d", "1", "d1"),
+    ]
+    surfaces = {
+        "a1": "1" * 64,
+        "b1": "1" * 64,
+        "c1": "2" * 64,
+        "d1": "3" * 64,
+    }
+
+    selected, inventory = select_fixed_cohort(
+        rows,
+        count=3,
+        excluded_task_ids=set(),
+        max_episodes_per_program=1,
+        surface_sha256_by_task_id=surfaces,
+    )
+
+    assert [pair[0]["task_id"] for pair in selected] == ["a1", "c1", "d1"]
+    duplicate = next(row for row in inventory if row["task_id"] == "b1")
+    assert duplicate["status"] == "rejected_duplicate_agent_surface"
+    assert duplicate["duplicate_surface_of_task_id"] == "a1"
