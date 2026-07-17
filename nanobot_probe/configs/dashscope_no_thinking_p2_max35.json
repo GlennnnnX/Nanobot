@@ -1,0 +1,31 @@
+{
+  "agents": {
+    "defaults": {
+      "workspace": "${NANOBOT_WORKSPACE}",
+      "provider": "dashscope",
+      "model": "${OPENAI_MODEL}",
+      "maxTokens": 100000,
+      "contextWindowTokens": 131072,
+      "maxToolIterations": 35,
+      "temperature": 0.1,
+      "reasoningEffort": "none",
+      "timezone": "Asia/Shanghai",
+      "botName": "Nanobot",
+      "botIcon": "NB"
+    }
+  },
+  "providers": {
+    "dashscope": {
+      "apiKey": "${OPENAI_API_KEY}",
+      "apiBase": "${OPENAI_BASE_URL}"
+    }
+  },
+  "channels": {
+    "showReasoning": false,
+    "sendProgress": false,
+    "sendToolHints": false
+  },
+  "tools": {
+    "restrictToWorkspace": true
+  }
+}

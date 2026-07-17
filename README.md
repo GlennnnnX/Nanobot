@@ -555,6 +555,13 @@ tool calls，重复搜索必须停止，并把未完成部分写入 `uncertainti
 `Final answer:` 后“恰好一个完整 JSON code fence”的 payload 做 deterministic unwrap；不会从
 自由 prose 中猜测或修复 JSON。
 
+P2 long-loop calibration 使用入库的
+`nanobot_probe/configs/dashscope_no_thinking_p2_max35.json`。它保持 DashScope、
+`deepseek-v4-flash`、`reasoningEffort=none` 与 100k output budget 不变，只把 Nanobot 原生
+`maxToolIterations` 固定为 35；命中上限后 runtime 会在同一个 attempt 内执行一次禁用 tools 的
+finalization。该 cap 必须先在 calibration-only split 上通过 runner-valid gate，之后才能冻结
+新的 50-task lineage；不能根据同轮 final cohort 的结果调 cap 或换题。
+
 50-task P2 measured-hard development run 的 evaluator-first、freeze-before-run、blind factual
 audit 与禁止 cherry-pick protocol 见
 `docs/superpowers/plans/2026-07-17-generator-v3-p2-measured-hard-50.md`。

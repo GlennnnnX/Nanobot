@@ -203,6 +203,17 @@ R2 必须作为全新 lineage/systematic version，不能覆盖 R1：
 - Smoke 使用同一 DashScope no-thinking config、workers=5、timeout=600；至少 4/5 runner-valid
   才允许冻结新的 exactly-50 R2 cohort。
 
+R2 完整 50 attempts 后判定 provider-invalid：5 `ok`、6 `timeout`、39 `llm_error`。39/39
+`llm_error` 都是重试 4 次仍失败的 `Connection error`，其中 35 条发生在 initial request，
+集中于 2026-07-17 09:19:42--09:33:53；这些不能计入 task hardness 或 pass-rate denominator。
+独立 health probe 于 10:10:29 返回 `HEALTH_OK` 且 `reasoning_deltas=0`，但不会追认 R2 有效。
+
+R3 使用独立 calibration-only split 校准 Nanobot 原生 `maxToolIterations=35`。该设置命中上限时
+由 runtime 在同一 attempt 内执行 no-tools finalization，避免默认 200 iterations 在 600s wall
+timeout 前无法收束。Calibration tasks 无论结果如何均从 R3 final cohort 排除；只有 calibration
+runner-valid gate 通过并再次确认 provider health，才冻结新的 exactly-50 lineage。R3 不修改 P2
+question、input views、evaluator contract 或 hidden artifacts。
+
 ## 7. Acceptance criteria
 
 1. GPT proposer metadata 确认 `gpt-5.6-sol` + medium，且 accepted tasks 全部通过 deterministic
