@@ -12,7 +12,11 @@ from typing import Any
 
 
 _FINAL_ANSWER_RE = re.compile(
-    r"(?im)^\s*[*_`~]*\s*final answer\s*[*_`~]*\s*:\s*[*_`~]*"
+    r"(?im)^\s*[*_`~]*\s*final answer\s*[*_`~]*\s*:\s*[*_~]*"
+)
+_EXACT_JSON_FENCE_RE = re.compile(
+    r"\A```(?:json)?[ \t]*\r?\n(?P<body>.*)\r?\n```[ \t]*\Z",
+    flags=re.IGNORECASE | re.DOTALL,
 )
 _EMPTY_FINAL_RESPONSE_PATTERNS = (
     "couldn't produce a final answer",
@@ -46,7 +50,9 @@ def _final_answer_payload(text: str) -> str:
     matches = list(_FINAL_ANSWER_RE.finditer(text))
     if not matches:
         return ""
-    return text[matches[-1].end() :].strip()
+    payload = text[matches[-1].end() :].strip()
+    fenced = _EXACT_JSON_FENCE_RE.fullmatch(payload)
+    return fenced.group("body").strip() if fenced else payload
 
 
 def _session_path(

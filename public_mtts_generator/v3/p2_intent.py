@@ -17,7 +17,7 @@ from .semantic_render import CompactRenderError, _assert_no_internal_leakage
 from .semantics import ALLOWED_SOURCE_COLUMNS, validate_executable_program
 
 
-RENDER_CONTRACT = "intent_only_feasibility_v2"
+RENDER_CONTRACT = "intent_only_feasibility_v3_bounded_execution"
 SCORING_CONTRACT = "generator_v3_p2_hybrid_v1"
 OUTPUT_FIELDS = (
     "decision",
@@ -217,6 +217,13 @@ def render_intent_only(program: TaskProgramIR, context: Mapping[str, Any]) -> st
             "eligibility rule, temporal anchor, join order, or ranking procedure. Choose "
             "and state a defensible analysis contract before applying it. Do not imply "
             "that an unstated definition is uniquely required."
+        ),
+        "",
+        (
+            "Execution budget: deliver a best-effort final answer within 480 seconds "
+            "and at most 60 tool calls. Do not repeat equivalent searches or tool calls. "
+            "When the budget is nearly exhausted, stop analysis and record remaining "
+            "limitations under `uncertainties` instead of continuing to search."
         ),
         "",
         "Return exactly one raw JSON object with only these fields:",

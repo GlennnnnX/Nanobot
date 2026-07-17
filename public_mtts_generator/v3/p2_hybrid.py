@@ -24,6 +24,7 @@ from .p2_intent import SCORING_CONTRACT
 JUDGE_PROMPT_VERSION = "p2_coherent_analysis_judge_v2"
 JUDGE_MAX_ATTEMPTS = 3
 JUDGE_MAX_TOKENS = 1800
+JUDGE_REPLICATES = 3
 JUDGE_SYSTEM_PROMPT = """You evaluate an intentionally under-specified business analysis.
 Use only the agent-visible task and submitted JSON. Do not assume a hidden canonical plan or
 unique exact answer. Score five dimensions from 0 to 2: intent_alignment, metric_operationality,
@@ -75,7 +76,7 @@ DETERMINISTIC_LIST_FIELDS = {
     "uncertainties": {"minimum": 1, "maximum": 4},
 }
 EVALUATOR_CONTRACT: dict[str, Any] = {
-    "contract_version": "p2_hybrid_evaluator_contract_v1",
+    "contract_version": "p2_hybrid_evaluator_contract_v2",
     "deterministic": {
         "output_mode": "raw_json",
         "required_string_fields": list(DETERMINISTIC_STRING_FIELDS),
@@ -89,6 +90,8 @@ EVALUATOR_CONTRACT: dict[str, Any] = {
         "minimum_total": MINIMUM_TOTAL,
         "minimum_each_dimension": 1,
         "minimum_evidence_support": MINIMUM_EVIDENCE_SUPPORT,
+        "replicates_per_answer": JUDGE_REPLICATES,
+        "aggregation": "per_dimension_median_then_threshold",
         "final_pass_allowed_without_human_audit": False,
     },
     "human_audit": {
@@ -200,20 +203,29 @@ def evaluate_one(
         allow_nan=False,
         sort_keys=True,
     )
-    call = client.call(
-        messages=[
-            {"role": "system", "content": JUDGE_SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
-        ],
-        function_name="score_p2_analysis",
-        function_description="Score coherence of the submitted intent-only analysis.",
-        parameters_schema=JUDGE_SCHEMA,
-        temperature=0.0,
-        max_tokens=JUDGE_MAX_TOKENS,
-        max_attempts=JUDGE_MAX_ATTEMPTS,
-    )
-    judgment = _validate_judgment(call.arguments)
-    scores = judgment["scores"]
+    calls: list[StructuredCall] = []
+    judgments: list[dict[str, Any]] = []
+    for _ in range(JUDGE_REPLICATES):
+        call = client.call(
+            messages=[
+                {"role": "system", "content": JUDGE_SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+            function_name="score_p2_analysis",
+            function_description="Score coherence of the submitted intent-only analysis.",
+            parameters_schema=JUDGE_SCHEMA,
+            temperature=0.0,
+            max_tokens=JUDGE_MAX_TOKENS,
+            max_attempts=JUDGE_MAX_ATTEMPTS,
+        )
+        calls.append(call)
+        judgments.append(_validate_judgment(call.arguments))
+    scores = {
+        name: sorted(judgment["scores"][name] for judgment in judgments)[
+            JUDGE_REPLICATES // 2
+        ]
+        for name in HUMAN_SCORE_FIELDS
+    }
     total = sum(scores.values())
     failed_dimensions = [name for name, value in scores.items() if value < 1]
     source_blind_passed = (
@@ -230,7 +242,8 @@ def evaluate_one(
         "status": status,
         "failure_type": failure_type,
         "semantic_judge": {
-            **judgment,
+            "scores": scores,
+            "rationale": "Per-dimension median of three source-blind judgments.",
             "total_score": total,
             "failed_dimensions": failed_dimensions,
             "source_blind_triage_pass": source_blind_passed,
@@ -239,12 +252,31 @@ def evaluate_one(
                 "minimum_each_dimension": 1,
                 "minimum_evidence_support": MINIMUM_EVIDENCE_SUPPORT,
             },
-            "request_sha256": call.request_sha256,
-            "response_sha256": call.response_sha256,
-            "model": call.model,
-            "usage": call.usage,
-            "attempts": call.attempts,
-            "duration_seconds": call.duration_seconds,
+            "aggregation": "per_dimension_median_then_threshold",
+            "replicates": [
+                {
+                    **judgment,
+                    "request_sha256": call.request_sha256,
+                    "response_sha256": call.response_sha256,
+                    "model": call.model,
+                    "usage": call.usage,
+                    "attempts": call.attempts,
+                    "duration_seconds": call.duration_seconds,
+                }
+                for judgment, call in zip(judgments, calls, strict=True)
+            ],
+            "request_sha256": canonical_sha256(
+                [call.request_sha256 for call in calls]
+            ),
+            "response_sha256": canonical_sha256(
+                [call.response_sha256 for call in calls]
+            ),
+            "model": calls[0].model,
+            "usage": {"replicates": [call.usage for call in calls]},
+            "attempts": sum(call.attempts for call in calls),
+            "duration_seconds": round(
+                sum(call.duration_seconds for call in calls), 6
+            ),
         },
     }
 
@@ -341,7 +373,7 @@ def _write_manifest(
     human_audit_path: Path | None,
 ) -> dict[str, Any]:
     payload = {
-        "evaluation_manifest_schema_version": "p2_hybrid_v3",
+        "evaluation_manifest_schema_version": "p2_hybrid_v4",
         "run_id": run_manifest["run_id"],
         "run_manifest_identity_sha256": run_manifest["identity_sha256"],
         "evaluator_sha256": run_manifest["evaluator_sha256"],
@@ -357,6 +389,8 @@ def _write_manifest(
             "max_attempts": JUDGE_MAX_ATTEMPTS,
             "max_tokens": JUDGE_MAX_TOKENS,
             "temperature": 0.0,
+            "replicates_per_answer": JUDGE_REPLICATES,
+            "aggregation": "per_dimension_median_then_threshold",
         },
         "selected_task_ids": list(run_manifest["selected_task_ids"]),
         "agent_tasks_sha256": sha256_file(agent_path),

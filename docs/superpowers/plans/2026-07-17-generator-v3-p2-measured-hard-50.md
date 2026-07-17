@@ -170,6 +170,39 @@ contract、factual status、rationale 和 reproducible evidence checks，并由 
 aggregate taxonomy 改进新的 Generator/Evaluator version，并冻结一个全新 cohort；不能在当前
 50 条中删掉 passes 后补 failures。
 
+## 6.1 R1 measured diagnostic 与 R2 prereg
+
+R1 run `generator-v3-p2-measured-hard50-r1` 已完整单跑 50/50，manifest identity
+`adee3041ab1fe30aa5cc50870c090be5b2ebe3d05163fba5f6a4c23a28da0a73`。结果为
+29 runner-valid、21 timeout；所有 timeout 均为 observable `agent_tool_loop`，checkpoint
+42–124+、provider transient errors=0，因此 R1 是 runner-validity `NO-GO`，即使 final pass
+很低也不能称为 hardness success。
+
+Frozen `p2_hybrid_v3` 对 R1 得到 21 timeout、20 `schema_mismatch`、8
+`semantic_coherence_failure`、1 `needs_review`。20 个 schema failures 全部来自同一 Harness
+extraction bug：Nanobot session 在 `Final Answer:` 后返回完整 fenced JSON 时，旧 parser 删除
+opening backticks 却保留 `json\n`。Independent blind audit 覆盖 50/50：strict 9 pass / 41 fail，human
+rubric 25 pass / 25 fail，factual statuses 为 17 verified / 9 partially_verified / 3 contradicted /
+21 not_verifiable。Human-audited final 为 49 fail、1 needs_review、0 pass；两次 single-judge
+triage verdict 仅 7/9 一致（77.8%），低于 90% calibration gate。
+
+R2 必须作为全新 lineage/systematic version，不能覆盖 R1：
+
+- Runner 只 unwrap `Final answer:` 后恰好一个完整 JSON fence；不修复任意 prose/invalid JSON。
+- P2 render contract 升级为 `intent_only_feasibility_v3_bounded_execution`，对所有题统一加入
+  480s / 60 tool-call stop contract，不披露 metric、join、temporal anchor、ranking 或 plan。
+- Evaluator contract 升级为 `p2_hybrid_evaluator_contract_v2`：每条 strict-valid answer 做 3
+  次 source-blind judgments，以 per-dimension median 再 threshold；human verified gate 不变。
+- 先对以下 5 个 R1 timeout IDs 做 R2 smoke，随后无论 smoke outcome 如何都从 final R2 cohort
+  排除，避免同题重复 attempt：
+  `public_mtts:v3exp:02e1d5ab6143fb27573ddd60`、
+  `public_mtts:v3exp:0b2e56ed9b5cbbee02e9ee59`、
+  `public_mtts:v3exp:2dbdea2f6a63c4fe2c96e02a`、
+  `public_mtts:v3exp:34ab7a8a8de450601941878b`、
+  `public_mtts:v3exp:365aeb71f4078fbf348c595e`。
+- Smoke 使用同一 DashScope no-thinking config、workers=5、timeout=600；至少 4/5 runner-valid
+  才允许冻结新的 exactly-50 R2 cohort。
+
 ## 7. Acceptance criteria
 
 1. GPT proposer metadata 确认 `gpt-5.6-sol` + medium，且 accepted tasks 全部通过 deterministic

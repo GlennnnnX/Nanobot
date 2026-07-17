@@ -913,6 +913,34 @@ def test_run_task_with_nanobot_accepts_markdown_final_answer_label(
     assert result["run_error"] == ""
 
 
+def test_run_task_with_nanobot_unwraps_exact_json_final_answer_fence(
+    monkeypatch, tmp_path: Path
+) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout=(
+                "NB Nanobot\n**Final answer:** ```json\n"
+                '{"decision":"store-1"}\n```\n'
+            ),
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:fenced-json-final-answer"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["run_status"] == "ok"
+    assert result["final_answer"] == '{"decision":"store-1"}'
+    assert result["final_answer_source"] == "stdout"
+
+
 def test_filter_tasks_applies_ids_source_track_and_limit(tmp_path: Path) -> None:
     tasks = [
         canonical_task(tmp_path, task_id="ts_skill:001"),

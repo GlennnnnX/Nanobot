@@ -61,6 +61,17 @@ class _FakeClient:
         )
 
 
+class _SequenceFakeClient:
+    def __init__(self, scores: list[dict[str, int]]) -> None:
+        self.scores = list(scores)
+
+    def manifest_metadata(self) -> dict[str, Any]:
+        return {"provider": "fake", "model": "fake"}
+
+    def call(self, **kwargs: Any) -> StructuredCall:
+        return _FakeClient(self.scores.pop(0)).call(**kwargs)
+
+
 def test_intent_renderer_hides_prescribed_analysis_contract(monkeypatch: Any) -> None:
     monkeypatch.setattr(
         p2_intent,
@@ -117,7 +128,7 @@ def test_generic_intent_renderer_uses_only_audited_coarse_projection() -> None:
     canary = p2_intent.render_intent_only(_generic_program(canaries=True), context)
 
     assert base == canary
-    assert p2_intent.RENDER_CONTRACT == "intent_only_feasibility_v2"
+    assert p2_intent.RENDER_CONTRACT == "intent_only_feasibility_v3_bounded_execution"
     assert "Business intent:" in base
     assert "columns air_store_id, genre, area_name, latitude, longitude" in base
     assert "CANARY" not in base
@@ -133,6 +144,8 @@ def test_generic_intent_renderer_uses_only_audited_coarse_projection() -> None:
         assert forbidden not in intent_line
     assert "Metric contract:" not in base
     assert "Decision target:" not in base
+    assert "within 480 seconds and at most 60 tool calls" in base
+    assert "remaining limitations under `uncertainties`" in base
 
 
 def test_generic_intent_renderer_fails_closed_on_invalid_context() -> None:
@@ -212,6 +225,10 @@ def test_p2_evaluator_contract_binds_all_admission_layers() -> None:
         "uncertainties": {"minimum": 1, "maximum": 4},
     }
     assert EVALUATOR_CONTRACT["semantic_triage"]["minimum_total"] == 8
+    assert EVALUATOR_CONTRACT["semantic_triage"]["replicates_per_answer"] == 3
+    assert EVALUATOR_CONTRACT["semantic_triage"]["aggregation"] == (
+        "per_dimension_median_then_threshold"
+    )
     assert EVALUATOR_CONTRACT["semantic_triage"][
         "final_pass_allowed_without_human_audit"
     ] is False
@@ -238,9 +255,33 @@ def test_p2_hybrid_status_uses_local_threshold() -> None:
     assert passing["status"] == "needs_review"
     assert passing["failure_type"] == "factual_evidence_unverified"
     assert passing["semantic_judge"]["total_score"] == 9
+    assert len(passing["semantic_judge"]["replicates"]) == 3
     assert failing["status"] == "fail"
     assert failing["failure_type"] == "semantic_coherence_failure"
     assert failing["semantic_judge"]["failed_dimensions"] == ["temporal_coherence"]
+
+
+def test_p2_hybrid_median_ignores_one_judge_outlier() -> None:
+    passing = {
+        "intent_alignment": 2,
+        "metric_operationality": 2,
+        "temporal_coherence": 2,
+        "evidence_support": 2,
+        "uncertainty_handling": 1,
+    }
+    outlier = {name: 0 for name in passing}
+
+    scored = evaluate_one(
+        _task(),
+        {"run_status": "ok", "final_answer": _answer()},
+        client=_SequenceFakeClient([passing, outlier, passing]),
+    )
+
+    assert scored["status"] == "needs_review"
+    assert scored["semantic_judge"]["scores"] == passing
+    assert [
+        replicate["scores"] for replicate in scored["semantic_judge"]["replicates"]
+    ] == [passing, outlier, passing]
 
 
 def _human_audit(

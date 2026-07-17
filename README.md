@@ -536,18 +536,24 @@ hash，且只有 strict contract、semantic triage、human rubric 全部通过�
 保留，不能继续用 exact-answer pass/fail。4-task pilot、blind audit 和 v1 false-positive
 calibration 记录在
 `docs/superpowers/specs/2026-07-16-generator-v3-p2-intent-pilot-report.md`。
-`p2_hybrid_v3` evaluation manifest 还会显式绑定 canonical `evaluator_contract` 及其 SHA256；
+`p2_hybrid_v4` evaluation manifest 还会显式绑定 canonical `evaluator_contract` 及其 SHA256；
 该 contract 覆盖 raw JSON field/cardinality rules、semantic dimensions/thresholds、禁止
 judge-only final pass，以及 human audit rubric/factual admission rule，不能在 baseline 结果
-产生后隐式改变 gate。
+产生后隐式改变 gate。`p2_hybrid_evaluator_contract_v2` 对每条 strict-valid answer 固定运行
+3 次 source-blind judge，并按每个 dimension 的 median score 再应用 threshold；manifest 同时
+绑定 `replicates_per_answer=3` 和 aggregation rule，降低单次 judge 边界漂移。
 
-`intent_only_feasibility_v2` 支持新生成的 arbitrary `TaskProgramIR`，但不会复用 P1 的
+`intent_only_feasibility_v3_bounded_execution` 支持新生成的 arbitrary `TaskProgramIR`，但不会复用 P1 的
 完整 business contract，也不会读取 proposer `rationale`、claims、answer/checkpoint names
 或 gold-selected `required_columns`。P2 business intent 只从 validated frozen context、已暴露
 source-role mix 和无序 coarse semantic families 映射到 audited static phrases；catalog 始终列出
 该 role 的完整 trusted logical schema。P1 的 exact program registry 仍保持 fail-closed。
 materializer 会绑定 `p2_agent_surface_sha256`，若两个 task 的 question、input context/files 与
 schema 完全相同则报 `p2_duplicate_agent_surface`，不能用 opaque hash 或换同义词伪造 50 条题。
+v3 只额外加入不含 domain/plan hints 的 generic execution stop contract：480s 内、最多 60 次
+tool calls，重复搜索必须停止，并把未完成部分写入 `uncertainties`。Baseline runner 还会只对
+`Final answer:` 后“恰好一个完整 JSON code fence”的 payload 做 deterministic unwrap；不会从
+自由 prose 中猜测或修复 JSON。
 
 50-task P2 measured-hard development run 的 evaluator-first、freeze-before-run、blind factual
 audit 与禁止 cherry-pick protocol 见
