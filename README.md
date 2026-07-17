@@ -612,6 +612,32 @@ business domain、genre/window/input-role 和 visible task taxonomy。`evaluator
 当前 50-task delivery manifest 保存在
 `reports/generator_v3_p2_r3_50_colleague_bundle_manifest.json`；`dist/` 仍为 ignored local artifact，
 避免把 dataset bundle 意外提交到 Git。
+
+为降低单一 Recruit domain 偏差，`public_mtts_generator.v3.p2_multi_dataset` 可从两份已完成
+automated validation 的 V2/V2.1 source artifacts 冻结一套独立 50-task P2 cohort。固定配额为
+`BDG2=15`、`Walmart=5`、`M5=15`、`Favorita=15`。大多数 family 各 5 题；M5 在严格
+difficulty gate 下固定为 `revenue_window_extrema=6`、`same_store_price_adjusted=5`、
+`dept_price_cascade=4`；Favorita 同理固定为 `contiguous_promotion_lift=6`、
+`transaction_shapley_decomposition=5`、`promotion_transaction_cascade=4`。两个 cascade
+family 都只能合法 admission 4 题，不能放宽 gate 或伪造第五题。
+materializer 会重验 source manifest/file hashes、dual-oracle validation status、agent/gold order、
+每题 input SHA256、family/dataset quota 和 duplicate agent surface；任何 drift 都 fail closed：
+
+```bash
+python -m public_mtts_generator.v3.p2_multi_dataset \
+  --static-artifact /path/to/verified_bdg2_walmart_source \
+  --pilot-artifact /path/to/verified_m5_source \
+  --pilot-artifact /path/to/verified_favorita_source \
+  --output-dir /path/to/p2_multi_dataset_50
+```
+
+这套 cohort 与 Recruit R3 保持独立 lineage，不能混写 baseline ledger。题面只保留 business
+intent、实际 CSV headers、fixed analysis context 和 P2 raw JSON contract；原 source 的公式、
+threshold、join/ranking pipeline 与 intermediate checkpoints 仍只留在 evaluator-only gold。
+由于 Walmart、M5、Favorita 等 competition-derived rows 的 redistribution 条款需要单独复核，
+生成物和 colleague bundle 默认标记为 `internal_only_upstream_terms_review_required`，不得提交到 Git
+或当作 public dataset 发布。
+
 完成所有 preregistered Generator shards、且在任何 Nanobot baseline call 前，用固定
 program-round-robin policy 物化 cohort：
 

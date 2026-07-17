@@ -4,6 +4,7 @@ from pathlib import Path
 
 from hybrid_benchmark.io_utils import write_jsonl
 from public_mtts_generator.v3.p2_share_bundle import (
+    _catalog_row,
     create_deterministic_archive,
     export_bundle,
 )
@@ -104,3 +105,17 @@ def test_export_archive_is_byte_identical(tmp_path: Path) -> None:
     assert hashlib.sha256(archive_a.read_bytes()).digest() == hashlib.sha256(
         archive_b.read_bytes()
     ).digest()
+
+
+def test_catalog_supports_multi_dataset_fixed_context() -> None:
+    task = _task("task-energy")
+    task["input_context"] = {
+        "source_dataset": "bdg2",
+        "fixed_context": {"site_id": "Fox", "start": "2017-01-01"},
+    }
+
+    row = _catalog_row(task)
+
+    assert row["source_dataset"] == "bdg2"
+    assert row["analysis_context"]["site_id"] == "Fox"
+    assert row["signal_scope"] == "building electricity and weather"

@@ -1,0 +1,81 @@
+{
+  "artifact_kind": "generator_v3_p2_multidataset50_internal_colleague_bundle",
+  "archive": {
+    "filename": "public_mtts_v3_p2_multidataset50_colleague_bundle_v1.tar.gz",
+    "sha256": "d9d743f4cc443ff02c76622646ff95f3ef5e9eb40a0f3b55722f13c32f59ff54",
+    "size_bytes": 104428523
+  },
+  "baseline_run_completed": false,
+  "bundle_identity_sha256": "68a2dce22dac58aa69016530ab1925d2a3b6432c3fab5e211e93451ea5d31d5f",
+  "cohort_identity_sha256": "e3f6b218f9093a6378e3917f5dcedd2bb066842889418cf9e426e2d757bb7113",
+  "dataset_counts": {
+    "bdg2": 15,
+    "favorita": 15,
+    "m5": 15,
+    "walmart": 5
+  },
+  "dataset_payload": {
+    "bdg2": {
+      "file_count": 45,
+      "row_count": 62074,
+      "size_bytes": 23265317
+    },
+    "favorita": {
+      "file_count": 54,
+      "row_count": 12484097,
+      "size_bytes": 495400951
+    },
+    "m5": {
+      "file_count": 45,
+      "row_count": 1309699,
+      "size_bytes": 57040132
+    },
+    "walmart": {
+      "file_count": 15,
+      "row_count": 346620,
+      "size_bytes": 10833377
+    }
+  },
+  "evaluator_contract_sha256": "1edaef783b11d627dca4ce29e8fac29cd0ca8748bbac9b149f6b92d62de1a796",
+  "family_counts": {
+    "bdg2_post_shock_load_deviation": 5,
+    "bdg2_temperature_matched_load_shape_divergence": 5,
+    "bdg2_weather_shock_recovery_cascade": 5,
+    "favorita_contiguous_promotion_lift": 6,
+    "favorita_promotion_transaction_cascade": 4,
+    "favorita_transaction_shapley_decomposition": 5,
+    "m5_dept_price_cascade": 4,
+    "m5_revenue_window_extrema": 6,
+    "m5_same_store_price_adjusted": 5,
+    "walmart_markdown_delayed_rebound_cascade": 5
+  },
+  "quota_admission_notes": [
+    "m5_dept_price_cascade generated 4/5 under the frozen strict gate; the fifth M5 slot moved to m5_revenue_window_extrema",
+    "favorita_promotion_transaction_cascade generated 4/5 under the frozen strict gate; the fifth Favorita slot moved to favorita_contiguous_promotion_lift"
+  ],
+  "redistribution_status": "internal_only_upstream_terms_review_required",
+  "source_artifacts": [
+    {
+      "identity_sha256": "016ce11dcafe5ad929b32ad5539f3c730faa43bc6ac392bd721dfc9d9820d3ec",
+      "role": "bdg2_15_and_walmart_5"
+    },
+    {
+      "identity_sha256": "6636d47877184e596d730075f9e7133c2fecc34e600357cd7fbe07d7f9c88f4c",
+      "role": "m5_15"
+    },
+    {
+      "identity_sha256": "b99e7743ba1b867e159f8d9ca597a8e7817f3c63c9a2f78605c643d8778704e3",
+      "role": "favorita_15"
+    }
+  ],
+  "status": "prebaseline_frozen_internal_only",
+  "task_count": 50,
+  "verification": {
+    "archive_checksum_recorded": true,
+    "bundle_checksum_pass": true,
+    "materialization_repeat_byte_identical": true,
+    "provider_or_local_config_markers_found": 0,
+    "ruff_pass": true,
+    "v3_tests_passed": 141
+  }
+}

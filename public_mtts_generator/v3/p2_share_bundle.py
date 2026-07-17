@@ -240,7 +240,8 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 
 def _catalog_row(task: dict[str, Any]) -> dict[str, Any]:
-    context = task.get("input_context", {}).get("context", {})
+    input_context = task.get("input_context", {})
+    context = input_context.get("context") or input_context.get("fixed_context") or {}
     objective = next(
         (
             line.removeprefix("Business intent:").strip()
@@ -262,10 +263,19 @@ def _catalog_row(task: dict[str, Any]) -> dict[str, Any]:
         ),
         "other",
     )
-    signal = (
-        "cross-platform booking and realized-demand"
-        if "cross-platform booking and realized-demand" in objective
-        else "booking and realized-demand"
+    dataset = str(input_context.get("source_dataset", "recruit"))
+    signal = {
+        "bdg2": "building electricity and weather",
+        "walmart": "markdown and store-department sales",
+        "m5": "item demand, price, and revenue",
+        "favorita": "promotion, transactions, and sales",
+    }.get(
+        dataset,
+        (
+            "cross-platform booking and realized-demand"
+            if "cross-platform booking and realized-demand" in objective
+            else "booking and realized-demand"
+        ),
     )
     qualifiers = [
         value
@@ -284,9 +294,11 @@ def _catalog_row(task: dict[str, Any]) -> dict[str, Any]:
         qualifiers.remove("summarized-evidence")
     return {
         "task_id": task["task_id"],
+        "source_dataset": dataset,
         "genre": context.get("genre"),
         "window_start": context.get("window_start"),
         "window_end": context.get("window_end"),
+        "analysis_context": context,
         "input_roles": [Path(value).stem for value in task["input_files"]],
         "visible_objective": objective,
         "analysis_focus": focus,
@@ -302,8 +314,10 @@ def _csv_summary(path: Path) -> dict[str, Any]:
         dates: list[str] = []
         for row in reader:
             row_count += 1
-            if row.get("event_date"):
-                dates.append(row["event_date"])
+            for name in ("event_date", "date", "timestamp"):
+                if row.get(name):
+                    dates.append(row[name])
+                    break
     return {
         "row_count": row_count,
         "columns": list(reader.fieldnames or []),
@@ -320,12 +334,16 @@ def _readme(
     dataset_summary: dict[str, dict[str, Any]],
 ) -> str:
     total_rows = sum(row["row_count"] for row in dataset_summary.values())
+    dataset_counts = Counter(str(row["source_dataset"]) for row in catalog_rows)
     genre_counts = Counter(str(row["genre"]) for row in catalog_rows)
     focus_counts = Counter(str(row["analysis_focus"]) for row in catalog_rows)
     signal_counts = Counter(str(row["signal_scope"]) for row in catalog_rows)
     genre_text = ", ".join(f"{name}={count}" for name, count in genre_counts.items())
     focus_text = ", ".join(f"{name}={count}" for name, count in focus_counts.items())
     signal_text = ", ".join(f"{name}={count}" for name, count in signal_counts.items())
+    dataset_text = ", ".join(
+        f"{name}={count}" for name, count in sorted(dataset_counts.items())
+    )
     answer_example = json.dumps(
         {
             "task_id": "public_mtts:v3exp:...",
@@ -345,15 +363,14 @@ def _readme(
     return f"""# Generator v3 P2 Intent-only Colleague Bundle
 
 这个包包含 {task_count} 道固定的 `P2_intent_only` development tasks 和它们实际可见的
-Recruit logical CSV views。所有题共享 `inputs/recruit/` 下的一份数据；每条 `tasks.jsonl`
-记录只引用该题允许使用的文件子集。
+logical CSV views。每条 `tasks.jsonl` 记录只引用该题允许使用的文件子集；dataset 分布为
+`{dataset_text}`。
 
-这不是 {task_count} 份重复数据，也不是 {task_count} 个产业领域。6 张 shared views 共
-`{total_rows:,}` 行，业务域统一为 restaurant operations：到店客流、Air/HPG 预约、预约提前期、
-calendar/holiday context、门店品类和跨平台门店映射。题目分布为 `{genre_text}`；analysis focus
-为 `{focus_text}`；signal scope 为 `{signal_text}`。`dataset_summary.json` 给出每张表的行数、
-columns、日期范围和 SHA256，`task_catalog.jsonl` 给出逐题 genre、window、input roles 和
-agent-visible taxonomy。
+全部可见 CSV 共 `{total_rows:,}` 行。业务域可能包括 restaurant operations、building energy、
+retail demand / markdown、item-level sales / price，以及 grocery promotion / transactions。
+若 cohort 含 Recruit，genre 分布为 `{genre_text}`；analysis focus 为 `{focus_text}`；signal scope
+为 `{signal_text}`。`dataset_summary.json` 给出每张表的行数、columns、日期范围和 SHA256，
+`task_catalog.jsonl` 给出逐题 dataset、analysis context、input roles 和 agent-visible taxonomy。
 
 ## 边界
 
@@ -428,10 +445,12 @@ Human auditor 必须读取对应 source CSV，且不能看到 hidden gold、其�
 def _data_notice() -> str:
     return """# Data Notice
 
-The CSV files are agent-visible logical views derived from the Recruit Restaurant Visitor
-Forecasting dataset. This bundle is intended for internal research transfer. Recipients are
-responsible for confirming that their use and any further redistribution comply with the
-upstream dataset terms. The package does not contain hidden benchmark gold or private user data.
+The CSV files are agent-visible logical views derived from the upstream datasets named in the
+task catalog. This bundle is intended for internal research transfer only. In particular,
+competition-derived Walmart, M5, Favorita, or Recruit rows must not be republished until their
+upstream redistribution terms have been reviewed. Recipients are responsible for confirming
+that their use and any further redistribution comply with those terms. The package does not
+contain hidden benchmark gold or private user data.
 """
 
 
