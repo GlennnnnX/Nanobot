@@ -1,0 +1,413 @@
+{
+  "bundle_version": "generator_v3_p2_colleague_share_v1",
+  "evaluator_contract_sha256": "1edaef783b11d627dca4ce29e8fac29cd0ca8748bbac9b149f6b92d62de1a796",
+  "excluded": [
+    "hidden gold and gold program",
+    "baseline outputs and scores",
+    "human audit labels",
+    "provider configuration and credentials",
+    "local paths, workspaces, sessions, and environment files"
+  ],
+  "files": [
+    {
+      "path": "DATA_NOTICE.md",
+      "sha256": "097de85a54beb3496021e06674760057dafb4a8f0f0fac11820c3252830db141",
+      "size": 383
+    },
+    {
+      "path": "README.md",
+      "sha256": "761e09d3e5a54e5ad1e23797084172aa1215d908a6285dcddb59db124776cedb",
+      "size": 3653
+    },
+    {
+      "path": "answers.template.jsonl",
+      "sha256": "ee821f951665b09d5c3b1c489efdf62d7ae8578ca050be0e2ce241efb282b669",
+      "size": 3900
+    },
+    {
+      "path": "dataset_summary.json",
+      "sha256": "83d1834c45221c15caaabb5ff5e89bed7550cdbcc9c266d38434197bc8543c12",
+      "size": 2093
+    },
+    {
+      "path": "evaluator/evaluate.py",
+      "sha256": "be789cec7b25327a0df57ba29d74ec5dbd5175187106c9c7154270be3c60622b",
+      "size": 17750
+    },
+    {
+      "path": "evaluator/evaluator_contract.json",
+      "sha256": "602a17d4bf51dfec26d6702aaff48494c5aabd684c55025b42a913126a7253f1",
+      "size": 1477
+    },
+    {
+      "path": "inputs/recruit/air_reservations.csv",
+      "sha256": "567b8b82cb6d7473d1307c1b9f44abd22c1ae31bf8c13f40ba514a9934e67eab",
+      "size": 1599348
+    },
+    {
+      "path": "inputs/recruit/calendar.csv",
+      "sha256": "8a599a8a24fe63c57a8b56a6f0d6a4d9fd544e48ccc7bbe061d268cb9b9d0715",
+      "size": 10965
+    },
+    {
+      "path": "inputs/recruit/hpg_reservations.csv",
+      "sha256": "b863a6f240153a6e9d188fccbe76dfcad9a2ae9581ed38c9f885996caa490b77",
+      "size": 983152
+    },
+    {
+      "path": "inputs/recruit/id_map.csv",
+      "sha256": "06fe504884d7ec9c92d0ebc07d3b5e3cdf1d2c5b177bde02e31e92329855ab53",
+      "size": 6326
+    },
+    {
+      "path": "inputs/recruit/stores.csv",
+      "sha256": "99285cd296b111ab25344b5a54470665f64e15e08921c36bc12037c250d22600",
+      "size": 74437
+    },
+    {
+      "path": "inputs/recruit/visits.csv",
+      "sha256": "a9e4e3e7364ee5fa6e12386906e46a4cd60bca17caa2d05269d72f2a00f8a04b",
+      "size": 8755742
+    },
+    {
+      "path": "task_catalog.jsonl",
+      "sha256": "322c22534a40ea9b8104c35110e7a61c01c1a45465b38ec9a29718770e3b9d0e",
+      "size": 32355
+    },
+    {
+      "path": "tasks.jsonl",
+      "sha256": "3339c93ffabdbd7151f0a18c85eb7a17556201cb7b7140a19d8cdeb2cccdd148",
+      "size": 136090
+    },
+    {
+      "path": "tasks/1ba82900ffb8e94f052f3184.md",
+      "sha256": "10199c0734c2750b5dbf11ba896912317cde704e1f9970b6cf77e3e4af837f8a",
+      "size": 2163
+    },
+    {
+      "path": "tasks/1fdd5d120f21d28d4aed321a.md",
+      "sha256": "c4eacd654f4d6a4f5d4ac8b2d66e5a47768fe1350bd3176679526f97acc09a70",
+      "size": 2333
+    },
+    {
+      "path": "tasks/237cfb8573cab2a7e8cff328.md",
+      "sha256": "443d1416acd18bd4e3feab88c270e47192294c99166a2a0fe1692f17b1950abc",
+      "size": 2335
+    },
+    {
+      "path": "tasks/258eb1420b0278f762ced820.md",
+      "sha256": "4d7063332e51a24a32ebbfc90a9f90e82fd2ceef0545d14a2448b72166cf19d0",
+      "size": 2117
+    },
+    {
+      "path": "tasks/39d945324235995e9b6644b3.md",
+      "sha256": "f9d4ccd7972956bb7a96420bc3ebf10fbdb580708c52377e96962488ee16ceaa",
+      "size": 2315
+    },
+    {
+      "path": "tasks/3d2d7d9622271c3f3f8ce718.md",
+      "sha256": "42aff6278b102709a74dd136bb70736bafa9a6889f95eafc2648404ef55555e8",
+      "size": 1977
+    },
+    {
+      "path": "tasks/3f62d95b1caf8974e9df8979.md",
+      "sha256": "fc58772d170c6c48320bbd9c59ad0d2c1137b884d58df0b307598daeff4e1e7f",
+      "size": 2339
+    },
+    {
+      "path": "tasks/44d9ac734a3c242e8e6ce41a.md",
+      "sha256": "7dcc16a6722c3037d8387314e17416c434ca89b7f268d5826686e1c2bf3539b0",
+      "size": 1991
+    },
+    {
+      "path": "tasks/466dbf3d592faa0ab864a3dc.md",
+      "sha256": "d67ab9003d3965bc08809473a8ab01481598ad5edd3b099ffe021c9520363df8",
+      "size": 1950
+    },
+    {
+      "path": "tasks/47fca3bf7dae7c7151e52b24.md",
+      "sha256": "a42383c707d18c7f5af38a4213003a99013948a075a2bfc03f3e430a1bd96877",
+      "size": 2267
+    },
+    {
+      "path": "tasks/4c5687828a1c81ff6b23849f.md",
+      "sha256": "5affb5874d1f9f3351c1cb78aad93a91ce0cf02d81f188ac5af2f6ed535edb2e",
+      "size": 1990
+    },
+    {
+      "path": "tasks/528223aea844b9fdb2c9684c.md",
+      "sha256": "fe97d6aa5cc76659625789643f228159c348d3d7de1d92e93b2f2805956e1d59",
+      "size": 2337
+    },
+    {
+      "path": "tasks/58081507950ae2cf2d4d5046.md",
+      "sha256": "9a75129d0a2a98a82c8463f8d4f19768bd145f2118c0932060604d39c37d1e08",
+      "size": 2130
+    },
+    {
+      "path": "tasks/58b131c6588f926186aece03.md",
+      "sha256": "4adb11c8b6751542ae53f987989120b45226242d21156de339d37443324eb345",
+      "size": 2309
+    },
+    {
+      "path": "tasks/5ae6c23a2a619d0fd4343c19.md",
+      "sha256": "ff9df04b9b3f9c1bb3aaca00990dd2a3148c90fc384370eff0ec8177156cc67c",
+      "size": 2312
+    },
+    {
+      "path": "tasks/60ce06d934fde8c645b8df90.md",
+      "sha256": "d4c1089ede5661db0ac815ae98a5e8df98ad268564c2201c99e504a0d1a08b65",
+      "size": 2330
+    },
+    {
+      "path": "tasks/6285ae87a1844ae45f3baae3.md",
+      "sha256": "6358fe4d9df8633933dd82f135a20f4c2becaf5f523af4adbcb71ae35dc9b05f",
+      "size": 1974
+    },
+    {
+      "path": "tasks/6ae578e8e0315275c89df94e.md",
+      "sha256": "26fa07b0ef70bd10ceeae9437d0a691cd2e3de0bab8f742e57d57a460fdea8a6",
+      "size": 1993
+    },
+    {
+      "path": "tasks/6b9eeb1609275465f19e3ba2.md",
+      "sha256": "e05fe6c8523e2cc18aca0bea59440228ee67b30d872e78a00837d87b4261ed0f",
+      "size": 2308
+    },
+    {
+      "path": "tasks/79c5ed11a7bf341615fbec46.md",
+      "sha256": "24e6fee478a2e47c008093d28520ef2505f8f21c05521fe1b8aa864731e5d181",
+      "size": 2156
+    },
+    {
+      "path": "tasks/7a77f897a36b49b4f9c191fe.md",
+      "sha256": "fda5d1cd9f01f06546dc89c9839edd4cd04079ecffab9bf7cf9c7571667e7e93",
+      "size": 2301
+    },
+    {
+      "path": "tasks/7f86e9e7b37fbfeb40d9a97b.md",
+      "sha256": "91a02c6c6cfbdb5c51c8423e84e6ae40efeedd28972f2c2fa89cf219453fd88b",
+      "size": 2310
+    },
+    {
+      "path": "tasks/873f806bfbd832a92f01ba26.md",
+      "sha256": "edd06fafe6cc5dc4ef2375bc7daef773565994b492fff4d847428abf69576d7c",
+      "size": 2311
+    },
+    {
+      "path": "tasks/8816e80f0d30b8e8ced96209.md",
+      "sha256": "bbd93dc675333831201f00314d939f7f221f74650c3c91d7bc7f012ed6d7ead3",
+      "size": 2313
+    },
+    {
+      "path": "tasks/8e13eec4535eb8ed3ea80662.md",
+      "sha256": "f48fc93f77771628f372fa7caa17a5b67ec580c1b8f93ee9fe43babf21d9409c",
+      "size": 2310
+    },
+    {
+      "path": "tasks/906ec39f7687ea35e7f7e799.md",
+      "sha256": "2923ef0b1c2397f25a8fc92348c026929ac9e232ad86061d8f876fd360712aa6",
+      "size": 1967
+    },
+    {
+      "path": "tasks/92b8ebabea63064ad1f084a7.md",
+      "sha256": "0417b5ef5f5a416a0a66d5ec6d517a22feb1cfde698985d5c918ddcb10551ae7",
+      "size": 2310
+    },
+    {
+      "path": "tasks/94909062d95ee9b6c35c6afd.md",
+      "sha256": "2f1b1859f1711f17e6a868578c6695cf0587f59cf70ef8eb72fae01db8ddce24",
+      "size": 1969
+    },
+    {
+      "path": "tasks/953da9f2cd6f996067a71adb.md",
+      "sha256": "cd7955fbd5f1c7637c0cb05232026dd4b1cc566743a67dc7d1fb96a3178f1614",
+      "size": 2146
+    },
+    {
+      "path": "tasks/9802fc33758a2751cd3f094a.md",
+      "sha256": "c92626cd0bbc619a9f2881bb11e61ba05e46865a9fd55c72ec4e13ab7c0fd62f",
+      "size": 2303
+    },
+    {
+      "path": "tasks/a075de6189322e0abb2c791e.md",
+      "sha256": "b4de88deb3ca60329e4585fd7db390837bc5cab24fd77f9465608e8312d71379",
+      "size": 2337
+    },
+    {
+      "path": "tasks/a49ae437c338c74c18b7348d.md",
+      "sha256": "b3cabaca68500a9bd42ad7aef06928fc2af2e125bf370bedce8415feb993c08a",
+      "size": 2122
+    },
+    {
+      "path": "tasks/aa3c6cdc292bb7940d6fa81b.md",
+      "sha256": "deb4d59899e0bd64e681d8c6955f31cb83c6f2b9856fd1c0a4e706eed95a4fd8",
+      "size": 2133
+    },
+    {
+      "path": "tasks/b0263bdf6f5608ef4fdca402.md",
+      "sha256": "3dd07f3122f1c0f3bcc43714088e6632fd741ba009c18736a85e97965a554f95",
+      "size": 1976
+    },
+    {
+      "path": "tasks/b0dd7fb04d51595b9619da73.md",
+      "sha256": "18944ccd1270a4c6c0ed0a8856a23aa9141f5b719feb674e09ff4c87ba7253fe",
+      "size": 1948
+    },
+    {
+      "path": "tasks/b4974c2bf9b29bbf8afee3f2.md",
+      "sha256": "d4882a96e5252b6404e83bcfc5a4190988a905ae7159fea1f07b25dc7ef7a698",
+      "size": 2301
+    },
+    {
+      "path": "tasks/ba326146974802c5c8e127ae.md",
+      "sha256": "3f4da4a0a15e74f48f56ed01bed1048554639d5086f14d13501f3179d35a6d26",
+      "size": 2322
+    },
+    {
+      "path": "tasks/bb406b19254960a6c1ab5cf1.md",
+      "sha256": "80e315fe779282480b606934ffb91cb37d4f18a874d37d00e3f597c068fc4028",
+      "size": 2494
+    },
+    {
+      "path": "tasks/bde78814cf4083d1fe0d7d37.md",
+      "sha256": "b90fc7da1068363be8007b69b3a282f530002887e37f5f8e80b65d3501640036",
+      "size": 2119
+    },
+    {
+      "path": "tasks/be2b0ea848e0d45e5a888f20.md",
+      "sha256": "9025bcc9773467d75113f69560f21de56667f075027ae0c923b93854e5500615",
+      "size": 2128
+    },
+    {
+      "path": "tasks/c4e345d1d793e8ad96f3ca36.md",
+      "sha256": "41e7482fde64d61b22a9e4c48152449e1a6c365b74ea9df8b9a2c139507021e5",
+      "size": 2330
+    },
+    {
+      "path": "tasks/d1d2119d72669cff0118870e.md",
+      "sha256": "5b001af1f07a98127345c9ca2d413062c390f395a9d6d8c4492608b1619c67a3",
+      "size": 2317
+    },
+    {
+      "path": "tasks/d83e867317913c3b209d38b5.md",
+      "sha256": "8e24b11ba7c93ac9d8378b73e0152c3e5d1ac4ba8721aa58c1e319cf344a7994",
+      "size": 2312
+    },
+    {
+      "path": "tasks/d9f31c9a9937ea1b8502d892.md",
+      "sha256": "4dc7443f890f654ca11a3154b0b7ed34487a698d8d25ab4628f5e1069eeaa1f9",
+      "size": 2328
+    },
+    {
+      "path": "tasks/dc51f457341de75ca5553e6f.md",
+      "sha256": "cb880791de974e493dfb2869152336b7077375cb54e78fdec3293870f91d61b3",
+      "size": 2311
+    },
+    {
+      "path": "tasks/dfaf3463a17dde78e0f8a75e.md",
+      "sha256": "35fac9679c05d760777bf0ddfe43df762bed9c725f811943d4af6a702391c4d7",
+      "size": 2269
+    },
+    {
+      "path": "tasks/e91fdc19de215ec0277f21f6.md",
+      "sha256": "124d0e78b73433b97658b8c8a98a4cccabca115885acefccea1328b9085a7e9b",
+      "size": 2337
+    },
+    {
+      "path": "tasks/f0bdd60faf671e95a4ec6a22.md",
+      "sha256": "579ae8ddd1c9bcb20eace31ceb7ecee1fd921ce83db89bd96210f5bb179cd38f",
+      "size": 2161
+    },
+    {
+      "path": "tasks/f50bf96b729f270107ca6b81.md",
+      "sha256": "7fa31ea35cfd896e89a153a6ca1ffd0d0777e6d9b06c5d902ecb21a7fdf94eff",
+      "size": 2148
+    },
+    {
+      "path": "tasks/fadc64d45972c198fcfca021.md",
+      "sha256": "509fba9207525a94a2f22a8f2763005f4b8f2010ecb423664cc10db47920a1e1",
+      "size": 2131
+    },
+    {
+      "path": "verify.py",
+      "sha256": "e16b35ebfbc6dc14e2e2c5a67543fe375dc344aa5404679419c1e7db3dce4427",
+      "size": 555
+    }
+  ],
+  "identity_sha256": "f1624c3ee04f7477fcdd800c90c45c249cdc64735aaa9f966e9bb8064102968e",
+  "public_task_fields": [
+    "task_id",
+    "question",
+    "input_files",
+    "answer_contract",
+    "expected_output_schema"
+  ],
+  "selected_task_ids": [
+    "public_mtts:v3exp:1ba82900ffb8e94f052f3184",
+    "public_mtts:v3exp:1fdd5d120f21d28d4aed321a",
+    "public_mtts:v3exp:237cfb8573cab2a7e8cff328",
+    "public_mtts:v3exp:258eb1420b0278f762ced820",
+    "public_mtts:v3exp:39d945324235995e9b6644b3",
+    "public_mtts:v3exp:3d2d7d9622271c3f3f8ce718",
+    "public_mtts:v3exp:3f62d95b1caf8974e9df8979",
+    "public_mtts:v3exp:44d9ac734a3c242e8e6ce41a",
+    "public_mtts:v3exp:466dbf3d592faa0ab864a3dc",
+    "public_mtts:v3exp:47fca3bf7dae7c7151e52b24",
+    "public_mtts:v3exp:4c5687828a1c81ff6b23849f",
+    "public_mtts:v3exp:528223aea844b9fdb2c9684c",
+    "public_mtts:v3exp:58081507950ae2cf2d4d5046",
+    "public_mtts:v3exp:58b131c6588f926186aece03",
+    "public_mtts:v3exp:5ae6c23a2a619d0fd4343c19",
+    "public_mtts:v3exp:60ce06d934fde8c645b8df90",
+    "public_mtts:v3exp:6285ae87a1844ae45f3baae3",
+    "public_mtts:v3exp:6ae578e8e0315275c89df94e",
+    "public_mtts:v3exp:6b9eeb1609275465f19e3ba2",
+    "public_mtts:v3exp:79c5ed11a7bf341615fbec46",
+    "public_mtts:v3exp:7a77f897a36b49b4f9c191fe",
+    "public_mtts:v3exp:7f86e9e7b37fbfeb40d9a97b",
+    "public_mtts:v3exp:873f806bfbd832a92f01ba26",
+    "public_mtts:v3exp:8816e80f0d30b8e8ced96209",
+    "public_mtts:v3exp:8e13eec4535eb8ed3ea80662",
+    "public_mtts:v3exp:906ec39f7687ea35e7f7e799",
+    "public_mtts:v3exp:92b8ebabea63064ad1f084a7",
+    "public_mtts:v3exp:94909062d95ee9b6c35c6afd",
+    "public_mtts:v3exp:953da9f2cd6f996067a71adb",
+    "public_mtts:v3exp:9802fc33758a2751cd3f094a",
+    "public_mtts:v3exp:a075de6189322e0abb2c791e",
+    "public_mtts:v3exp:a49ae437c338c74c18b7348d",
+    "public_mtts:v3exp:aa3c6cdc292bb7940d6fa81b",
+    "public_mtts:v3exp:b0263bdf6f5608ef4fdca402",
+    "public_mtts:v3exp:b0dd7fb04d51595b9619da73",
+    "public_mtts:v3exp:b4974c2bf9b29bbf8afee3f2",
+    "public_mtts:v3exp:ba326146974802c5c8e127ae",
+    "public_mtts:v3exp:bb406b19254960a6c1ab5cf1",
+    "public_mtts:v3exp:bde78814cf4083d1fe0d7d37",
+    "public_mtts:v3exp:be2b0ea848e0d45e5a888f20",
+    "public_mtts:v3exp:c4e345d1d793e8ad96f3ca36",
+    "public_mtts:v3exp:d1d2119d72669cff0118870e",
+    "public_mtts:v3exp:d83e867317913c3b209d38b5",
+    "public_mtts:v3exp:d9f31c9a9937ea1b8502d892",
+    "public_mtts:v3exp:dc51f457341de75ca5553e6f",
+    "public_mtts:v3exp:dfaf3463a17dde78e0f8a75e",
+    "public_mtts:v3exp:e91fdc19de215ec0277f21f6",
+    "public_mtts:v3exp:f0bdd60faf671e95a4ec6a22",
+    "public_mtts:v3exp:f50bf96b729f270107ca6b81",
+    "public_mtts:v3exp:fadc64d45972c198fcfca021"
+  ],
+  "shared_input_files": [
+    "inputs/recruit/air_reservations.csv",
+    "inputs/recruit/calendar.csv",
+    "inputs/recruit/hpg_reservations.csv",
+    "inputs/recruit/id_map.csv",
+    "inputs/recruit/stores.csv",
+    "inputs/recruit/visits.csv"
+  ],
+  "source_lineage": {
+    "agent_tasks_sha256": "088a5fec1bf569e9beee78ede735052b74452803b83a91316320d1220eebbac9",
+    "cohort_identity_sha256": "4e09703a6ceaa4ff770c5441e02ceedd81a3d246d3fb7eb23aa12f39b5ca40a9",
+    "cohort_manifest_sha256": "091e789f6eb695770446cb4e6aa22781903f3a7aa6d146ed950b66e8f4709f46",
+    "p2_manifest_sha256": "5848456f1eb560d658c838016641a20d8eb4d06591a1fdca93566a23bd22b12b"
+  },
+  "task_count": 50
+}

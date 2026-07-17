@@ -588,6 +588,30 @@ exact final-status agreement 为 `90.0%`、pass/non-pass agreement 为 `92.0%`�
 cost/time 和 limitations 见
 `docs/superpowers/specs/2026-07-17-generator-v3-p2-measured-hard-50-report.md`；compact evidence 在
 `reports/generator_v3_p2_measured_hard50_r3_summary.json`。
+
+向同事交付固定 P2 cohort 时，使用 sanitized share exporter；它只导出 agent-visible tasks、
+每题引用的 shared logical CSV views、answer contract、provider-neutral 3-replicate judge interface
+和 checksum manifest。hidden gold/program、历史 answers/scores、human labels、skills、provider
+config/credentials、local workspace/session 和绝对路径全部排除，不能直接复制整个 experiment
+directory：
+
+```bash
+python -m public_mtts_generator.v3.p2_share_bundle \
+  --agent-tasks /path/to/p2/agent_tasks.p2_intent_only.jsonl \
+  --input-root /path/to/p2 \
+  --cohort-manifest /path/to/cohort_manifest.json \
+  --p2-manifest /path/to/p2/p2_intent_manifest.json \
+  --out-dir dist/public_mtts_v3_p2_r3_50_colleague_bundle_v1 \
+  --archive dist/public_mtts_v3_p2_r3_50_colleague_bundle_v1.tar.gz
+```
+
+包内 `task_catalog.jsonl` 与 `dataset_summary.json` 解释 shared-data row counts、restaurant
+business domain、genre/window/input-role 和 visible task taxonomy。`evaluator/evaluate.py prepare`
+只生成不含 credentials 的 structured judge requests；调用方用自己的 adapter 回填 responses 后，
+再执行 `finalize`。没有 source-grounded audit 时，semantic triage 通过也只能是 `needs_review`。
+当前 50-task delivery manifest 保存在
+`reports/generator_v3_p2_r3_50_colleague_bundle_manifest.json`；`dist/` 仍为 ignored local artifact，
+避免把 dataset bundle 意外提交到 Git。
 完成所有 preregistered Generator shards、且在任何 Nanobot baseline call 前，用固定
 program-round-robin policy 物化 cohort：
 
