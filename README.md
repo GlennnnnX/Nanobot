@@ -581,6 +581,13 @@ normalized results、classifier contract 和 classifier source hashes，不修�
 50-task P2 measured-hard development run 的 evaluator-first、freeze-before-run、blind factual
 audit 与禁止 cherry-pick protocol 见
 `docs/superpowers/plans/2026-07-17-generator-v3-p2-measured-hard-50.md`。
+R3 已完成：固定 50-task cohort 得到 `46/50 runner-valid`，human-audited final 为
+`8 pass / 3 needs_review / 39 fail`，runner-valid pass rate `17.39%`；repeat-calibration 的
+exact final-status agreement 为 `90.0%`、pass/non-pass agreement 为 `92.0%`。该结果仅标记为
+`measured_hard_development`，不是 formal stable-hard/headline。完整 lineage、failure taxonomy、
+cost/time 和 limitations 见
+`docs/superpowers/specs/2026-07-17-generator-v3-p2-measured-hard-50-report.md`；compact evidence 在
+`reports/generator_v3_p2_measured_hard50_r3_summary.json`。
 完成所有 preregistered Generator shards、且在任何 Nanobot baseline call 前，用固定
 program-round-robin policy 物化 cohort：
 

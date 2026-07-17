@@ -214,6 +214,30 @@ timeout 前无法收束。Calibration tasks 无论结果如何均从 R3 final co
 runner-valid gate 通过并再次确认 provider health，才冻结新的 exactly-50 lineage。R3 不修改 P2
 question、input views、evaluator contract 或 hidden artifacts。
 
+## 6.2 R3 final outcome
+
+Calibration-only split 在同一 DashScope no-thinking runtime 上得到 `10/10 runner-valid`，随后冻结
+R3 cohort：50 tasks、29 programs、50 unique agent surfaces，10 个 calibration IDs 全部排除，
+2 个 duplicate surfaces 在 pre-baseline admission 中 fail closed。独立 repeat materialization 的
+14 个 artifacts byte-identical；cohort identity 为
+`4e09703a6ceaa4ff770c5441e02ceedd81a3d246d3fb7eb23aa12f39b5ca40a9`。
+
+R3 exactly-once baseline raw ledger 为 44 `ok` / 6 `failed`。Fatal-only deterministic
+reclassification 只修正 2 条已有完整 final answer 的 recovered-transient false fatal，不重跑任务；
+normalized ledger 为 `46/50 runner-valid`、1 unrecovered `llm_error`、3
+`missing_final_answer`、0 timeout。38 条 runner-valid answers 通过 strict JSON contract，8 条
+为 `schema_mismatch`。
+
+50/50 blind source-grounded audits 完成后，第二轮 frozen evaluator 得到 `8 pass`、3
+`needs_review`、39 `fail`，即 all-task pass rate 16.0%、runner-valid pass rate 17.39%。两轮使用
+相同 human labels 的 exact final-status agreement 为 90.0%，pass/non-pass agreement 92.0%，达到
+预注册 90% calibration gate；source-blind triage agreement 为 86.84%，因此 semantic judge 仍不能
+独立产生 final pass。
+
+本实验 acceptance criteria 全部满足，结论为 `measured_hard_development` GO，不升级为 formal
+gold-valid、stable-hard 或 headline。完整报告见
+`docs/superpowers/specs/2026-07-17-generator-v3-p2-measured-hard-50-report.md`。
+
 ## 7. Acceptance criteria
 
 1. GPT proposer metadata 确认 `gpt-5.6-sol` + medium，且 accepted tasks 全部通过 deterministic
