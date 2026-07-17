@@ -562,6 +562,22 @@ P2 long-loop calibration 使用入库的
 finalization。该 cap 必须先在 calibration-only split 上通过 runner-valid gate，之后才能冻结
 新的 50-task lineage；不能根据同轮 final cohort 的结果调 cap 或换题。
 
+如果旧 runner 因 stderr 中已恢复的 `LLM transient error` 把一个已有完整 final answer 的
+attempt 错标为 fatal `llm_error`，不得重跑或覆盖 raw ledger。使用 deterministic
+reclassification 生成独立 normalized ledger：
+
+```bash
+python -m hybrid_benchmark.scripts.reclassify_results \
+  --results /path/to/raw/results.jsonl \
+  --run-manifest /path/to/raw/experiment_manifest.json \
+  --out /path/to/results.normalized.jsonl \
+  --manifest /path/to/reclassification_manifest.json
+```
+
+该命令只在已有 non-empty `final_answer` 时接受 recovered transient；真正没有 final answer 的
+provider failure 仍为 `llm_error`。Reclassification manifest 同时绑定 raw results、run manifest、
+normalized results、classifier contract 和 classifier source hashes，不修改 baseline attempts。
+
 50-task P2 measured-hard development run 的 evaluator-first、freeze-before-run、blind factual
 audit 与禁止 cherry-pick protocol 见
 `docs/superpowers/plans/2026-07-17-generator-v3-p2-measured-hard-50.md`。

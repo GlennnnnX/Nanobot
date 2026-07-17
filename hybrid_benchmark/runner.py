@@ -272,18 +272,21 @@ def _classify_run(
         pattern in combined for pattern in _PROVIDER_QUOTA_PATTERNS
     ):
         return "failed", "provider_quota_exceeded"
-    if "error calling llm" in combined:
-        return "failed", "llm_error"
-    if any(pattern in combined for pattern in _EMPTY_FINAL_RESPONSE_PATTERNS):
-        if "finish_reason=length" in combined or "finish_reason='length'" in combined:
-            return "failed", "empty_content_length_exhausted"
-        if (
-            "empty response on turn" in combined
-            or "attempting finalization" in combined
-        ):
-            return "failed", "empty_final_response"
-        return "failed", "missing_final_answer"
     if not final_answer:
+        if "error calling llm" in combined:
+            return "failed", "llm_error"
+        if any(pattern in combined for pattern in _EMPTY_FINAL_RESPONSE_PATTERNS):
+            if (
+                "finish_reason=length" in combined
+                or "finish_reason='length'" in combined
+            ):
+                return "failed", "empty_content_length_exhausted"
+            if (
+                "empty response on turn" in combined
+                or "attempting finalization" in combined
+            ):
+                return "failed", "empty_final_response"
+            return "failed", "missing_final_answer"
         return "failed", "missing_final_answer"
     return "ok", ""
 

@@ -708,6 +708,35 @@ def test_run_task_with_nanobot_marks_llm_errors_as_failed(
     assert result["run_error"] == "llm_error"
 
 
+def test_run_task_with_nanobot_accepts_answer_after_recovered_llm_error(
+    monkeypatch, tmp_path: Path
+) -> None:
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout='Final answer: {"decision":"complete"}\n',
+            stderr=(
+                "LLM transient error (attempt 1/3), retrying in 1s: "
+                "Error calling LLM: Connection error.\n"
+                "LLM_EVENT event=request_completed finish_reason=stop\n"
+            ),
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = run_task_with_nanobot(
+        task=canonical_task(tmp_path, task_id="ts_skill:recovered-llm-error"),
+        config_path=tmp_path / "config.json",
+        workspace=tmp_path / "workspace",
+        timeout_s=10,
+    )
+
+    assert result["run_status"] == "ok"
+    assert result["run_error"] == ""
+    assert result["final_answer"] == '{"decision":"complete"}'
+
+
 def test_run_task_with_nanobot_marks_provider_quota_errors(
     monkeypatch, tmp_path: Path
 ) -> None:
