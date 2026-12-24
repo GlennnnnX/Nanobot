@@ -1,0 +1,16 @@
+\section{Introduction}
+\label{sec:motivation}
+A racing analyst asks which team has the most variable monthly mean number of laps. The report counts a result only if its driver and team are both listed. The database has tables for races, results, teams and drivers. The reference query joins all four. Must the analyst retrieve them all?
+
+Figure~\ref{fig:lead} gives two answers. If every driver is guaranteed to be listed, the analyst can skip the driver directory. The team directory is still needed to print names. Exchange the guarantees and the same calculation needs both directories. Removing one driver can now change which team wins. Even unlimited access to the other tables cannot distinguish these two inputs.
+
+\input{rexample}
+A label derived from the query would be the same in both cases. If there is room to fetch only three tables, a system that omits the unnecessary driver directory and one that omits the indispensable race dates get exactly the same overlap score. Linking table names to phrases in the request would also give identical evidence. Even the answers agree on a complete export. The document matters because it changes which alternative databases the analyst must be prepared for.
+
+We introduce \bench{}, a controlled benchmark of 400 English report requests over time series assembled from relational data. We ask which tables suffice for a \emph{specified interpretation} of the request. The benchmark makes two commitments that a list of relevant tables leaves open. It must show how to compute with those tables alone. For each included table it must exhibit two permitted databases that differ only in that table and admit no common answer. Readers can inspect the interpretation and challenge it separately.
+
+The distinction has consequences for comparing systems. We train the same selector on the original table lists or on the least sets. At a budget of three, the two selectors tie on every question under F1 against the SQL names. On an earlier wording of the same tasks the tie persists, yet two sets of analysis programs solve 52 and 57 additional requests respectively with least-set training. The gains depend on how those programs receive partial inputs.
+
+On two of the six schemas we exchange directory guarantees while preserving the request, schema and SQL. A different table set is required in 106 of 133 cases. We test whether readers respond to the rule in force or to its position. A second contrast changes which measurement the analyst wants while keeping both the current and previous measurements in view. High accuracy on new operations within familiar schemas can coexist with failure on every such contrast.
+
+Finally, we test the distinction on existing Spider and BIRD programs. In one case the reference SQL mentions a university directory needlessly but omits the country table that the English request requires. The published database gives the same answer either way. Exchanging two country codes reveals the difference.

@@ -1,0 +1,71 @@
+\section{An added reporting rule on two collections}
+\label{sec:external}
+The core questions spell out an analysis, often down to the estimator. Can a system identify the role of a directory when the question is short and the answer requires inferring which tables to consult? We build a second diagnostic with unchanged questions from Spider development and BIRD Mini-Dev \citep{spider,bird,minidev,ibm}. We add an explicit rule for a report. We make no assumption that the original question writer intended it.
+
+\paragraph{Does this occur without a new rule?}
+First we search the original SQL for an inner join that only checks membership. We require a declared reference to a unique key, a database passing integrity checks, and no other use of that directory (Appendix~\ref{app:external}). The strict search finds five BIRD questions and none in Spider. On complete data the reference can drop that join while excluding null keys. Deleting a fixed fifth of directory keys changes two of the five answers. One is a question about school enrollment. Two archived programs that originally match its answer skip the directory. Both fail on the changed data. This is an existence check. The small yield motivates a controlled extension.
+
+\paragraph{One relationship at a time.}
+For a declared foreign key $F.x\rightarrow D.y$, take $D$ as the directory. Count a row of $F$ if $x$ is null or matches a delivered key in $D$. Apply this rule before using $F$ anywhere in the query. Leave all other tables unchanged. A document either guarantees coverage for every non-null $x$ or allows omissions. Both allow extra entries in $D$. The task is to say whether changing only the delivered directory can change the answer. The reference SQL fixes a reading of the question.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Need directory?}&\multicolumn{2}{c@{}}{Cases}\\
+Role & Full & May omit & Spider & BIRD\\
+\midrule
+Neither (N) & No & No & 673 & 76\\
+Coverage (C) & No & Yes & 157 & 22\\
+Direct (D) & Yes & Yes & 185 & 50\\
+\midrule
+\multicolumn{3}{@{}l}{Distinct questions} & 428 & 101\\
+\multicolumn{3}{@{}l}{Distinct reference programs} & 236 & 101\\
+\multicolumn{3}{@{}l}{Relationships / databases} & 25 / 10 & 9 / 6\\
+\bottomrule
+\end{tabular*}
+\caption{The external diagnostic keeps relationships with all three roles. A case is a question and a column mapping. A question may have different roles for different relationships.}
+\label{tab:roles}
+\end{table}
+
+\paragraph{Assigning roles.}
+We start with 1,534 questions on 31 databases. Integrity checks and stable evaluation of the original answer in both scan directions leave 1,044 questions on 23 databases. Their 90 foreign-key declarations describe 88 distinct column mappings. We evaluate the 4,394 question--mapping combinations in their respective databases.
+
+For N the reference reads neither table. We test the answer even with both tables empty. For C the reference reads $F$ but not $D$. When coverage is guaranteed, the filter is the identity. To demonstrate a need for $D$ without the guarantee, remove a prespecified fifth of its non-null keys and apply the filter. Among 909 candidate cases we find 515 stable changes, including 486 with both results nonempty and 229 with equal sizes. We leave the other 394 unresolved. For D we require a change even when all foreign keys are respected. Removing a fifth of \emph{unreferenced} keys yields 319 such cases in 1,846 candidates. These checks use a fixed SQLite evaluator. They establish contrasts under one interpretation and the stated interventions.
+
+\paragraph{A role-block test.}
+Select relationships with all three roles (Table~\ref{tab:roles}). For each question we assign the two policies to two named profiles in both orders and ask about each profile in turn. All four texts have identical word counts. A system has to get every assignment right for one question of \emph{each} role on the same relationship. Ignoring either the document or the question makes this impossible.
+
+We compute the probability of passing this test under an explicit distribution. For each role, sample uniformly among distinct reference programs, then phrasings, and score all four documents together. Multiply the three rates for independent draws. Finally average over relationships in a database, then over databases. An individual score is the corresponding mean over roles and single documents. Our sample is selected on observed answers. Neither its class mix nor its difficulty estimates prevalence.
+
+\paragraph{Where do the cues come from?}
+We train a reader to predict the tables used in ordinary questions from the same collection, withholding the test database and its SQL. It sees neither the added rule nor intervention labels. A fixed parser resolves the active guarantee. If the reader selects $D$, predict a direct need. Otherwise, if it selects $F$, predict a need only without the guarantee. This composition is tailored to the diagnostic. The true reference read set would solve it by construction.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+&\multicolumn{2}{c}{Spider}&\multicolumn{2}{c@{}}{BIRD}\\
+Question reader & One & Block & One & Block\\
+\midrule
+Name in question & 69.9 & 16.5 & 54.4 & 0.0\\
+Other collection & 93.3 & 70.6 & 84.7 & 37.8\\
+Same collection & 94.3 & 75.4 & 83.4 & 39.6\\
+\quad Hide table names & 91.8 & 64.3 & 74.1 & 35.1\\
+\quad Hide columns & 88.4 & 50.5 & 65.3 & 16.8\\
+\quad Hide both & 52.4 & 1.1 & 48.0 & 2.1\\
+\midrule
+Qwen + parser & 89.7 & 58.8 & 65.0 & 8.1\\
+Archived SQL & 97.5 & 90.0 & 89.2 & 65.2\\
+\bottomrule
+\end{tabular*}
+\caption{External diagnostic (\%). Block measures the probability of passing every assignment on one independently drawn question of each role. All rows use a supplied policy parser. Archived SQL uses the read sets of ten earlier configurations with different input access. We average their scores after computing each role-block probability.}
+\label{tab:external}
+\end{table}
+
+Table~\ref{tab:external} shows how the role-block test separates strong individual results. The interval from resampling databases for the same-collection reader is 68--83\% on Spider and 17--67\% on BIRD. With only six BIRD databases it is wide. Replacing table and column names by consistent opaque symbols preserves graph structure and leaves little block success. This ablation removes information. On five Spider databases with matching SQL across all three roles, changing the questions to Spider-Realistic \citep{realistic} reduces the role-block probability from 76.8\% to 61.2\%. A question's wording still matters with the report rule supplied.
+
+\paragraph{Two limits on interpretation.}
+First, an alternative SQL can change a role. For 188 stable BIRD questions on eligible databases with aligned alternative references, both references classify 595 of 1,219 cases. They agree on 594. In one, a question about atom 12 has a reference testing suffixes 1 and 2. The alternative asks about suffix 12 and omits a join, changing C to N. Second, artificial omissions can exaggerate exposure. On the eight databases excluded by integrity checks, we find just six changes among 43 child-only cases with naturally partial coverage. All six involve a single missing key on the relationship, and none of 14 cases with multiple missing keys change. Appendix~\ref{app:external} gives the full denominator, including two relationships with no matches at all.

@@ -1,0 +1,79 @@
+\section{What does a high selection score buy?}
+\label{sec:systems}
+\subsection{Learning the tables of a report}
+We withhold one of the 30 operations at a time. Within each schema we fit a binary ridge predictor per table using the question alone. Our lexical model uses TF--IDF unigrams and bigrams. We also use BGE and E5 embeddings \citep{bgemodel,e5model}. We train against the tables named in the full reference, the shorter lists in the original tasks, or the certified least sets. Select all tables scoring at least 0.5. The prior uses training frequencies alone.
+
+A second regression transfers to an unseen schema using retrieval scores, ranks and key directions. This changes the split and representation together. Finally, we show two local instruction models the complete selection input with no demonstrations, tools or feedback \citep{qwen4,phi4small,nanobot}. Each submits a single JSON array of distinct table names or abstains. We give malformed replies and abstentions zero credit. Appendix~\ref{app:models} gives protocols and counts by source. For example, the transfer model recovers no racing set (Table~\ref{tab:bydb}).
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{2.1pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Selector & Target & $n$ & Exact & Cover & Size\\
+\midrule
+All tables & --- & 27 & 7.8 & 100 & 4.36\\
+Qwen3-4B & --- & 90 & 23.7 & 73.6 & 3.00\\
+Phi-4-mini & --- & 96 & 22.1 & 51.9 & 2.21\\
+Transfer & Least & 59 & 11.9 & 19.0 & 2.44\\
+\midrule
+Prior & Least & 233 & 56.0 & 56.0 & 2.21\\
+BGE & Least & 333 & 84.8 & 87.0 & 2.50\\
+E5 & Least & 311 & 76.3 & 76.7 & 2.38\\
+Lexical & Named & 89 & 24.2 & 99.5 & 3.56\\
+Lexical & Original & 273 & 64.8 & 96.2 & 2.85\\
+Lexical & Least & 365 & 91.0 & 94.0 & 2.56\\
+\bottomrule
+\end{tabular*}
+\caption{Core v5.0. $n$ counts exact sets out of 400. Exact and Cover (\%) and mean tables selected weight the 30 operations equally. Rows below the line withhold operations in familiar schemas. Invalid selections have size zero.}
+\label{tab:core}
+\end{table}
+
+\paragraph{Familiar combinations.}
+The lexical selector reaches 91.0\% exactness (Table~\ref{tab:core}). Yet only 24 distinct targets occur across six schemas. Holding out five broad groups of operations in turn lowers the score to 81.4\%. The selector recovers 330 of 353 requests whose target occurs in training and none of the remaining 47. In 26 of these, at least one required table is never positive in training.
+
+We therefore hold out each distinct target in turn. In 16 folds, every decision to include or omit a table occurs separately in training. Here the lexical selector gets 49 of 178 requests right, averaging 38.1\% across the 16 targets. The estimator can recombine familiar decisions. Its high score on new operations overstates success on new combinations.
+
+\paragraph{What a budget changes.}
+Replacing named with least-set training raises exactness by 66.8 points but reduces coverage by 5.5 (paired interval $-11.2$ to $-1.0$). Give the same learner exactly three slots and the direction reverses. Least-set supervision now covers 85.7\%, compared with 65.6\% for original lists and 54.7\% for named tables. A witness establishes that a missing input can matter. Its effect on a particular answering system requires a separate test.
+
+\input{rrecon}
+\subsection{Reading the guarantee}
+\label{sec:reading}
+We ask each instruction model to select tables directly, with the request, schema and document in one message. We then separate the two decisions. A core selector proposes the tables for a complete export. A document reader identifies the directory that may be incomplete, and a controller applies Eq.~\ref{eq:membership}. This gives the system the rule for sales-channel reports. The document reader can be an instruction model, a parser for the supplied grammar or a control that always uses the first profile.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Core & Rule & Hits & Both & Four & Eight\\
+\midrule
+\multicolumn{2}{@{}l}{Qwen, entire packet} & 156 & 0 & 0 & 0\\
+\multicolumn{2}{@{}l}{Phi, entire packet} & 63 & 0 & 0 & 0\\
+Qwen & Parser & 366 & 13 & 13 & 13\\
+Phi & Parser & 306 & 15 & 15 & 15\\
+Lexical & Ignore & 846 & 22 & 22 & 22\\
+Lexical & First & 1,271 & 119 & 22 & 22\\
+Lexical & Qwen & 1,235 & 119 & 22 & 22\\
+Lexical & Phi & 1,115 & 119 & 0 & 0\\
+Lexical & Parser & 1,458 & 119 & 119 & 119\\
+\midrule
+Given & Qwen & 1,349 & 133 & 27 & 27\\
+Given & Phi & 1,212 & 133 & 0 & 0\\
+Given & Parser & 1,596 & 133 & 133 & 133\\
+\bottomrule
+\end{tabular*}
+\caption{Coverage documents, v5.0. Hits counts exact sets over 1,596 packets using 200 policy texts. The other columns count requests out of 133 solved on both direct statements, all four conflicting dated cases or all eight dated cases. Given supplies the true core set.}
+\label{tab:reading}
+\end{table}
+
+\paragraph{Complete retrieval can hide a reading failure.}
+Qwen returns a legal list on every packet and covers the required tables 1,266 times. It selects every table 1,082 times. Of 133 direct pairs it answers 130 identically, including 94 where it takes all tables twice. It solves neither a changing pair nor any of the 27 controls (Table~\ref{tab:reading}). Phi covers 495 packets and takes all tables only 163 times. Yet it also repeats the same selection for 116 pairs and solves none. Across the 200 distinct policy texts, averaging exactness within each text first gives 9.0\% for Qwen and 3.4\% for Phi. Equal weights for the 127 SQL groups give 9.3\% and 4.1\%.
+
+\paragraph{What the parser explains.}
+With perfect rule extraction, both direct selections are correct exactly when the proposed core set is correct. Intersect the two selections to recover the proposal (Appendix~\ref{app:least}). Thus 119 successful pairs for lexical selection with a parser measure recovery of the underlying set. They include 97 changing and 22 invariant requests. Weighting the 127 SQL groups equally gives 89.8\% success.
+
+Conversely, give the controller the correct core sets and ask the models only to name the potentially incomplete directory. Both now pass every direct pair. Reversing the sentences gives 94 for Qwen and 133 for Phi. Among 192 distinct dated texts Qwen reads all 96 with agreeing profiles correctly. On the other 96 it identifies the right directory 49 times and follows the first paragraph 95 times. Phi gets 120 of 192 correct, with 57 invalid replies. A failed component invalidates even an invariant selection.
+\input{rposition}
+\input{rfocus}

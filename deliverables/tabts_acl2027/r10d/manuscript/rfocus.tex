@@ -1,0 +1,10 @@
+\subsection{Which measurement is current?}
+\label{sec:current}
+The analyst in Figure~\ref{fig:lead} might instead ask about \emph{position gain}. This needs qualifying results. Consider the instructions \emph{Use completed laps as the measurement in this report. The earlier report used position gain.} Exchanging the two measurements changes the task. Reversing the two sentences preserves it. Exchange the directory guarantees independently and the four possible answers differ by the need for drivers, qualifying, both or neither.
+
+We find 27 such pairs of existing requests (22 distinct analytical contrasts) with four different targets. We hold the report body and vocabulary fixed and test both sentence orders. Lexical selection with the supplied parser succeeds on 25 pairs in their original wording and none on the eight-way test. Neither BGE nor E5 passes a complete block. Qwen and Phi return valid selections on all 216 inputs, with 34 and six exact matches respectively. Neither gets both sides right on any of the 108 swaps of current measurement or grouping.
+
+The earlier report accounts for only part of the difficulty. Removing its sentence still leaves the lexical selector with four successes. The shared wording itself introduces a glossary. On 19 original racing requests, adding just the definition of position gain, explicitly restricted to that measurement, induces an unnecessary qualifying-table lookup on 18 for lexical selection, 19 for BGE and 16 for E5. An equally long reminder about dates causes no errors on these requests (Table~\ref{tab:gloss}).
+
+\paragraph{What if the measurement is missing?}
+Suppose the analyst will clarify the field after retrieval. The least set is then the union over possible readings. For example, to identify anomalous months by tag, a forum analyst might count answers, votes or comments per question. Each task needs two tables. Preparing for all three needs four. The union exceeds even the largest individual set for 23 of 47 distinct report bodies. With no clarification at all, all 47 admit incompatible answers on the same records (Appendix~\ref{app:read}).

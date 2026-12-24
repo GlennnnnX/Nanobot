@@ -1,0 +1,48 @@
+\section{Changing only the documentation}
+\label{sec:docs}
+In an export, a reference to another table need not have a matching record. An inner join still gives a well-defined report. Whether the join can be dropped depends on what the supplier promises.
+
+\paragraph{Two possible guarantees.}
+We take all 67 racing and 66 retail requests. In racing, both driver and team membership are required for a result to enter the analysis. In retail, both customer and article must be listed, except that sales-channel requests require only the customer. Let $E$ be these explicitly required memberships. We keep both directories unique and promise complete coverage in one. The other, $U$, may be incomplete. The analysis request does not change. A guarantee concerns the entire file, even when the analysis covers a different period.
+
+If $K$ is the least set under complete coverage, the new target is
+\begin{equation}
+             K_U=K\cup(E\cap\{U\}).
+\label{eq:membership}
+\end{equation}
+To see sufficiency, filter out ineligible records before computing any thresholds or aggregates. The extra test needs only the keys in $U$ and the records being tested. The guarantee discharges the other membership check. Existing witnesses remain admissible and retain their answers. For each newly added table we still need a witness. The formula could fail, for example, for a constant report unaffected by the filter.
+
+\paragraph{Evidence for each addition.}
+There are 106 additions. We recover every one with a pair that removes a \emph{single} directory entry, leaving the other inputs unchanged and both answers nonempty. Thus for these 106 requests the two possible documents require different selections. The other 27 are controls. A directory may supply a displayed attribute already, or membership may be irrelevant. Across four populations, two directories per schema and six availability levels including full coverage, we cross-check 6,384 computations. Over just the two new populations a single prespecified deletion separates 177 of 212 request--population pairs. Removing a fifth of each directory, rounded up, separates 196. These are stress tests with an intentionally varied directory.
+
+\begin{figure}[t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcc@{}}
+\toprule
+\multicolumn{3}{@{}l}{\textbf{Exported May 15. Changeover May 15.}}\\
+\multicolumn{3}{@{}l}{The policy starting on May 15 applies.}\\
+\midrule
+& \multicolumn{2}{c@{}}{Profile starting on May 15}\\
+May omit drivers & Cedar & Willow\\
+\midrule
+Cedar only & \textcolor{clay}{Need} & \textcolor{sea}{Skip}\\
+Willow only & \textcolor{sea}{Skip} & \textcolor{clay}{Need}\\
+Both profiles & Need & Need\\
+Neither profile & Skip & Skip\\
+\bottomrule
+\end{tabular*}
+\caption{Should the analyst retrieve drivers for Figure~\ref{fig:lead}? Each column is a different assignment of profiles to dates. The first two rows require combining that assignment with the content of each profile. The last two test stability.}
+\label{fig:dated}
+\end{figure}
+
+\paragraph{Reading a dated document.}
+For each request we first state either guarantee directly, then reverse the order of the two statements as a control. We also supply two named profiles, Cedar and Willow. Each independently states which directory may be incomplete. One applies before a cutoff, the other from the cutoff onward. We cross both assignments to the calendar with all four pairs of profiles (Figure~\ref{fig:dated}). The export date precedes, equals or follows the cutoff on 56, 39 and 38 requests. We use the same words with the same multiplicities within each contrast. The 1,596 packets reuse 200 distinct policy texts (eight undated and 192 dated). They represent 133 requests, 127 SQL strings and 29 operations.
+
+Score both direct assignments together, all four dated inputs with opposed profiles together, and all eight dated inputs together. Each requires exact selections throughout. Invalid sets, repeated names and abstentions fail. We also report coverage of all needed tables. A system can always reach full coverage by fetching everything.
+
+\paragraph{Why group the inputs?}
+On a changing request a selector invariant to word order can solve at most one direct assignment. The opposed profiles create a stronger check. Even if a model extracts the two correct facts, combining separate additive scores for profile content and routing can solve at most three of the four cells. The difference in scores for the two target sets would have to change sign along \emph{both} rows and columns. Yet the sum along each diagonal is the same for any additive function, precluding the required ordering with a fixed tie rule. This bound concerns those scores, and allows a model using interactions to solve the entire square.
+
+\paragraph{Mixing actual releases.}
+We also keep the race results for 2000--2022 from RelBench and restrict the directory omitted by each complete-data solution to entries in an earlier release from BIRD \citep{robinson2024relbench,minidev}. Matching on stable reference strings leaves out 15 of 120 active drivers and three of 37 teams. We keep the later display names. Answers change with disjoint acceptance sets on 34 of 67 requests, spanning 31 of 62 SQL groups. Thirty have equal-length outputs with conflicting numerical fields. Testing membership restores agreement with full SQL on all 67. Removing the same number of uniformly sampled entries from the entire directories changes between zero and 40 answers across 24 masks (mean 19.4). The combination is constructed. Ten qualifying records lack matching results in these data, so this check supplies no general proof under the benchmark's qualifying constraint.

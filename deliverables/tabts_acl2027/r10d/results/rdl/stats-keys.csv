@@ -1,0 +1,9 @@
+db,table,n,nkeys,badkey,nfields,moved
+stats,badges,79851,1,0,4,3
+stats,comments,174305,1,0,7,6
+stats,posthistory,303187,1,0,9,8
+stats,postlinks,11102,1,0,5,4
+stats,posts,91976,1,0,21,20
+stats,tags,1032,1,0,5,4
+stats,users,40325,1,0,14,13
+stats,votes,328064,1,0,6,5

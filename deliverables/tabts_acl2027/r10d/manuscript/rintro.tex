@@ -1,0 +1,14 @@
+\section{Introduction}
+\label{sec:motivation}
+A factory analyst asks which machine model rose most in the vibration rankings between the first quarter of 2015 and the rest of that year. A table retriever can fetch three files. One system selects the error, failure and maintenance logs. Another selects the machine directory, the readings and the maintenance log. Which system should score higher?
+
+A shared query builds daily records for both vibration and incident reports. It joins all five tables. The two systems therefore tie at the highest attainable table F1 against this query. Even the database plan scans all five. Yet the first system has no readings. Figure~\ref{fig:factory} shows exactly what can go wrong. Changing only the readings changes the reported gain. Changing only the directory changes the set of winners.
+
+\input{rfactory}
+This example raises a question about the labels used to evaluate retrieval. A reference program tells us one way to answer a question. Its table list can depend on how the program was written. A phrase in the question can also refer to a table whose contents are guaranteed by the data provider. We want to know which files an analyst must obtain \emph{before seeing any records}. This requires fixing both the intended computation and the promises made about possible inputs.
+
+We introduce \bench{}, a controlled English benchmark for this decision. It covers 400 constructed reports, 30 operations and six schemas. We give a computation using just the required tables and an independently checkable counterexample to dropping each one. A second task changes the written guarantees while preserving the report and the SQL. The answer key can then change even for a report with no visible change in its output on the current database.
+
+The choice of labels changes which system appears best. With identical predictions, E5 leads BGE by 2.93 F1 points against SQL names but trails it by 8.13 against required sets. No individual request reverses a strict preference between them. The reversal comes largely from differences the original scores leave tied.
+
+We also ask how much evidence is needed to compare two retrievers. On independently published questions from RDL-Bench \citep{rdlbench}, partial evidence often suffices to establish the order. There the reference names already favor BGE. We give a way to distinguish a robust comparison from one that could change as the evidence improves.

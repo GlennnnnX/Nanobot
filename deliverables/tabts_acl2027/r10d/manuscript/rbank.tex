@@ -1,0 +1,53 @@
+\section{The benchmark}
+\label{sec:bank}
+\paragraph{Tasks.}
+The primary task is selection before execution. In the \emph{core} setting a system receives an English request, a catalog with constraints and a shared analysis guide. It returns the smallest set of whole tables that suffices on all permitted inputs. In a separate answering task the system gets records and returns the requested rows. The \emph{documentation} task tests selection with an explicit membership rule and a short export document. The source is given and has three to six tables. A separate experiment pools all 26 tables. We release the selection inputs separately from all labels, proof cards and answer programs. This is an open diagnostic with no secret leaderboard split.
+
+\paragraph{Requests.}
+We build time series from records at different granularities. For example, several machine readings can contribute to a single machine-day. Three incidents on the same day count once when computing the share of days with incidents. A change in pressure can use the same days yet require no incident log. Table~\ref{tab:bank} lists the six domains, based on public schemas \citep{pdm,miller2020bdg2,robinson2024relbench}. Tests use generated records. We preserve stated constraints but can construct historically implausible combinations.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Source & Q & SQL & Ops & Named & Required\\
+\midrule
+Machines & 67 & 62 & 23 & 335 & 179\\
+Buildings & 67 & 65 & 21 & 201 & 142\\
+Meetups & 67 & 67 & 17 & 200 & 138\\
+Racing & 67 & 62 & 23 & 294 & 225\\
+Retail & 66 & 65 & 22 & 226 & 183\\
+Forum & 66 & 62 & 23 & 171 & 143\\
+\midrule
+Overall & 400 & 383 & 30 & 1,427 & 1,010\\
+\bottomrule
+\end{tabular*}
+\caption{Requests, distinct SQL strings, distinct operations, and question--table pairs in full references and certified sets. An operation can occur in several sources.}
+\label{tab:bank}
+\end{table}
+
+\paragraph{Scope and versions.}
+An earlier difficulty screen retained 251 of 400 constructed tasks using model outcomes. We returned to the whole pool. The benchmark keeps 245 selected and 148 unselected specifications. Seven new coverage tasks replace single-table cases, six from the selected group. All 400 now need multiple tables by design. The 30 operations include lag selection, rolling thresholds and change points. Programs and phrasings recur. Five earlier snapshots give 341 distinct answer profiles. These requests are a fixed diagnostic collection.
+
+We report on \textbf{v5.0} unless labeled otherwise. We ran the original selector study on v4.6 and then revised the wording during development. This reduced mean request length from 189 to 128 words but expanded the shared guide from 498 to 1,111. Both editions use the same SQL, records and labels. We report the earlier runs separately. We lack independent human judgments of these requests.
+
+\subsection{What does it mean to need a table?}
+\label{sec:least}
+Fix a question, its documented constraints and the published interpretation of its computation. A database $D$ contains one finite bag of typed rows per table. Let $A(D)$ be the set of responses accepted against the interpreter output. A set $S$ suffices if some function of the visible bags $D|_S$ returns a member of $A(D)$ for every admissible $D$. A least set is sufficient and is contained in every sufficient set. Such a set need not exist, for example if the contract guarantees two interchangeable copies.
+
+We give two forms of evidence for a proposed set $K$. For each $t\in K$, a \emph{witness} consists of two admissible databases differing only in $t$ with disjoint accepted responses. Every sufficient set must contain $t$, since the visible inputs would otherwise be identical. To prove sufficiency we show that the interpreted output depends only on $D|_K$. This second step requires inspecting the computation. Agreement on a finite sample could also be achieved by a lookup table when all projections differ.
+
+\paragraph{Operational scope.}
+For a fixed parsed request we take the full Python record computation in canonical row order, on inputs satisfying the contract where the computation is defined and yields well-formed finite answers. The argument follows which record attributes enter membership, grouping, comparisons and returned fields. For example, the denominator of a machine event rate needs the days with readings, including those with no log entry. A log can affect the rate but cannot affect the mean pressure shift. Appendix~\ref{app:least} gives the argument by source, including the cases in which a key constraint removes a join. Our checker independently traces the live dependencies of these fixed programs. It recovers all 1,932 memberships across 400 core and 266 documentation cases without consulting the chosen sets. A different interpretation can change the answer key.
+
+\paragraph{Testing necessity.}
+We compare keyed output rows ignoring order. Counts and strings are exact. A real value has absolute tolerance $5\cdot10^{-5}$. Two printed numbers may therefore differ yet admit a common reply. We allow any matching of rows whose accepted intervals could overlap. If even this relaxation cannot match all rows, the two answer sets are disjoint. An empty list is an answer. Null is an abstention and earns zero.
+
+The 400 least sets have 1,010 memberships, including 252 requests needing exactly two tables. Full reference programs name 1,427 tables in total. We verify both the full and reduced programs in DuckDB in both row orders, compare record computations and independently reconstruct the witnesses from the inputs and outcomes. Our development panel has 18,860 question--database combinations. It includes adaptive searches for separating examples. Removing all such follow-ups still gives witnesses for every membership. Indeed, each of the 1,716 choices of seven of the 13 starting populations suffices. Multiplying the tolerance by 100 also preserves every membership on the pooled fixed tests.
+
+\paragraph{New data.}
+We vary even the omitted inputs. For three new populations we run every combination of two versions of every table in each schema. Across these 31,920 evaluations we recover 1,004 memberships from the pooled products alone. The six missing witnesses involve race dates that stay inside the observation window. They illustrate why an unsuccessful search cannot establish irrelevance. In separate tests, moving entire daily bundles within the window changes at least one answer on 374 requests. Moving dates only within the same month affects eight. Shifting all dates forward across a window boundary affects all 26 remaining requests (Appendix~\ref{app:build}).
+
+\paragraph{Can readers recover these sets?}
+Two panels of sessions with the same language model matched 398 and 397 of the 400 sets from the public inputs. Both matched on 395. Yet on 43 controls where removing one sentence left at least two possible targets, both panels flagged the ambiguity in just 16. All 28 readings that called an incomplete racing request clear included a table mentioned in the glossary. High agreement therefore gives limited assurance about wording (Appendix~\ref{app:read}).

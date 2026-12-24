@@ -1,0 +1,16 @@
+mode,group,n,attempted,stable,tested,changes,per_reading,premium,closed
+all,accepted,204,5,5,5,5,5,0,5
+all,rejected,103,16,16,16,16,16,2,16
+all,arcs,89,10,9,9,9,9,2,7
+partial,accepted,204,5,5,5,5,5,0,5
+partial,rejected,103,16,16,16,16,16,2,16
+partial,arcs,89,10,9,9,9,9,2,6
+clean,accepted,204,5,5,3,0,0,0,0
+clean,rejected,103,16,16,9,0,0,0,0
+clean,arcs,89,10,9,3,3,2,1,1
+declared,accepted,204,5,5,3,0,0,0,0
+declared,rejected,103,16,16,9,0,0,0,0
+declared,arcs,89,10,9,3,3,2,1,1
+unlimited,accepted,204,5,4,4,4,4,0,4
+unlimited,rejected,103,16,8,8,8,8,2,8
+unlimited,arcs,89,10,8,8,8,8,2,6

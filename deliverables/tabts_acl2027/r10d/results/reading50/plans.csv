@@ -1,0 +1,801 @@
+id,source,program,target,written,planned,enough,scans
+q001,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q001,azure-pdm,short,2,2,2,1,machines telemetry
+q002,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q002,azure-pdm,short,2,2,2,1,machines telemetry
+q003,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q003,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q004,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q004,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q005,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q005,azure-pdm,short,2,2,2,1,machines telemetry
+q006,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q006,azure-pdm,short,2,2,2,1,machines telemetry
+q007,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q007,azure-pdm,short,2,2,2,1,machines telemetry
+q008,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q008,azure-pdm,short,2,2,2,1,machines telemetry
+q009,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q009,azure-pdm,short,2,2,2,1,machines telemetry
+q010,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q010,azure-pdm,short,2,2,2,1,machines telemetry
+q011,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q011,azure-pdm,short,2,2,2,1,machines telemetry
+q012,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q012,azure-pdm,short,2,2,2,1,machines telemetry
+q013,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q013,azure-pdm,short,2,2,2,1,machines telemetry
+q014,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q014,azure-pdm,short,2,2,2,1,machines telemetry
+q015,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q015,azure-pdm,short,2,2,2,1,machines telemetry
+q144,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q144,azure-pdm,short,2,2,2,1,machines telemetry
+q145,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q145,azure-pdm,short,2,2,2,1,machines telemetry
+q146,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q146,azure-pdm,short,2,2,2,1,machines telemetry
+q147,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q147,azure-pdm,short,2,2,2,1,machines telemetry
+q148,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q148,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q149,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q149,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q150,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q150,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q151,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q151,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q152,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q152,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q153,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q153,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q154,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q154,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q155,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q155,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q156,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q156,azure-pdm,short,2,2,2,1,machines telemetry
+q157,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q157,azure-pdm,short,2,2,2,1,machines telemetry
+q158,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q158,azure-pdm,short,2,2,2,1,machines telemetry
+q159,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q159,azure-pdm,short,2,2,2,1,machines telemetry
+q160,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q160,azure-pdm,short,2,2,2,1,machines telemetry
+q161,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q161,azure-pdm,short,2,2,2,1,machines telemetry
+q162,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q162,azure-pdm,short,2,2,2,1,machines telemetry
+q163,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q163,azure-pdm,short,2,2,2,1,machines telemetry
+q164,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q164,azure-pdm,short,2,2,2,1,machines telemetry
+q165,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q165,azure-pdm,short,2,2,2,1,machines telemetry
+q166,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q166,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q167,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q167,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q168,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q168,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q169,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q169,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q170,azure-pdm,full,5,5,5,1,errors failures machines maintenance telemetry
+q170,azure-pdm,short,5,5,5,1,errors failures machines maintenance telemetry
+q171,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q171,azure-pdm,short,2,2,2,1,machines telemetry
+q172,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q172,azure-pdm,short,2,2,2,1,machines telemetry
+q173,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q173,azure-pdm,short,2,2,2,1,machines telemetry
+q174,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q174,azure-pdm,short,2,2,2,1,machines telemetry
+q175,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q175,azure-pdm,short,2,2,2,1,machines telemetry
+q176,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q176,azure-pdm,short,2,2,2,1,machines telemetry
+q177,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q177,azure-pdm,short,2,2,2,1,machines telemetry
+q178,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q178,azure-pdm,short,2,2,2,1,machines telemetry
+q179,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q179,azure-pdm,short,2,2,2,1,machines telemetry
+q180,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q180,azure-pdm,short,2,2,2,1,machines telemetry
+q181,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q181,azure-pdm,short,2,2,2,1,machines telemetry
+q182,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q182,azure-pdm,short,2,2,2,1,machines telemetry
+q183,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q183,azure-pdm,short,2,2,2,1,machines telemetry
+q184,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q184,azure-pdm,short,2,2,2,1,machines telemetry
+q185,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q185,azure-pdm,short,2,2,2,1,machines telemetry
+q186,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q186,azure-pdm,short,2,2,2,1,machines telemetry
+q187,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q187,azure-pdm,short,2,2,2,1,machines telemetry
+q188,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q188,azure-pdm,short,2,2,2,1,machines telemetry
+q189,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q189,azure-pdm,short,2,2,2,1,machines telemetry
+q190,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q190,azure-pdm,short,2,2,2,1,machines telemetry
+q191,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q191,azure-pdm,short,2,2,2,1,machines telemetry
+q192,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q192,azure-pdm,short,2,2,2,1,machines telemetry
+q193,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q193,azure-pdm,short,2,2,2,1,machines telemetry
+q194,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q194,azure-pdm,short,2,2,2,1,machines telemetry
+q195,azure-pdm,full,2,5,5,1,errors failures machines maintenance telemetry
+q195,azure-pdm,short,2,2,2,1,machines telemetry
+q016,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q016,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q017,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q017,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q018,bdg2,full,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q018,bdg2,short,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q019,bdg2,full,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q019,bdg2,short,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q020,bdg2,full,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q020,bdg2,short,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q021,bdg2,full,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q021,bdg2,short,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q022,bdg2,full,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q022,bdg2,short,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q023,bdg2,full,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q023,bdg2,short,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q024,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q024,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q025,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q025,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q026,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q026,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q027,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q027,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q028,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q028,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q029,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q029,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q030,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q030,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q031,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q031,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q032,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q032,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q033,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q033,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q034,bdg2,full,2,3,2,1,buildings meter_readings_benchmark
+q034,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q196,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q196,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q197,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q197,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q198,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q198,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q199,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q199,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q200,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q200,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q201,bdg2,full,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q201,bdg2,short,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q202,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q202,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q203,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q203,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q204,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q204,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q205,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q205,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q206,bdg2,full,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q206,bdg2,short,3,3,3,1,buildings meter_readings_benchmark weather_hourly
+q207,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q207,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q208,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q208,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q209,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q209,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q210,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q210,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q211,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q211,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q212,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q212,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q213,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q213,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q214,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q214,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q215,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q215,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q216,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q216,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q217,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q217,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q218,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q218,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q219,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q219,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q220,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q220,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q221,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q221,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q222,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q222,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q223,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q223,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q224,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q224,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q225,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q225,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q226,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q226,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q227,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q227,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q228,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q228,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q229,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q229,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q230,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q230,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q231,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q231,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q232,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q232,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q233,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q233,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q234,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q234,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q235,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q235,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q236,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q236,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q237,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q237,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q238,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q238,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q239,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q239,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q240,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q240,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q241,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q241,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q242,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q242,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q243,bdg2,full,2,3,3,1,buildings meter_readings_benchmark weather_hourly
+q243,bdg2,short,2,2,2,1,buildings meter_readings_benchmark
+q035,rel-event,full,3,3,3,1,event_attendees event_interest events
+q035,rel-event,short,3,3,3,1,event_attendees event_interest events
+q036,rel-event,full,3,3,3,1,event_attendees event_interest events
+q036,rel-event,short,3,3,3,1,event_attendees event_interest events
+q037,rel-event,full,2,3,3,1,event_attendees event_interest events
+q037,rel-event,short,2,2,2,1,event_interest events
+q038,rel-event,full,2,3,3,1,event_attendees event_interest events
+q038,rel-event,short,2,2,2,1,event_interest events
+q039,rel-event,full,2,3,3,1,event_attendees event_interest events
+q039,rel-event,short,2,2,2,1,event_interest events
+q040,rel-event,full,2,3,3,1,event_attendees event_interest events
+q040,rel-event,short,2,2,2,1,event_interest events
+q041,rel-event,full,2,3,3,1,event_attendees event_interest events
+q041,rel-event,short,2,2,2,1,event_interest events
+q042,rel-event,full,2,3,3,1,event_attendees event_interest events
+q042,rel-event,short,2,2,2,1,event_interest events
+q043,rel-event,full,2,3,2,1,event_attendees events
+q043,rel-event,short,2,2,2,1,event_attendees events
+q044,rel-event,full,2,3,2,1,event_attendees events
+q044,rel-event,short,2,2,2,1,event_attendees events
+q045,rel-event,full,2,3,2,1,event_attendees events
+q045,rel-event,short,2,2,2,1,event_attendees events
+q046,rel-event,full,2,3,2,1,event_attendees events
+q046,rel-event,short,2,2,2,1,event_attendees events
+q047,rel-event,full,2,3,2,1,event_attendees events
+q047,rel-event,short,2,2,2,1,event_attendees events
+q048,rel-event,full,2,3,2,1,event_attendees events
+q048,rel-event,short,2,2,2,1,event_attendees events
+q049,rel-event,full,2,3,2,1,event_attendees events
+q049,rel-event,short,2,2,2,1,event_attendees events
+q050,rel-event,full,2,3,2,1,event_attendees events
+q050,rel-event,short,2,2,2,1,event_attendees events
+q051,rel-event,full,2,3,2,1,event_attendees events
+q051,rel-event,short,2,2,2,1,event_attendees events
+q052,rel-event,full,2,3,2,1,event_attendees events
+q052,rel-event,short,2,2,2,1,event_attendees events
+q053,rel-event,full,2,3,2,1,event_attendees events
+q053,rel-event,short,2,2,2,1,event_attendees events
+q054,rel-event,full,2,3,2,1,event_attendees events
+q054,rel-event,short,2,2,2,1,event_attendees events
+q055,rel-event,full,2,3,2,1,event_attendees events
+q055,rel-event,short,2,2,2,1,event_attendees events
+q056,rel-event,full,2,3,2,1,event_attendees events
+q056,rel-event,short,2,2,2,1,event_attendees events
+q057,rel-event,full,2,3,2,1,event_attendees events
+q057,rel-event,short,2,2,2,1,event_attendees events
+q058,rel-event,full,2,3,2,1,event_attendees events
+q058,rel-event,short,2,2,2,1,event_attendees events
+q059,rel-event,full,2,3,2,1,event_attendees events
+q059,rel-event,short,2,2,2,1,event_attendees events
+q060,rel-event,full,2,3,2,1,event_attendees events
+q060,rel-event,short,2,2,2,1,event_attendees events
+q061,rel-event,full,2,3,2,1,event_attendees events
+q061,rel-event,short,2,2,2,1,event_attendees events
+q062,rel-event,full,2,3,2,1,event_attendees events
+q062,rel-event,short,2,2,2,1,event_attendees events
+q063,rel-event,full,2,3,2,1,event_attendees events
+q063,rel-event,short,2,2,2,1,event_attendees events
+q064,rel-event,full,2,3,2,1,event_attendees events
+q064,rel-event,short,2,2,2,1,event_attendees events
+q065,rel-event,full,2,3,2,1,event_attendees events
+q065,rel-event,short,2,2,2,1,event_attendees events
+q066,rel-event,full,2,3,2,1,event_attendees events
+q066,rel-event,short,2,2,2,1,event_attendees events
+c244,rel-event,full,3,3,3,1,event_attendees event_interest events
+c244,rel-event,short,3,3,3,1,event_attendees event_interest events
+c245,rel-event,full,2,2,2,1,event_attendees events
+c245,rel-event,short,2,2,2,1,event_attendees events
+c246,rel-event,full,3,3,3,1,event_attendees event_interest events
+c246,rel-event,short,3,3,3,1,event_attendees event_interest events
+q247,rel-event,full,2,3,3,1,event_attendees event_interest events
+q247,rel-event,short,2,2,2,1,event_attendees events
+q248,rel-event,full,2,3,3,1,event_attendees event_interest events
+q248,rel-event,short,2,2,2,1,event_attendees events
+q249,rel-event,full,2,3,3,1,event_attendees event_interest events
+q249,rel-event,short,2,2,2,1,event_attendees events
+q250,rel-event,full,2,3,3,1,event_attendees event_interest events
+q250,rel-event,short,2,2,2,1,event_attendees events
+q251,rel-event,full,2,3,3,1,event_attendees event_interest events
+q251,rel-event,short,2,2,2,1,event_attendees events
+q252,rel-event,full,2,3,3,1,event_attendees event_interest events
+q252,rel-event,short,2,2,2,1,event_attendees events
+q253,rel-event,full,2,3,3,1,event_attendees event_interest events
+q253,rel-event,short,2,2,2,1,event_attendees events
+q254,rel-event,full,2,3,3,1,event_attendees event_interest events
+q254,rel-event,short,2,2,2,1,event_attendees events
+q255,rel-event,full,2,3,3,1,event_attendees event_interest events
+q255,rel-event,short,2,2,2,1,event_attendees events
+q256,rel-event,full,2,3,3,1,event_attendees event_interest events
+q256,rel-event,short,2,2,2,1,event_attendees events
+q257,rel-event,full,2,3,3,1,event_attendees event_interest events
+q257,rel-event,short,2,2,2,1,event_attendees events
+q258,rel-event,full,2,3,3,1,event_attendees event_interest events
+q258,rel-event,short,2,2,2,1,event_attendees events
+q259,rel-event,full,2,3,3,1,event_attendees event_interest events
+q259,rel-event,short,2,2,2,1,event_attendees events
+q260,rel-event,full,2,3,3,1,event_attendees event_interest events
+q260,rel-event,short,2,2,2,1,event_attendees events
+q261,rel-event,full,2,3,3,1,event_attendees event_interest events
+q261,rel-event,short,2,2,2,1,event_attendees events
+q262,rel-event,full,2,3,3,1,event_attendees event_interest events
+q262,rel-event,short,2,2,2,1,event_attendees events
+q263,rel-event,full,2,3,3,1,event_attendees event_interest events
+q263,rel-event,short,2,2,2,1,event_attendees events
+q264,rel-event,full,2,3,3,1,event_attendees event_interest events
+q264,rel-event,short,2,2,2,1,event_attendees events
+q265,rel-event,full,2,3,3,1,event_attendees event_interest events
+q265,rel-event,short,2,2,2,1,event_attendees events
+q266,rel-event,full,2,3,3,1,event_attendees event_interest events
+q266,rel-event,short,2,2,2,1,event_attendees events
+q267,rel-event,full,2,3,3,1,event_attendees event_interest events
+q267,rel-event,short,2,2,2,1,event_attendees events
+q268,rel-event,full,2,3,3,1,event_attendees event_interest events
+q268,rel-event,short,2,2,2,1,event_attendees events
+q269,rel-event,full,2,3,3,1,event_attendees event_interest events
+q269,rel-event,short,2,2,2,1,event_attendees events
+q270,rel-event,full,2,3,3,1,event_attendees event_interest events
+q270,rel-event,short,2,2,2,1,event_attendees events
+q271,rel-event,full,2,3,3,1,event_attendees event_interest events
+q271,rel-event,short,2,2,2,1,event_attendees events
+q272,rel-event,full,2,3,3,1,event_attendees event_interest events
+q272,rel-event,short,2,2,2,1,event_attendees events
+q273,rel-event,full,2,3,3,1,event_attendees event_interest events
+q273,rel-event,short,2,2,2,1,event_attendees events
+q274,rel-event,full,2,3,3,1,event_attendees event_interest events
+q274,rel-event,short,2,2,2,1,event_attendees events
+q275,rel-event,full,2,3,3,1,event_attendees event_interest events
+q275,rel-event,short,2,2,2,1,event_attendees events
+q276,rel-event,full,2,3,3,1,event_attendees event_interest events
+q276,rel-event,short,2,2,2,1,event_attendees events
+q277,rel-event,full,2,3,3,1,event_attendees event_interest events
+q277,rel-event,short,2,2,2,1,event_attendees events
+q278,rel-event,full,2,3,3,1,event_attendees event_interest events
+q278,rel-event,short,2,2,2,1,event_attendees events
+q095,rel-hm,full,2,4,4,1,articles customers product_taxonomy transactions
+q095,rel-hm,short,2,2,2,1,customers transactions
+q096,rel-hm,full,2,4,4,1,articles customers product_taxonomy transactions
+q096,rel-hm,short,2,2,2,1,customers transactions
+q097,rel-hm,full,2,4,4,1,articles customers product_taxonomy transactions
+q097,rel-hm,short,2,2,2,1,customers transactions
+q098,rel-hm,full,2,4,4,1,articles customers product_taxonomy transactions
+q098,rel-hm,short,2,2,2,1,customers transactions
+q099,rel-hm,full,4,4,4,1,articles customers product_taxonomy transactions
+q099,rel-hm,short,4,4,4,1,articles customers product_taxonomy transactions
+q100,rel-hm,full,4,4,4,1,articles customers merchandising transactions
+q100,rel-hm,short,4,4,4,1,articles customers merchandising transactions
+q101,rel-hm,full,4,4,4,1,appearance articles customers transactions
+q101,rel-hm,short,4,4,4,1,appearance articles customers transactions
+q102,rel-hm,full,4,4,4,1,articles customers product_taxonomy transactions
+q102,rel-hm,short,4,4,4,1,articles customers product_taxonomy transactions
+q103,rel-hm,full,4,4,4,1,articles customers merchandising transactions
+q103,rel-hm,short,4,4,4,1,articles customers merchandising transactions
+q104,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q104,rel-hm,short,3,3,3,1,appearance articles transactions
+q105,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q105,rel-hm,short,3,3,3,1,appearance articles transactions
+q106,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q106,rel-hm,short,3,3,3,1,appearance articles transactions
+q107,rel-hm,full,3,4,4,1,articles customers merchandising transactions
+q107,rel-hm,short,3,3,3,1,articles merchandising transactions
+q108,rel-hm,full,3,4,4,1,articles customers merchandising transactions
+q108,rel-hm,short,3,3,3,1,articles merchandising transactions
+q109,rel-hm,full,3,4,4,1,articles customers product_taxonomy transactions
+q109,rel-hm,short,3,3,3,1,articles product_taxonomy transactions
+q110,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q110,rel-hm,short,3,3,3,1,appearance articles transactions
+q111,rel-hm,full,2,2,2,1,customers transactions
+q111,rel-hm,short,2,2,2,1,customers transactions
+q112,rel-hm,full,2,2,2,1,customers transactions
+q112,rel-hm,short,2,2,2,1,customers transactions
+q113,rel-hm,full,2,2,2,1,customers transactions
+q113,rel-hm,short,2,2,2,1,customers transactions
+q114,rel-hm,full,3,4,4,1,articles customers merchandising transactions
+q114,rel-hm,short,3,3,3,1,articles merchandising transactions
+q115,rel-hm,full,3,4,4,1,articles customers merchandising transactions
+q115,rel-hm,short,3,3,3,1,articles merchandising transactions
+q116,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q116,rel-hm,short,3,3,3,1,appearance articles transactions
+q117,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q117,rel-hm,short,3,3,3,1,appearance articles transactions
+q118,rel-hm,full,2,2,2,1,customers transactions
+q118,rel-hm,short,2,2,2,1,customers transactions
+q119,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q119,rel-hm,short,3,3,3,1,appearance articles transactions
+q120,rel-hm,full,2,2,2,1,customers transactions
+q120,rel-hm,short,2,2,2,1,customers transactions
+q121,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q121,rel-hm,short,3,3,3,1,appearance articles transactions
+q318,rel-hm,full,2,2,2,1,customers transactions
+q318,rel-hm,short,2,2,2,1,customers transactions
+q319,rel-hm,full,3,4,4,1,articles customers merchandising transactions
+q319,rel-hm,short,3,3,3,1,articles merchandising transactions
+q320,rel-hm,full,3,4,4,1,articles customers product_taxonomy transactions
+q320,rel-hm,short,3,3,3,1,articles product_taxonomy transactions
+q321,rel-hm,full,4,4,4,1,appearance articles customers transactions
+q321,rel-hm,short,4,4,4,1,appearance articles customers transactions
+q322,rel-hm,full,2,2,2,1,customers transactions
+q322,rel-hm,short,2,2,2,1,customers transactions
+q323,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q323,rel-hm,short,3,3,3,1,appearance articles transactions
+q324,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q324,rel-hm,short,3,3,3,1,appearance articles transactions
+q325,rel-hm,full,2,2,2,1,customers transactions
+q325,rel-hm,short,2,2,2,1,customers transactions
+q326,rel-hm,full,3,4,4,1,articles customers product_taxonomy transactions
+q326,rel-hm,short,3,3,3,1,articles product_taxonomy transactions
+q327,rel-hm,full,2,2,2,1,customers transactions
+q327,rel-hm,short,2,2,2,1,customers transactions
+q328,rel-hm,full,3,4,4,1,articles customers merchandising transactions
+q328,rel-hm,short,3,3,3,1,articles merchandising transactions
+q329,rel-hm,full,3,4,4,1,articles customers product_taxonomy transactions
+q329,rel-hm,short,3,3,3,1,articles product_taxonomy transactions
+q330,rel-hm,full,3,4,4,1,articles customers product_taxonomy transactions
+q330,rel-hm,short,3,3,3,1,articles product_taxonomy transactions
+q331,rel-hm,full,4,4,4,1,articles customers merchandising transactions
+q331,rel-hm,short,4,4,4,1,articles customers merchandising transactions
+q332,rel-hm,full,2,2,2,1,customers transactions
+q332,rel-hm,short,2,2,2,1,customers transactions
+q333,rel-hm,full,4,4,4,1,articles customers merchandising transactions
+q333,rel-hm,short,4,4,4,1,articles customers merchandising transactions
+q334,rel-hm,full,2,2,2,1,customers transactions
+q334,rel-hm,short,2,2,2,1,customers transactions
+q335,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q335,rel-hm,short,3,3,3,1,appearance articles transactions
+q336,rel-hm,full,3,4,4,1,articles customers merchandising transactions
+q336,rel-hm,short,3,3,3,1,articles merchandising transactions
+q337,rel-hm,full,2,2,2,1,customers transactions
+q337,rel-hm,short,2,2,2,1,customers transactions
+q338,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q338,rel-hm,short,3,3,3,1,appearance articles transactions
+q339,rel-hm,full,3,4,4,1,articles customers product_taxonomy transactions
+q339,rel-hm,short,3,3,3,1,articles product_taxonomy transactions
+q340,rel-hm,full,2,2,2,1,customers transactions
+q340,rel-hm,short,2,2,2,1,customers transactions
+q341,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q341,rel-hm,short,3,3,3,1,appearance articles transactions
+q342,rel-hm,full,3,4,4,1,articles customers merchandising transactions
+q342,rel-hm,short,3,3,3,1,articles merchandising transactions
+q343,rel-hm,full,3,4,4,1,articles customers merchandising transactions
+q343,rel-hm,short,3,3,3,1,articles merchandising transactions
+q344,rel-hm,full,3,4,4,1,articles customers merchandising transactions
+q344,rel-hm,short,3,3,3,1,articles merchandising transactions
+q345,rel-hm,full,2,2,2,1,customers transactions
+q345,rel-hm,short,2,2,2,1,customers transactions
+q346,rel-hm,full,2,2,2,1,customers transactions
+q346,rel-hm,short,2,2,2,1,customers transactions
+q347,rel-hm,full,2,2,2,1,customers transactions
+q347,rel-hm,short,2,2,2,1,customers transactions
+q348,rel-hm,full,2,2,2,1,customers transactions
+q348,rel-hm,short,2,2,2,1,customers transactions
+q349,rel-hm,full,2,2,2,1,customers transactions
+q349,rel-hm,short,2,2,2,1,customers transactions
+q350,rel-hm,full,3,4,4,1,appearance articles customers transactions
+q350,rel-hm,short,3,3,3,1,appearance articles transactions
+q351,rel-hm,full,3,4,4,1,articles customers merchandising transactions
+q351,rel-hm,short,3,3,3,1,articles merchandising transactions
+q352,rel-hm,full,3,4,4,1,articles customers product_taxonomy transactions
+q352,rel-hm,short,3,3,3,1,articles product_taxonomy transactions
+q353,rel-hm,full,3,4,4,1,articles customers product_taxonomy transactions
+q353,rel-hm,short,3,3,3,1,articles product_taxonomy transactions
+q354,rel-hm,full,2,2,2,1,customers transactions
+q354,rel-hm,short,2,2,2,1,customers transactions
+q355,rel-hm,full,3,4,4,1,articles customers merchandising transactions
+q355,rel-hm,short,3,3,3,1,articles merchandising transactions
+q356,rel-hm,full,3,4,4,1,articles customers product_taxonomy transactions
+q356,rel-hm,short,3,3,3,1,articles product_taxonomy transactions
+q067,rel-f1,full,3,4,4,1,constructors drivers races results
+q067,rel-f1,short,3,3,3,1,drivers races results
+q068,rel-f1,full,3,4,4,1,constructors drivers races results
+q068,rel-f1,short,3,3,3,1,drivers races results
+q069,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q069,rel-f1,short,4,4,4,1,drivers qualifying races results
+q070,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q070,rel-f1,short,4,4,4,1,constructors qualifying races results
+q071,rel-f1,full,3,4,4,1,constructors drivers races results
+q071,rel-f1,short,3,3,3,1,constructors races results
+q072,rel-f1,full,3,4,4,1,constructors drivers races results
+q072,rel-f1,short,3,3,3,1,constructors races results
+q073,rel-f1,full,3,4,4,1,constructors drivers races results
+q073,rel-f1,short,3,3,3,1,constructors races results
+q074,rel-f1,full,3,4,4,1,constructors drivers races results
+q074,rel-f1,short,3,3,3,1,constructors races results
+q075,rel-f1,full,3,4,4,1,constructors drivers races results
+q075,rel-f1,short,3,3,3,1,constructors races results
+q076,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q076,rel-f1,short,4,4,4,1,constructors qualifying races results
+q077,rel-f1,full,3,4,4,1,constructors drivers races results
+q077,rel-f1,short,3,3,3,1,constructors races results
+q078,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q078,rel-f1,short,4,4,4,1,constructors qualifying races results
+q079,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q079,rel-f1,short,4,4,4,1,constructors qualifying races results
+q080,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q080,rel-f1,short,4,4,4,1,constructors qualifying races results
+q081,rel-f1,full,3,4,4,1,constructors drivers races results
+q081,rel-f1,short,3,3,3,1,constructors races results
+q082,rel-f1,full,3,4,4,1,constructors drivers races results
+q082,rel-f1,short,3,3,3,1,constructors races results
+q083,rel-f1,full,3,4,4,1,constructors drivers races results
+q083,rel-f1,short,3,3,3,1,constructors races results
+q084,rel-f1,full,3,4,4,1,constructors drivers races results
+q084,rel-f1,short,3,3,3,1,constructors races results
+q085,rel-f1,full,3,4,4,1,constructors drivers races results
+q085,rel-f1,short,3,3,3,1,constructors races results
+q086,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q086,rel-f1,short,4,4,4,1,constructors qualifying races results
+q087,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q087,rel-f1,short,4,4,4,1,constructors qualifying races results
+q088,rel-f1,full,3,4,4,1,constructors drivers races results
+q088,rel-f1,short,3,3,3,1,constructors races results
+q089,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q089,rel-f1,short,4,4,4,1,constructors qualifying races results
+q090,rel-f1,full,3,4,4,1,constructors drivers races results
+q090,rel-f1,short,3,3,3,1,constructors races results
+q091,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q091,rel-f1,short,4,4,4,1,constructors qualifying races results
+q092,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q092,rel-f1,short,4,4,4,1,constructors qualifying races results
+q093,rel-f1,full,3,4,4,1,constructors drivers races results
+q093,rel-f1,short,3,3,3,1,constructors races results
+q094,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q094,rel-f1,short,4,4,4,1,constructors qualifying races results
+q279,rel-f1,full,3,4,4,1,constructors drivers races results
+q279,rel-f1,short,3,3,3,1,constructors races results
+q280,rel-f1,full,3,4,4,1,constructors drivers races results
+q280,rel-f1,short,3,3,3,1,constructors races results
+q281,rel-f1,full,3,4,4,1,constructors drivers races results
+q281,rel-f1,short,3,3,3,1,constructors races results
+q282,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q282,rel-f1,short,4,4,4,1,constructors qualifying races results
+q283,rel-f1,full,3,4,4,1,constructors drivers races results
+q283,rel-f1,short,3,3,3,1,constructors races results
+q284,rel-f1,full,3,4,4,1,constructors drivers races results
+q284,rel-f1,short,3,3,3,1,constructors races results
+q285,rel-f1,full,3,5,5,1,constructors drivers qualifying races results
+q285,rel-f1,short,3,3,3,1,constructors qualifying races
+q286,rel-f1,full,3,5,5,1,constructors drivers qualifying races results
+q286,rel-f1,short,3,3,3,1,constructors qualifying races
+q287,rel-f1,full,3,4,4,1,constructors drivers races results
+q287,rel-f1,short,3,3,3,1,constructors races results
+q288,rel-f1,full,3,4,4,1,constructors drivers races results
+q288,rel-f1,short,3,3,3,1,constructors races results
+q289,rel-f1,full,3,4,4,1,constructors drivers races results
+q289,rel-f1,short,3,3,3,1,constructors races results
+q290,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q290,rel-f1,short,4,4,4,1,constructors qualifying races results
+q291,rel-f1,full,3,4,4,1,constructors drivers races results
+q291,rel-f1,short,3,3,3,1,constructors races results
+q292,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q292,rel-f1,short,4,4,4,1,constructors qualifying races results
+q293,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q293,rel-f1,short,4,4,4,1,constructors qualifying races results
+q294,rel-f1,full,3,4,4,1,constructors drivers races results
+q294,rel-f1,short,3,3,3,1,constructors races results
+q295,rel-f1,full,3,4,4,1,constructors drivers races results
+q295,rel-f1,short,3,3,3,1,constructors races results
+q296,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q296,rel-f1,short,4,4,4,1,constructors qualifying races results
+q297,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q297,rel-f1,short,4,4,4,1,constructors qualifying races results
+q298,rel-f1,full,3,4,4,1,constructors drivers races results
+q298,rel-f1,short,3,3,3,1,constructors races results
+q299,rel-f1,full,3,4,4,1,constructors drivers races results
+q299,rel-f1,short,3,3,3,1,constructors races results
+q300,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q300,rel-f1,short,4,4,4,1,constructors qualifying races results
+q301,rel-f1,full,3,4,4,1,constructors drivers races results
+q301,rel-f1,short,3,3,3,1,constructors races results
+q302,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q302,rel-f1,short,4,4,4,1,constructors qualifying races results
+q303,rel-f1,full,3,4,4,1,constructors drivers races results
+q303,rel-f1,short,3,3,3,1,constructors races results
+q304,rel-f1,full,3,4,4,1,constructors drivers races results
+q304,rel-f1,short,3,3,3,1,constructors races results
+q305,rel-f1,full,3,4,4,1,constructors drivers races results
+q305,rel-f1,short,3,3,3,1,constructors races results
+q306,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q306,rel-f1,short,4,4,4,1,constructors qualifying races results
+q307,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q307,rel-f1,short,4,4,4,1,constructors qualifying races results
+q308,rel-f1,full,3,4,4,1,constructors drivers races results
+q308,rel-f1,short,3,3,3,1,constructors races results
+q309,rel-f1,full,3,4,4,1,constructors drivers races results
+q309,rel-f1,short,3,3,3,1,constructors races results
+q310,rel-f1,full,3,4,4,1,constructors drivers races results
+q310,rel-f1,short,3,3,3,1,constructors races results
+q311,rel-f1,full,3,4,4,1,constructors drivers races results
+q311,rel-f1,short,3,3,3,1,constructors races results
+q312,rel-f1,full,3,4,4,1,constructors drivers races results
+q312,rel-f1,short,3,3,3,1,constructors races results
+q313,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q313,rel-f1,short,4,4,4,1,constructors qualifying races results
+q314,rel-f1,full,3,4,4,1,constructors drivers races results
+q314,rel-f1,short,3,3,3,1,constructors races results
+q315,rel-f1,full,3,4,4,1,constructors drivers races results
+q315,rel-f1,short,3,3,3,1,constructors races results
+q316,rel-f1,full,3,4,4,1,constructors drivers races results
+q316,rel-f1,short,3,3,3,1,constructors races results
+q317,rel-f1,full,4,5,5,1,constructors drivers qualifying races results
+q317,rel-f1,short,4,4,4,1,constructors qualifying races results
+q122,rel-stack,full,2,2,2,1,answers questions
+q122,rel-stack,short,2,2,2,1,answers questions
+q123,rel-stack,full,2,3,2,1,questions votes
+q123,rel-stack,short,2,2,2,1,questions votes
+q124,rel-stack,full,2,2,2,1,answers questions
+q124,rel-stack,short,2,2,2,1,answers questions
+q125,rel-stack,full,2,2,2,1,answers questions
+q125,rel-stack,short,2,2,2,1,answers questions
+q126,rel-stack,full,2,2,2,1,answers questions
+q126,rel-stack,short,2,2,2,1,answers questions
+q127,rel-stack,full,2,2,2,1,answers questions
+q127,rel-stack,short,2,2,2,1,answers questions
+q128,rel-stack,full,2,2,2,1,answers questions
+q128,rel-stack,short,2,2,2,1,answers questions
+q129,rel-stack,full,2,2,2,1,answers questions
+q129,rel-stack,short,2,2,2,1,answers questions
+q130,rel-stack,full,2,2,2,1,answers questions
+q130,rel-stack,short,2,2,2,1,answers questions
+q131,rel-stack,full,2,3,2,1,comments questions
+q131,rel-stack,short,2,2,2,1,comments questions
+q132,rel-stack,full,2,2,2,1,answers questions
+q132,rel-stack,short,2,2,2,1,answers questions
+q133,rel-stack,full,2,3,2,1,questions votes
+q133,rel-stack,short,2,2,2,1,questions votes
+q134,rel-stack,full,2,2,2,1,answers questions
+q134,rel-stack,short,2,2,2,1,answers questions
+q135,rel-stack,full,2,3,2,1,comments questions
+q135,rel-stack,short,2,2,2,1,comments questions
+q136,rel-stack,full,2,3,2,1,questions votes
+q136,rel-stack,short,2,2,2,1,questions votes
+q137,rel-stack,full,2,3,2,1,questions votes
+q137,rel-stack,short,2,2,2,1,questions votes
+q138,rel-stack,full,2,2,2,1,answers questions
+q138,rel-stack,short,2,2,2,1,answers questions
+q139,rel-stack,full,2,3,2,1,comments questions
+q139,rel-stack,short,2,2,2,1,comments questions
+q140,rel-stack,full,2,3,2,1,comments questions
+q140,rel-stack,short,2,2,2,1,comments questions
+q141,rel-stack,full,2,3,2,1,questions votes
+q141,rel-stack,short,2,2,2,1,questions votes
+q142,rel-stack,full,2,3,2,1,questions votes
+q142,rel-stack,short,2,2,2,1,questions votes
+q143,rel-stack,full,2,2,2,1,answers questions
+q143,rel-stack,short,2,2,2,1,answers questions
+q357,rel-stack,full,2,3,3,1,answers questions votes
+q357,rel-stack,short,2,2,2,1,questions votes
+q358,rel-stack,full,2,3,3,1,answers questions votes
+q358,rel-stack,short,2,2,2,1,questions votes
+q359,rel-stack,full,2,3,3,1,answers comments questions
+q359,rel-stack,short,2,2,2,1,comments questions
+q360,rel-stack,full,2,3,3,1,answers questions votes
+q360,rel-stack,short,2,2,2,1,questions votes
+q361,rel-stack,full,2,3,3,1,answers comments questions
+q361,rel-stack,short,2,2,2,1,comments questions
+q362,rel-stack,full,2,2,2,1,answers questions
+q362,rel-stack,short,2,2,2,1,answers questions
+q363,rel-stack,full,2,3,2,1,questions votes
+q363,rel-stack,short,2,2,2,1,questions votes
+q364,rel-stack,full,2,2,2,1,answers questions
+q364,rel-stack,short,2,2,2,1,answers questions
+c365,rel-stack,full,2,2,2,1,answers questions
+c365,rel-stack,short,2,2,2,1,answers questions
+c366,rel-stack,full,3,3,3,1,answers questions votes
+c366,rel-stack,short,3,3,3,1,answers questions votes
+c367,rel-stack,full,2,2,2,1,comments questions
+c367,rel-stack,short,2,2,2,1,comments questions
+c368,rel-stack,full,3,3,3,1,answers questions votes
+c368,rel-stack,short,3,3,3,1,answers questions votes
+q369,rel-stack,full,3,3,3,1,answers questions votes
+q369,rel-stack,short,3,3,3,1,answers questions votes
+q370,rel-stack,full,2,2,2,1,answers questions
+q370,rel-stack,short,2,2,2,1,answers questions
+q371,rel-stack,full,2,2,2,1,answers questions
+q371,rel-stack,short,2,2,2,1,answers questions
+q372,rel-stack,full,3,3,3,1,answers comments questions
+q372,rel-stack,short,3,3,3,1,answers comments questions
+q373,rel-stack,full,3,3,3,1,answers questions votes
+q373,rel-stack,short,3,3,3,1,answers questions votes
+q374,rel-stack,full,3,3,3,1,answers comments questions
+q374,rel-stack,short,3,3,3,1,answers comments questions
+q375,rel-stack,full,2,2,2,1,answers questions
+q375,rel-stack,short,2,2,2,1,answers questions
+q376,rel-stack,full,2,3,3,1,answers questions votes
+q376,rel-stack,short,2,2,2,1,questions votes
+q377,rel-stack,full,2,3,3,1,answers comments questions
+q377,rel-stack,short,2,2,2,1,comments questions
+q378,rel-stack,full,3,3,3,1,answers questions votes
+q378,rel-stack,short,3,3,3,1,answers questions votes
+q379,rel-stack,full,2,2,2,1,answers questions
+q379,rel-stack,short,2,2,2,1,answers questions
+q380,rel-stack,full,3,3,3,1,answers comments questions
+q380,rel-stack,short,3,3,3,1,answers comments questions
+q381,rel-stack,full,3,3,3,1,answers comments questions
+q381,rel-stack,short,3,3,3,1,answers comments questions
+q382,rel-stack,full,3,3,3,1,answers comments questions
+q382,rel-stack,short,3,3,3,1,answers comments questions
+q383,rel-stack,full,3,3,3,1,answers questions votes
+q383,rel-stack,short,3,3,3,1,answers questions votes
+q384,rel-stack,full,2,3,3,1,answers comments questions
+q384,rel-stack,short,2,2,2,1,comments questions
+q385,rel-stack,full,2,2,2,1,answers questions
+q385,rel-stack,short,2,2,2,1,answers questions
+q386,rel-stack,full,2,3,3,1,answers questions votes
+q386,rel-stack,short,2,2,2,1,questions votes
+q387,rel-stack,full,2,3,3,1,answers comments questions
+q387,rel-stack,short,2,2,2,1,comments questions
+q388,rel-stack,full,2,3,3,1,answers questions votes
+q388,rel-stack,short,2,2,2,1,questions votes
+q389,rel-stack,full,2,2,2,1,answers questions
+q389,rel-stack,short,2,2,2,1,answers questions
+q390,rel-stack,full,2,2,2,1,answers questions
+q390,rel-stack,short,2,2,2,1,answers questions
+q391,rel-stack,full,2,3,3,1,answers comments questions
+q391,rel-stack,short,2,2,2,1,comments questions
+q392,rel-stack,full,2,3,3,1,answers comments questions
+q392,rel-stack,short,2,2,2,1,comments questions
+q393,rel-stack,full,2,3,3,1,answers comments questions
+q393,rel-stack,short,2,2,2,1,comments questions
+q394,rel-stack,full,2,3,3,1,answers questions votes
+q394,rel-stack,short,2,2,2,1,questions votes
+q395,rel-stack,full,2,2,2,1,answers questions
+q395,rel-stack,short,2,2,2,1,answers questions
+q396,rel-stack,full,2,2,2,1,answers questions
+q396,rel-stack,short,2,2,2,1,answers questions
+q397,rel-stack,full,2,2,2,1,answers questions
+q397,rel-stack,short,2,2,2,1,answers questions
+q398,rel-stack,full,2,3,3,1,answers comments questions
+q398,rel-stack,short,2,2,2,1,comments questions
+q399,rel-stack,full,2,2,2,1,answers questions
+q399,rel-stack,short,2,2,2,1,answers questions
+q400,rel-stack,full,2,3,3,1,answers comments questions
+q400,rel-stack,short,2,2,2,1,comments questions

@@ -1,0 +1,39 @@
+\section{Sufficiency for the published interpretation}
+\label{app:least}
+\paragraph{Input domain.}
+Fix a request including its parse, its data contract and the version of the record interpreter. Each table is a finite bag over the published types. Use integers in the specified range, finite binary64 measurements, text, dates and local datetimes. Identify the two signed zeros. Normalize zeros and sort the typed tuples of each table lexicographically, retaining repetitions. We consider instances on which the full computation finishes with a finite well-formed response accepted against itself, ignoring physical resource bounds. Membership in this domain does not depend on a candidate selection, agreement on projections or a submitted answer. We make no claim of equivalent floating-point evaluation for every possible SQL implementation.
+
+The full interpreter is \key{coverage.oracle} for the seven replacements, and the record reader in \key{t4.rational}, including inherited operations, for the other 393 requests. For the documentation task, first restrict results or purchases to the explicitly eligible records and restrict qualifying entries with their corresponding results. Complete-data interpretations use the original inclusion constraints.
+
+\paragraph{Criterion.}
+Let $R(D)$ denote this full output. If $D|_S=D'|_S$ implies $R(D)=R(D')$ throughout the domain, define a function on the range of the projection by returning the common output of all extensions. It suffices since $R(D)\in A(D)$. There is no need to infer the missing tuples. Conversely, for a witness for $t$ every $S$ omitting $t$ gives identical visible data on the pair. A response based on these data cannot belong to both answer sets. The same holds for an almost surely correct randomized rule. Combining these two arguments proves leastness. In particular we do not infer the upper bound from a search that failed to find more witnesses.
+
+\paragraph{What can affect the result?}
+For the seven replacements a parent event or forum question contributes one unit when the specified predicates on its logs hold. They concern counts of responses or invitations, existence of a positive entry or counts and existence of answers, votes and comments. The selected parent and predicate logs fix these counts and parent attributes. Other indexes built in the full computation do not enter the decision.
+
+For the remaining requests the record reader uses day and group. The displayed entity defines the group for entity consistency. Other tasks group by segment and the cohort calculation additionally distinguishes entity keys within a group. The response can depend on measurement values except in coverage counts and pure shifts in event rate. Event flags, including their missingness, are inputs to event contrast, rate shift, window response, sensitivity regression, lagged cross-correlation and lagged predictor regression. A tuple can contain both a mean and an event rate even when only one enters the filters, comparisons, tie breaks and returned fields. We check these uses in the paired, contrast, month, temporal and association calculations. The special exact-arithmetic rolling implementation for racing reads dates, team names and results. We spell out which relations determine these quantities below.
+
+\paragraph{Machines and buildings.}
+Ordered readings and the corresponding directories determine the device-days, segments and means. For buildings apply the requested cleaned meter filter. An event request additionally uses all three machine logs for a union of incident days, or the weather log for a site-day flag. Unknown weather affects the event denominator. It does not remove a building-day from the reading sequence. Equality of the selected bags implies identical traversal of readings even if an omitted log changes.
+
+\paragraph{Meetups and forum.}
+Enumerate the parent events or questions once. Attendance counts for meetups and counts from the indicated post log for the forum supply measurements when required. Interest and answer records respectively determine event flags. Take the union of the required logs. In particular, one answer log may suffice for both quantities. No log multiplies the number of parent records.
+
+\paragraph{Retail.}
+Purchases determine dates, prices, channel and customer keys. The customer table supplies status for the relevant display and channel groupings, and newsletter frequency for events. Grouping by product, index or colour uses the article table and the corresponding unique dictionary. When eligibility requires membership in an unguaranteed directory, check it on the key in the purchase. This preserves the same ordered subsequence even in the four customer-entity requests where article membership matters but no article attribute is displayed. The channel-only rule omits that check entirely.
+
+\paragraph{Racing.}
+Results give race, driver and team IDs, laps, positions and points. Races supply dates. The requested display uses either drivers or constructors. Position gain additionally uses qualifying on the full three-key match. Two coverage requests (q285 and q286) count position-gain observations. The contract guarantees exactly one result per qualifying entry and at most one qualifying entry per result. A retained pair thus corresponds to one qualifying entry with the same race, driver and team keys. All membership checks can be applied to those keys. Month and constructor group follow from races and constructors. The number of pairs and all count-based decisions are independent of position values and traversal order. Results can therefore be omitted for these two requests. This reasoning fails without the inclusion guarantee.
+
+\paragraph{Putting the bounds together.}
+The listed observations fix every input consumed downstream for the given operation. This proves the criterion on the previous domain. The concrete witness check uses the same canonical full reader. It groups identical off-table inputs, tests compatibility under the published tolerances and records a separating pair for each membership. Every complete-coverage pair stays legal when one coverage constraint is relaxed. Newly required tables use additional one-deletion pairs. The cross-release racing comparison is separate since the qualifying guarantee need not hold there.
+
+\paragraph{What the evaluator verifies.}
+Each of the 400 core requests and $2\cdot133$ guarantee assignments has a machine-readable card. It records the parsed operation, eligibility, consumed columns and roles, a justification for omitting each remaining table, and locators for the databases witnessing every inclusion. The access check recovers the targets from the cards and compares them with the evaluator. It checks both programs and the record computations on 18,860 core and 6,384 policy cases. A card is an auditable description of the argument. Finite checks cannot prove its sufficiency on every admissible input.
+
+\paragraph{A check on composition.}
+Let $B$ be any proposed complete-coverage set. Under the two direct declarations the additions $A_0,A_1$ in Eq.~\ref{eq:membership} are disjoint, since at most one directory lacks a guarantee in each. Then
+\[
+(B\cup A_0)\cap(B\cup A_1)=B.
+\]
+Consequently the two proposed sets both equal their targets exactly when $B=K$, provided the additions are read correctly. The converse follows by substitution. This still holds when the two targets coincide. We check the equivalence on all 6,368 combinations of request and table subset. In particular, the perfect calendar reader can isolate errors in the proposed set, but it cannot provide a second independent measurement of retrieval.

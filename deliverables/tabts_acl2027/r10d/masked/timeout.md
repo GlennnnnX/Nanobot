@@ -1,0 +1,3 @@
+# Historical replay wall clock
+
+The primary 8011 and 8017 batches were completed with a 180 s process cap. We observed batch exit counts but have not computed any masked answer scores. During the auxiliary 6841 replay one process on the machine data exceeded 180 seconds when other local jobs were active. No source-level results for 6841 were saved. The original log and hashes of all primary responses are preserved. Resume 6841 from the start with a 600 s cap, recording any further timeout as a failed batch with no answers. Use the exact same inputs and same six original programs. The cap change affects only the historical check. Do not replace primary results, exclude failed batches or report time comparisons.

@@ -1,0 +1,84 @@
+\section{Constructing and auditing the benchmark}
+\label{app:build}
+\input{dexample}
+
+\paragraph{The two requests in Figure~\ref{fig:pair}.}
+Their common observation interval is 2015. For the first request (q001) the first period ends before July 1 and the second begins on that date. Each included machine needs at least 20 daily readings in each period. The analyst returns the machine ID and model, the two counts, the two means and the absolute change, for every machine attaining the minimum. The second request (q003) partitions the year on April 1, groups the machine-days by model, and applies the same threshold to each model's record counts. It requests the model, counts, event shares and signed difference for every maximum in magnitude. The input for the illustration uses population 5813, starting with version zero of each table. Neither question specifies a method of joining the tables.
+
+\paragraph{Where the tasks came from.}
+The analytical specifications and original source assignments predate the present study. They were organized by source and repeated operation. We adapted the requests to the available columns of the six schemas, checked the filters against their implementations, added explicit units and output formats and retained the thresholds in the task descriptions. We used AI assistance for drafting and checking. These are constructed requests for reproducible analysis. We have no record of independent human judgments of their naturalness. In the seven replacements an eligible parent contributes to coverage even with no qualifying child row. This forces the series to reflect both the parent table and a second log. The original single-table tasks are diagnostic controls. The resulting multi-table proportion is a design choice.
+
+\paragraph{Constructing alternatives.}
+Each population provides a closed collection of relation versions. Cross-version key and multiplicity checks precede scoring. For example, machines referenced in the logs are valid for both directories and a qualifying entry in a race has a matching result. The first generator provides ten populations (seeds 11, 29, 47, 83, 109, 20271, 20284, 20311, 20333 and 20369). A second implementation generates irregular observations and independently varies entity assignments and activity (5113, 5209 and 5279). We reuse table choices identified during development, making the initial contrasts favorable to the candidate sets. The follow-up enumerates combinations of retained versions and allows targeted edits, such as thinning an attendance log or changing a display name. Unchanged answers stay in the audit. A witness establishes possibility even when that event is rare.
+
+\paragraph{Computing with fewer inputs.}
+Consider a retail request grouped by channel and customer status. The author can join in an article dimension even when it is never used downstream. Given a total many-to-one foreign key, completing that dimension with a placeholder per article cannot change the number of purchases. The restricted Python computation can use that completion. On the pressure task, an empty log suffices for each omitted log. In racing, a request for coverage of qualifying entries with results can exploit the guarantee of one result for every qualifying entry. A relation required only for displaying a driver's name still counts. These arguments depend on the data contract. An archive of races with missing results would require a new check.
+
+For every stored input, a second SQL statement runs in a view of just the proposed relations. We also run a Python reader on both the original and completed data. The two languages share specifications, input construction and evaluation. The explicit computation matters because on the first panel the projected inputs are all distinct for each question. Even a memorized map could therefore meet the finite sufficiency check. The complete products additionally exercise omitted tables, including 722 question--table combinations outside the proposed sets.
+
+\paragraph{Independent enumeration of inputs.}
+The complete products use the second generator at 5813, 5923 and 6011. For each question the enumerator executes full SQL under both insertion orders for all $2^m$ assignments, where $3\le m\le 6$. From the resulting rows we test each possible subset by grouping on its visible inputs, then compare the smallest sufficient sets with the one-coordinate witnesses. We also pool the three populations, grouping by the actual contents of each selected table. This can reveal collisions across populations. On the complete products we distinguish different numbers from incompatible answers. For example, the two printed slopes 0.0027 and 0.0028 can admit a shared boundary value.
+
+\paragraph{Checks that caught errors.}
+A prior implementation gave different answers in 14 evaluations when we reversed the order of weather observations. The readings 7.90, 4.22, 5.78 and 2.10 average exactly 5, a threshold for defining an event. We use decimal summation and compare the sum against the threshold times the count. We reran the affected checks after the correction. For q246 a phrase about absence of interest contradicted a rule excluding only positive entries. With the practice data, absence of any row retains 1,045 events and absence of a positive row retains 1,787. We made the latter explicit. For q351 the historical fit excludes the whole month of March 2020. The mid-month cutoff in three other requests instead acts on transactions. The controller includes tests for missing months, inclusive thresholds, ties and malformed responses.
+
+\paragraph{Administration.}
+In the selection task a solver receives the request and public schema. In the answer task it also receives the appropriate tables and reporting contract. The controller keeps the mapping from requests to tests, the references, proposed subsets, outcomes and filenames private during an evaluation. It records the unedited reply. Duplicate JSON keys, repeated row keys, nonfinite values, unknown tables or extraneous output fields are invalid. Invalid outputs and abstentions score zero. A valid empty array need not be correct. In multi-input answer testing each presentation is separate. The controller can report the fraction of contrasts where both answers are accepted, separately for changing and unchanged pairs, averaging first within question. The disclosed data are for reproducible diagnosis. A competition would require undisclosed evaluation inputs and access controls.
+
+\paragraph{Calendar interventions.}
+On seeds 6203, 6311 and 6421 under each generator, all observations on a date travel together, including any incident or weather information. An in-window permutation changes monthly membership without moving records across the outer endpoints. A within-month permutation preserves that membership. Five weekday tasks and three with a mid-month boundary respond to this finer change. Of the 26 tasks unaffected by either permutation, 21 compare tails and five compare records by event status. Moving all dates forward by one sixth of the observation window, rounded down to days, changes the included population and affects each of these 26 at least once.
+
+We separately re-executed the applicable requests using local copies of building, motor racing and question forum records, and a published machine simulation. We used daily observations for the two high-volume sensor sources, cross-checking daily aggregation against the raw files. With day reassignment, 187 of 200 requests in the first three sources and 61 of 67 in the simulation change in the available snapshot. The interventions operate on the columns in the benchmark. They make no claim to preserve every field of the original archive.
+
+\paragraph{Storage and access boundaries.}
+The two supplementary archives separate software from data. Extraction to a common directory gives the controller access to the evidence. A solver receives only a selection packet or one issued answer packet. No label, SQL group, parser output, witness or reference answer belongs in that message. Inspecting the cards and replaying published decisions are intentionally possible. For a fresh answer evaluation, the controller can freeze a solver and then select a new seed. The issuer keeps identifiers, labels and hidden evaluations private and can present two databases in opaque order to separate instances of the solver. Seeding changes data values. It does not conceal the published questions, selection keys or generator. New comparisons require explicit isolation by the evaluator.
+
+\paragraph{A separate check on wording.}
+Three fresh 5.6-Luna sessions read a fixed panel of 60 v5.0 requests in different orders. They saw the full context, with repeated material factored out. We withheld test IDs, SQL, programs and answers by instruction. We sampled six core requests per source plus 24 disjoint coverage requests (12 racing, six changing and six invariant retail). Each policy form occurred twice. All three matched all 36 core sets. On coverage requests they matched 23, 21 and 24 sets. Correct explicit identifications of the unguaranteed directory numbered 23, 21 and zero. The last session left that field empty throughout. The three readers agreed on 20 sets, all correct. We do not score their free-text interpretations as equivalent implementations.
+
+One reviewer flagged six volatility requests for ambiguous rounding. The new answer interface clarifies all 20 such cases. Rank using the unrounded change and round each displayed field independently, including the change. On practice data both raw and separately rounded replies pass the tolerance. Subtracting two already rounded values instead fails seven of 20 answers. Across 846 stored evaluations with repetitions it fails 482. This sensitivity counts hypothetical calculations. We have kept all prior prompts, outcomes and selection labels.
+
+\subsection{How sensitive was the wording audit?}
+\label{app:read}
+\paragraph{Design.}
+After our initial studies we fixed a blinded audit of all 400 v5.0 requests. We included controls from Section~\ref{sec:current}. For each distinct body with at least two completions requiring different sets, we chose an eligible policy, if needed, and one completion at random. We removed the historical field. The \emph{restored} request specifies the current field in its opening sentence. Delete that sentence and the resulting \emph{incomplete} request is compatible with both completions. For example, a glossary may define position gain conditionally without stating whether to use gain or laps. The completions need not seem equally plausible.
+
+We mixed all 486 requests in each of two panels of six new GPT-5.6-Luna sessions. Each read 81 requests and saw at most one version per control. We supplied the unaltered public fields with shared material factored out. We withheld keys to the answers, question IDs, programs and other readers' work by instruction and folder separation. We used no operating-system isolation. Each session gave table sets, short reasons, alternative sets if warranted and a free-text critique. All replies were locked before scoring. Repeated phrasings within a session can help. These sessions share a model family and do not constitute independent human judgments.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Criterion & A & B & Both\\
+\midrule
+Core exact (400) & 398 & 397 & 395\\
+\midrule
+Missing field flagged (43) & 30 & 19 & 16\\
+\quad Racing (19) & 6 & 4 & 1\\
+\quad Retail (5) & 5 & 5 & 5\\
+\quad Forum (19) & 19 & 10 & 10\\
+Strict flag (43) & 16 & 12 & 6\\
+\midrule
+Restored field flagged (43) & 2 & 1 & 0\\
+Restored exact (43) & 38 & 40 & 37\\
+Restored exact and clear & 37 & 39 & 35\\
+Strict and restored clear hit & 16 & 12 & 6\\
+\bottomrule
+\end{tabular*}
+\caption{Fixed audit of prompts and missing-field controls. Both denotes the intersection. The last row requires the same panel to pass both tests of the pair.}
+\label{tab:read}
+\end{table}
+
+\paragraph{Counterexamples.}
+On an incomplete request we count a flag only for a reported selection ambiguity with two different well-formed sets. A strict flag also requires both sets to occur among the known completions. Other readings may be defensible. Five unsure responses without two sets receive no flag credit. On 19 racing controls, all 28 responses calling an incomplete request clear included the qualifying table. In contrast, both panels flagged every incomplete retail request. On the restored controls, both missed a count-only reduction and both failed to use an opening instruction specifying the vote count. Table~\ref{tab:read} gives the paired outcomes. This artificial check covers just three sources.
+
+\paragraph{The five core disagreements.}
+For q285 and q286, which share a query, one panel added results. The two requests count eligible position gains without ever needing their values. For q359 one reader marked the child metric unspecified despite the phrase \emph{per-question comment count}. For q364 one chose votes in place of the stipulated answers. For q036 one omitted the attendance rows needed to count explicit declines. Giving equal weight to operations, SQL groups and sources in turn gives joint exactness of 97.7, 99.0 and 98.7\%. The releases preserve the raw reviews and all five cases.
+
+The phrase \emph{no attendee count} deserves particular care. The contract lists \emph{no} as a literal status. Replacing the number of such rows with an indicator for zero affirmative responses changes all ten relevant practice answers. Both interpretations use attendance. We specify the literal status reading in the new answer instructions and leave the evaluated inputs intact.
+
+\paragraph{When is clarification necessary?}
+This post hoc check includes all 47 distinct report bodies. Fix the common input and consider only the current-field choices from the matched requests. If the choice will be revealed after selecting the tables, the union of the least sets suffices by running the indicated computation. Any smaller set omits some member required by one choice. Its existing witness still applies if that choice is revealed. We count the 28 racing and retail bodies once each, since the excess over the largest individual set agrees under both policies. It is one table for 20 bodies overall, two for three and zero for 24.
+
+If no clarification is forthcoming, the union itself need not suffice. On at least 12 of the 13 starting databases per body, all alternatives simultaneously yield nonempty, pairwise incompatible answers. This holds even for the four bodies with identical table sets, such as a choice between race points and completed laps. For q375--q377 the highest anomaly scores for answer, vote and comment counts occur in March 2010, May 2010 and August 2022 respectively on the practice data. All three peak months differ on nine of 13 databases. We rank the returned rows by score, since the grader ignores their order.

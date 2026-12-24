@@ -1,0 +1,21 @@
+# Full support certificates on a narrow external fragment
+
+Follow-up after the 7,000-row screen. We know 21 distinct programs have a strict FK reduction and 16 of those react to one seeded deletion of 20% of keys. Two of the 16 read an ungrouped customer name when asked for an employee name. They motivate checking deterministic grouping and isolating this additional analysis. The earlier results will remain visible. No claim that the questions or underlying schemas are new to trained models.
+
+## Eligibility
+
+Use all 7,000 inputs, not only the 21. Require a clean database, both scan directions stable, a flat projection and/or count(*) over one central fact and one or more distinct directory tables. Use one conjunctive equality per directory to a declared unique parent key, a declared single-column foreign key from the fact and actual equal typed matches. Permit DISTINCT, grouping by columns and simple count thresholds. No WHERE filters, computed columns, wildcard outputs, outer joins, LIMIT, OFFSET or subqueries. Disregard presentation order only. Resolve names against the supplied schema. Reject ambiguous branches or duplicate inputs. Verify every nonaggregated displayed field outside the grouping key is constant within each group. Keep all rejected statuses and deduplicate by database and exact SQL. Compare the Python interpretation to the unmodified SQL on every input used for evidence.
+
+## Conditions
+
+Each contrast changes one named directory. In the complete case the listed SQLite keys and foreign keys hold. For links in the selected star stipulate plain binary match with equal typed values and exactly one parent per non-null child. A null key never matches. Empty, unique, eligible and observed are different conditions. In a relaxed case into P, parent keys remain unique and foreign-key coverage of P may fail. All unrelated relationships still hold. Admissible instances must have unambiguous output for the specified projection or group/count computation. The role of each joined table is defined by the given SQL, never inferred from the question. The contract strengthens some SQLite coercions. Treat the screen as an operational study, not a claim about arbitrary DBMSs. No added report rule or change to the SQL.
+
+Under complete coverage, filter null keys and replace used directory keys by their exact matches in the fact. A parent without a consumed non-key field can then be omitted. Under relaxed coverage, first test presence in the unguaranteed parent. Check this reduced implementation against the full bag calculation and SQLite. Include an identity check for references using the parent only for an existence join. Test every qualifying question, including questions with no elision.
+
+## Witnesses and reporting
+
+A nonempty-to-empty or changed multiset under a one-table edit gives the lower bound. Test fact deletion and directory key rotation, leaving every other table fixed. Before erasing a fact we may empty tables outside the closure under outgoing foreign keys of the query tables in *both* worlds. This cannot affect any query input. Check actual integrity on all complete witness databases. Apply a deterministic value change to one selected non-key column if rotation fails, requiring integrity and actual input agreement. Keep unresolved cases separate.
+
+For every newly required directory try deletion of one fifth at 9403 then all directory rows. No secondary policy claim without a witness. For the 21 questions from the original strict structural screen, separately enumerate every one-key deletion, including keys with no incoming records, and test an all-key deletion. These contrast sensitivities describe the source snapshots. Aggregate over database/program/parent, not SQL syntax variants or redundant wordings treated as independent data.
+
+Report the yield denominator before any witness filtering. Report full least sets for only the rows with complete certificates in both conditions. Report questions, SQL, schemas, unchanged controls and changing cases. Show reference-interpretation disagreements separately. Package a standalone rerun from pinned public sources, with no original database, answer content or English text in the archive.

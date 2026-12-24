@@ -1,0 +1,50 @@
+\subsection{Screening, interventions and readers}
+\label{app:external}
+\paragraph{Inventory and read sets.}
+We use the 1,034 Spider development and 500 BIRD Mini-Dev questions and corresponding SQLite databases from the text-to-SQL evaluation archive \citep{ibm}. The original releases are required to reconstruct the tests. We retain 1,067 questions after screening databases and 1,044 after screening reference executions. The latter requires a stable answer under both settings of the SQLite reverse unordered scans option. We record the read set in SQLite, treating a column read as a read of its table. A read set can include a table used in a redundant expression. Stability under two settings cannot establish independence of all possible query plans.
+
+\paragraph{Unmodified reference queries.}
+We parse flat inner equijoins of distinct tables, requiring resolvable columns, no wildcard, no nested scope, no set operation and no limit or offset. The parent occurs only in its equality with a declared child field. Its key is unique and every non-null reference has exactly one matching parent. Thus each such child occurrence contributes once, and a null reference contributes nothing. The reduction leaves the child key's non-null guard in place. We require the original and reduced queries to have the same stable answer multiset and the reduction to read precisely the original set less the parent. In this test we remove directory rows alone, with no new rule for the children. The five strict BIRD cases are 11, 137, 248, 1241 and 1464. Of 50 earlier proposals, 12 stably match the original answer and ten match both after the first one-fifth mask. The two that lose the match are both for request 11. Across six masks three of five references exhibit a change. Two of the five have aligned Arcwise references. One passes the same structural screen. The screen misses possible reductions. Allowing substitution of a parent's key by an equal child field on the observed files yields candidates for 13 BIRD and two Spider requests, including the strict ones. This extension needs stronger assumptions on future values and their comparisons.
+
+\paragraph{Mask construction.}
+Use single-column cross-table keys with a unique parent key. The two repeated declarations are in the dog kennels and debit card databases. Counting all declarations yields 1,225 cases with complete three-role relationships. Their 4,900 positions produce 4,652 distinct direct messages. We count each identical column mapping once after verifying the identities, role labels and paired effects. This gives 1,163 cases. In a directory with at least two non-null keys, choose the first $\lceil n/5\rceil$ of $n$ non-null keys in a fixed permutation for the mapping (seed 8293) for the primary C test. Keep null references. We expose the filtered facts through a view without cascading changes to any other table. No data at the source are modified. For D use seed 8363 restricted to the non-null keys unreferenced under any declared relationship. Apply the fraction to the eligible count, leave at least one key and check all foreign keys again.
+
+We compare answer multisets, ignoring order, requiring a change both exactly and with floating-point fields rounded to six places. If the reference does not read the directory, we also run the original program with the directory empty and the facts intact to test independence of the ordinary computation. With neither table read we check invariance when both are empty. For N and the guaranteed side of C the negative argument uses the reference read pattern under the stated evaluation. It would need rechecking for an alternative evaluator. A change for D with every key constraint intact also establishes a need under the weaker policy. The 1,527 unresolved directory-read cases are omitted from the role test. They can include needed directories for which the tested change has no effect.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Reference reads & Tested & Assigned & Retained\\
+\midrule
+Neither & 1,639 & 1,639 & 749\\
+Fact only & 909 & 515 & 179\\
+Directory, possibly fact & 1,846 & 319 & 235\\
+\midrule
+All & 4,394 & 2,473 & 1,163\\
+\bottomrule
+\end{tabular*}
+\caption{From screening to the external diagnostic. The final step requires the same relationship to support questions from each of the three rows.}
+\label{tab:scope}
+\end{table}
+
+\paragraph{Alternative tests.}
+The C diagnostic additionally tests one-key and one-fifth omissions at each of 8293, 8297 and 8311. The union identifies 699 of the 909 candidates. We do not take this union when evaluating the language systems. Table~\ref{tab:scope} describes the primary selection. Including the two duplicate declarations instead would give 531 changes in 938 fact-only candidates before the three-role requirement.
+
+\paragraph{Alternative references.}
+Our second BIRD references come from Arcwise-Plat-SQL \citep{arcsql,jin}. We align by original item, question and evidence. Of 357 common inputs, 333 have stable answers on both references, 92 of those have different SQL and 66 different answer multisets. Restricting to databases passing the screen leaves 188 and 1,219 question--relationship cases. Both references yield no assigned role on 600, one is unresolved on 24, and both classify 595. The conflict concerns the bond relationship of toxicology item 234. The two readings classify it as C and N before the three-role requirement. Of the 148 BIRD cases selected with the primary references, 115 have a classified counterpart. These agree, with only 80 passing the full selection under both references. Agreement is conditional and the references share a history.
+
+\paragraph{Coverage in the original files.}
+The other eight databases are useful checks on whether partial coverage could matter without creating omissions. Among them seven supply the 673 stable fact-only cases. There are 111 cases on relationships with missing matches. In 68 the relationships have no non-null match at all, both in one flight database. Of these, 28 answers change under the reporting rule. The other 43 are partial, with six changed cases spanning three SQL programs in two databases. Only two of the six keep the output size fixed. These counts concern applying our rule to existing omissions. A broken join could instead call for a schema correction.
+
+\paragraph{Readers and access.}
+In this experiment no learned reader sees an execution-based diagnostic label. We fit the pooled reader of Appendix~\ref{app:models} on all stable ordinary queries in training databases, weighting each distinct SQL equally within its database. We remove matches to test SQL digests and use neither database values nor evidence notes. For the opacity test we replace each distinct name consistently by kind within a database, using a fixed random permutation. The model trains on the usual names and receives the altered catalog only at test time. The paired Spider-Realistic test keeps 61 common SQL programs on nine relationships, 105 original and 103 alternative question inputs, including identical phrasings. This evaluates a specific rewriting procedure.
+
+For the archived proxy we use the observed reads of generated programs already available for ten settings in the archive \citep{ibm}. Missing or unstable programs fail. Programs can benefit from context and examples unavailable to the learned readers. We apply the same rule for converting a predicted set into the answer to a policy question. We do not give archived systems credit for interpreting new instructions.
+
+\paragraph{Direct responses.}
+Qwen3-4B in the one-turn protocol returned an object containing a Boolean in each of 4,652 cases requiring a bare Boolean. Every response was invalid. Even if we extracted the Boolean, all values were true, which cannot solve a block. In a separate task Qwen proposes a read set from just the question and schema for each of 529 questions. There are 519 valid proposals. The supplied policy parser then applies the specified rule. We preserve invalid replies as failures and report the latter combination in Table~\ref{tab:external}.
+
+\paragraph{Weighting.}
+Let $a_{q}$ equal one if the four assignments for question $q$ all pass. For each relationship $e$ and role $r$, average these indicators first within an identical SQL and then over SQLs, obtaining $p_{er}$. The role-block probability is the within-database average of $p_{eN}p_{eC}p_{eD}$ followed by an equal average over databases. It is the exact success probability for independent draws within roles on the given relationship. Taking the product before averaging respects the shared relationship. For individual accuracy replace $a_q$ by the mean over assignments and the product by a mean. Resample whole database scores with replacement 10,000 times using seed 8339. The nominal sample sizes are ten and six.

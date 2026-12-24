@@ -1,0 +1,28 @@
+\begin{figure}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcc@{}}
+\toprule
+\multicolumn{3}{@{}l}{\textbf{Which team has the most variable monthly}}\\
+\multicolumn{3}{@{}l}{\textbf{mean number of laps?}}\\[2pt]
+\multicolumn{3}{@{}l}{Count a result only if its driver and team are listed.}\\
+\midrule
+Export document & \textcolor{sea}{\textbf{A}} & \textcolor{clay}{\textbf{B}}\\
+Drivers & Guaranteed & May omit\\
+Teams & May omit & Guaranteed\\
+\addlinespace
+\multicolumn{3}{@{}l}{\emph{Both need races, results and the team directory.}}\\
+Need drivers too? & \textcolor{sea}{\textbf{No}} & \textcolor{clay}{\textbf{Yes}}\\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Two legal inputs under B}}\\
+Driver directory & Complete & One missing\\
+Drivers listed & 15 & 14\\
+Winning team & Vale & Slate\\
+Months retained & 180 & 172\\
+Standard deviation & 9.9762 & 9.9281\\
+\bottomrule
+\end{tabular*}
+\caption{A shortened request and two descriptions of key coverage. Both permit the first database. Only B permits the second. The SQL, question and race results stay fixed. The test uses generated records (request 75, seed 7817).}
+\label{fig:lead}
+\end{figure}

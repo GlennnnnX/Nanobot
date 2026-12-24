@@ -1,0 +1,142 @@
+<!doctype html><html lang="zh-Hans"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>TabTS · 题意与选表</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#192f38;background:#f3f6f5;font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",Arial,sans-serif}header{background:#122e37;color:white}main,.bar{max-width:1260px;margin:auto;padding:20px 28px}.bar,.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.bar{padding-block:13px}.brand{font:bold 23px/1.2 Georgia,serif;letter-spacing:-.5px}.bar span{color:#bfddd9;font-size:13px}.bar .ghost{background:#23464d;border-color:#57747a;color:white}button,select,.btn{border:1px solid #c3cecf;background:white;color:#1b3740;font:inherit;font-size:14px;padding:7px 13px;border-radius:7px;cursor:pointer}button:disabled{cursor:default;opacity:.4}.green{background:#07695d!important;color:white!important;border-color:#07695d!important}button:hover:not(:disabled),.btn:hover{filter:brightness(.93)}button:focus-visible,.btn:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #f5b852;outline-offset:2px}.push{margin-left:auto}.card{background:white;border:1px solid #d8e1df;border-radius:12px;padding:21px 24px;margin:0 0 14px}h1,h2,h3,p{margin:0}h1{font-size:23px;letter-spacing:-.5px}h2,summary{font-size:16px;font-weight:670}h3{font-size:14px;color:#087366;margin:11px 0 3px}p+p{margin-top:9px}small,.muted{font-size:13px;color:#516970}.mono,code{font:13.5px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}.eyebrow{color:#0a6b62;font-weight:670;font-size:12px;letter-spacing:1px}.cols{display:grid;grid-template-columns:minmax(0,1.46fr) minmax(320px,1fr);gap:18px}.cols>*{min-width:0}.toolbar{margin-block:0 16px}.prompt{white-space:pre-line;color:#18303c;font:17.5px/1.62 Georgia,serif;margin-top:10px;overflow-wrap:anywhere}.guide{white-space:pre-wrap;font:16px/1.6 Georgia,serif;margin-top:12px;overflow-wrap:anywhere}.rule{background:#ecf8f4;border-left:3px solid #1b8978;padding:12px 17px;margin-top:14px;border-radius:0 5px 5px 0}.rule .prompt{font-size:16.5px}.lines{white-space:pre-wrap;overflow-wrap:anywhere;max-height:510px;overflow:auto;padding:13px 8px}.terms{margin-top:10px;border-collapse:collapse;width:100%;table-layout:fixed}.terms td{vertical-align:top;border-top:1px solid #e2e9e8;padding:8px 0}.terms td:first-child{width:31%;color:#075e57;font-weight:bold;padding-right:11px}.terms td+td{color:#47616c}summary{cursor:pointer}summary::marker{color:#137668}details.card{padding-block:13px}fieldset{margin:0 0 15px;padding:0;border:0;min-width:0}legend{font-weight:660;margin-bottom:7px;padding:0;font-size:15px}.opts{display:flex;flex-wrap:wrap;gap:7px}.opts label{border-radius:7px;background:#f8faf9;border:1px solid #d7e1e0;display:flex;gap:7px;align-items:center;padding:6px 10px;cursor:pointer;font-size:14px;min-width:0;max-width:100%;overflow-wrap:anywhere}.opts label:has(input:checked){background:#e3f5ef;border-color:#087463;color:#075047}.opts label.alt{background:#fff;color:#6c5b44}.opts label.alt:has(input:checked){background:#fdf1de;border-color:#ab7a2b}input{accent-color:#087463;margin:0;min-height:15px}textarea{width:100%;background:#fff;border:1px solid #b8cbca;padding:10px;border-radius:7px;resize:vertical;font:inherit;font-size:14px;line-height:1.55}.foot{border-top:1px solid #e2e9e8;padding-top:13px;margin-top:10px}progress{accent-color:#08746c;width:125px;height:10px}#msg{color:#974b13;font-size:14px;font-weight:550}#intro{max-width:830px;margin:14px auto 40px}.hero{padding:30px 36px}.hero li{padding:3px 0}.hero p{margin-top:8px}.hero .actions{margin-top:23px}.gold{background:#fbf6eb;border-left:3px solid #bd934b}.badges{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.hidden,[hidden]{display:none!important}.bottom{margin-top:13px}.smallwide{font-size:13px}.empty{color:#7a5a27}#state{padding:4px 12px;border-radius:20px;background:#edf1ef;font-size:13px}#state.done{color:#065948;background:#e2f4ed}
+@media(max-width:880px){.cols{grid-template-columns:minmax(0,1fr);gap:0}.bar,main{padding:13px}.card,.hero{padding:15px}details.card{padding:12px 15px}.brand{font-size:21px}.bar span{font-size:12px}.bar .push{margin-left:0}.bar{gap:7px}.actions{gap:7px}button,select,.btn{font-size:13px;padding:7px 9px}.terms td:first-child{width:40%}.terms td+td{font-size:12px}.prompt{font-size:17px}progress{width:80px}}
+</style>
+<header><div class="bar"><div class="brand">TabTS</div><span id="edition"></span><div class="push"></div><button id="about" class="ghost">说明与练习</button><button id="load" class="ghost">导入进度</button><button id="export">导出答卷</button><input type="file" id="file" accept=".json,application/json" hidden></div></header>
+<main>
+<div id="intro"><section class="card hero">
+<div class="eyebrow">INDEPENDENT READING</div><h1>读懂问题，判断需要哪些表</h1>
+<p>这是一份英文分析题的独立复核。共 60 题，可分次完成。请按研究组织者提供的告知说明决定是否参加。你可随时停止。不要填写姓名、账号或联系方式。页面不会发送、自动保存或提交数据。</p>
+<ol>
+<li>每题单独阅读。用英文原文、可用字段、完整性规则及计算约定作答。遇到交付说明，还需确认适用的规则。</li>
+<li>找出一组最少的完整表，使你能在<strong>所有符合条件的数据</strong>上得到最终答案，包括分组标签。中间计算可以替换成等价做法。无需实际计算数值或写 SQL。允许提出空集，或明确放弃选表。</li>
+<li>再独立判断题意是否足够清楚、分析需求在现实中是否合理。即使有歧义，也可按最合理的解释选表并记录另一种读法。请独立作答，不查外部材料，不与他人或 AI 讨论。</li>
+</ol>
+<div class="rule"><strong>练习 · 不计分</strong><p class="prompt" lang="en">Which branches shipped more than ten parcels yesterday? Return each branch name and the number of parcels.</p>
+<p class="mono">parcels(day, branch_id) · branches(branch_id, name) · calls(day, duration)</p>
+<p>每个包裹都能匹配唯一分部，分部名唯一。这里的上一天是已知日期。</p>
+<details><summary>查看参考思路</summary><p>用 parcels 按分部编号统计，还需 branches 取得名称。电话记录不影响输出。如果只要求所有包裹的总数，分部名称就无需查询。</p></details></div>
+<div class="rule gold"><strong>保存与继续</strong><p>关闭或刷新前点“导出答卷”。即使未完成也可以导出。下次打开同一文件后点“导入进度”。完成后把完整 JSON 交给研究组织者。不要把网页和答卷上传到公共服务。</p></div>
+<div class="actions"><button id="begin" class="green">开始复核</button><span class="muted" id="introStatus"></span></div></section></div>
+<div id="work" hidden>
+<div class="actions toolbar"><strong id="pos"></strong><select id="jump" aria-label="跳转题号"></select><button id="nextOpen">下一道未完成</button><div class="push"></div><progress id="gauge" max="60"></progress><span id="done" class="muted" aria-live="polite"></span></div>
+<div class="cols">
+<div>
+<section class="card"><div class="badges"><span class="eyebrow">REQUEST</span><span id="topic" class="muted"></span></div><div id="prompt" class="prompt" lang="en"></div>
+<div class="rule" id="policy" hidden><strong>资格与交付说明</strong><div class="prompt" id="eligibility" lang="en"></div><div id="document" lang="en" class="prompt"></div></div></section>
+<section class="card"><h2>可用的表和字段</h2><table class="terms mono"><tbody id="schema"></tbody></table></section>
+<details class="card" open><summary>键、外键和数据约定</summary><div id="keys" class="mono lines" tabindex="0"></div></details>
+<details class="card"><summary>共同计算约定 · English guide</summary><div id="guide" class="guide" lang="en"></div></details>
+</div>
+<div>
+<section class="card"><div class="actions"><h2>你的判断</h2><div class="push"></div><span id="state"></span></div><p class="muted bottom">只按本题规则判断。表可以多选。后两项均为单选。</p>
+<div class="foot"></div>
+<fieldset><legend>1　最少需要哪些表？</legend><div id="tables" class="opts"></div></fieldset>
+<fieldset><legend>2　分析定义是否足够清楚？</legend><div id="clarity" class="opts"></div></fieldset>
+<fieldset><legend>3　实际分析中，这类需求是否合理？</legend><div id="plausibility" class="opts"></div></fieldset>
+<label for="note"><strong>解释或分歧点</strong> <small>选填，最多 800 字</small></label>
+<textarea id="note" maxlength="800" rows="3" placeholder="例如，不同读法会怎样改变答案？请勿写入身份信息。"></textarea>
+<div class="actions foot"><button id="back">上一题</button><div class="push"></div><button id="next" class="green">下一题</button></div>
+<p class="muted bottom" id="msg" role="status"></p></section>
+<p class="muted">本地离线答卷 · 关闭或刷新前请先导出。无自动提交。</p>
+</div></div></div>
+<p id="status" aria-live="polite"></p>
+</main><script>
+"use strict";
+const SET=/*PACKETS*/;
+const $=id=>document.getElementById(id), Q=SET.questions, n=Q.length;
+const labels={clarity:{clear:"定义清楚",multiple:"多种合理解释",missing:"缺少必要条件",unsure:"无法判断"},plausibility:{yes:"合理",no:"不合理",unfamiliar:"不熟悉"}};
+const book=new Map(Q.map(x=>[x.key,{key:x.key,tables:"pending",clarity:"",plausibility:"",note:""}]));
+let cur=0,dirty=false;
+const at=i=>book.get(Q[i].key), complete=r=>r.tables!=="pending"&&!!r.clarity&&!!r.plausibility;
+const total=()=>[...book.values()].filter(complete).length;
+const set=(id,v)=>$(id).textContent=v;
+set("edition","5.0　独立复核 · "+SET.reader);
+function show(i){
+ cur=i;$("intro").hidden=true;$("work").hidden=false;set("status","");set("msg","");
+ let r=at(i),p=Q[i].packet;
+ set("prompt",p.prompt);set("topic",p.source);set("pos","第 "+(i+1)+" 题");
+ $("policy").hidden=!p.export_policy;set("eligibility",p.eligibility||"");set("document",p.export_policy||"");
+ let t=$("schema");t.replaceChildren();
+ for(const [name,cols]of Object.entries(p.schema)){
+  let tr=t.insertRow();tr.insertCell().textContent=name;tr.insertCell().textContent=cols;
+ }
+ let rules=p.common_rules||p.contract, allowed=new Set(Object.keys(p.schema));
+ let pairs=Object.entries(rules.keys).filter(([k])=>allowed.has(k)).flatMap(([k,a])=>a.map(x=>k+" ("+x+")"));
+ let links=Object.entries(rules.foreign_keys).filter(([k])=>allowed.has(k)).flatMap(([k,a])=>a.map(([x,b,y])=>k+" ("+x+") → "+b+" ("+y+")"));
+ set("keys",["UNIQUE",...pairs,"","FOREIGN KEYS",...links,"",...rules.notes].join("\n"));$("keys").scrollTop=0;
+ set("guide",p.guide);$("tables").replaceChildren();
+ function add(id,val,caption,checked,alt=false){
+  let box=document.createElement("input"),l=document.createElement("label");
+  box.type=id==="tables"?"checkbox":"radio";box.name=id;box.value=val;box.checked=checked;
+  if(alt)l.className="alt";if(id==="tables"&&!alt)l.className="mono";
+  l.append(box,document.createTextNode(caption));$(id).append(l);
+  box.onchange=()=>{
+   if(id==="tables"){
+    const all=Array.from($("tables").querySelectorAll("input"));
+    if(box.checked)for(let a of all)if(a!==box&&(alt||a.value[0]==="!"))a.checked=false;
+    let z=all.filter(a=>a.checked).map(x=>x.value);
+    r.tables=!z.length?"pending":z[0]==="!skip"?null:z[0]==="!none"?[]:z;
+   }else r[id]=val;
+   dirty=true;progress();
+  }
+ }
+ for(const k of Object.keys(p.schema))add("tables",k,k,Array.isArray(r.tables)&&r.tables.includes(k));
+ add("tables","!none","不需要任何表",Array.isArray(r.tables)&&!r.tables.length,true);
+ add("tables","!skip","放弃选表",r.tables===null,true);
+ for(let id in labels){$(id).replaceChildren();for(const [v,c] of Object.entries(labels[id]))add(id,v,c,r[id]===v)}
+ $("note").value=r.note;$("note").oninput=()=>{r.note=$("note").value;dirty=true};
+ set("next",i===n-1?"检查答卷":"下一题");$("back").disabled=!i;progress();window.scrollTo(0,0);
+}
+function progress(){
+ let count=total(),r=at(cur);
+ set("done",count+" / "+n+" 已完成");$("gauge").value=count;
+ set("state",complete(r)?"本题已完成":"本题未完成");$("state").className=complete(r)?"done":"";
+ $("jump").replaceChildren(...Q.map((x,i)=>new Option(String(i+1).padStart(2,"0")+(complete(at(i))?"  ✓":"  ·"),String(i))));
+ $("jump").value=String(cur);$("nextOpen").disabled=count===n;
+ set("msg",count===n?"全部完成。请导出完整 JSON 答卷。":"");
+}
+function nextOpen(){
+ for(let j=1;j<=n;j++){let i=(cur+j)%n;if(!complete(at(i))){show(i);return}}
+ set("msg","全部完成。请导出完整 JSON 答卷。");
+}
+$("begin").onclick=()=>show(cur);$("jump").onchange=e=>show(Number(e.target.value));
+$("about").onclick=()=>{$("intro").hidden=false;$("work").hidden=true;set("introStatus","已完成 "+total()+" / "+n);set("begin","返回复核");window.scrollTo(0,0)};
+$("back").onclick=()=>show(cur-1);$("next").onclick=()=>cur===n-1?nextOpen():show(cur+1);
+$("nextOpen").onclick=nextOpen;
+$("export").onclick=()=>{
+ let result={version:SET.version,reader:SET.reader,responses:[...book.values()]};
+ let link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)+"\n"],{type:"application/json"}));
+ link.download="TabTS-"+SET.reader+"-"+(total()===n?"complete":"draft-"+total())+".json";
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);dirty=false;
+ let note=total()===n?"已生成完整答卷，请确认下载成功。":"已生成草稿，请确认下载成功。";
+ set("msg",note);set("introStatus",note);
+};
+$("load").onclick=()=>$("file").click();
+function shape(x,keys){return x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).sort().join("/")===keys.split(" ").sort().join("/")}
+$("file").onchange=async e=>{
+ let f=e.target.files[0];e.target.value="";if(!f)return;
+ try{
+  if(f.size>1500000)throw Error();
+  let val=JSON.parse(await f.text());
+  if(!shape(val,"version reader responses")||val.version!==SET.version||val.reader!==SET.reader||!Array.isArray(val.responses)||val.responses.length!==n)throw Error();
+  let saved=new Map(val.responses.map(r=>[r.key,r]));
+  Q.forEach(x=>{
+   let r=saved.get(x.key);
+   if(!shape(r,"key tables clarity plausibility note")||typeof r.note!=="string"||r.note.length>800)throw Error();
+   let t=r.tables;
+   if(!(t===null||t==="pending"||(Array.isArray(t)&&t.every(y=>typeof y==="string"&&Object.hasOwn(x.packet.schema,y))&&new Set(t).size===t.length)))throw Error();
+   for(let k in labels)if(r[k]!==""&&!(typeof r[k]==="string"&&Object.hasOwn(labels[k],r[k])))throw Error();
+  });
+  if(dirty&&!confirm("导入会替换当前未导出的内容。确认继续？"))return;
+  for(const [k,r] of saved)book.set(k,r);
+  dirty=false;show(Math.max(0,Q.findIndex((x,i)=>!complete(at(i)))));set("msg","已恢复 "+total()+" 题的完整判断。");
+ }catch{alert("文件不匹配或内容损坏。请使用本表单导出的 JSON。")}
+};
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
+</script></html>

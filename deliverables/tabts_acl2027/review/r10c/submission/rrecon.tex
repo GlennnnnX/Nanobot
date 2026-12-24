@@ -1,0 +1,9 @@
+\paragraph{A tie that hides a missing table.}
+Score a proposed set by its F1 against the names in the reference SQL. With three slots, 353 requests admit a sufficient selection. In 134 of those, a sufficient and an insufficient selection both attain the highest possible F1. In Figure~\ref{fig:lead}A, omitting the driver directory or omitting the race dates earns the same $6/7$. Only the former guarantees an answer.
+
+This matters even when comparing actual systems. At three slots, the lexical selectors trained on original and least sets tie on \emph{every} request against the SQL names. Scoring the same selections against least sets gives 77.9 and 85.2 F1 respectively. The same pattern holds on v4.6 (Appendix~\ref{app:masked}).
+
+\paragraph{Does this change the answers?}
+We replay two frozen sets of analyst programs on \textbf{v4.6}. Each was written by three AI coding sessions using practice requests and records. A success requires correct rows on two fresh databases in both insertion orders. The programs expect complete files. For a missing parent we supply a placeholder for each required key deducible from selected records. The adapter never sees the request.
+
+Switching from original to least-set training at three slots raises correct answers from 183 to 235 out of 400 for implementation A, and from 251 to 308 for B. All gains occur on racing and retail. For both implementations, F1 against least sets favors the successful choice on every changed answer grade, including two regressions. Supplying only empty headers for unselected tables erases both gains. The link to answers depends on how the consumer handles missing tables.

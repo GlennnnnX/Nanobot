@@ -1,0 +1,1865 @@
+            TAB TS: When Does a Time-Series Report Need Different Tables?
+
+
+                                             Anonymous ACL submission
+
+
+
+
+001                         Abstract                              Which team has the most variable monthly
+                                                                  mean number of laps?
+002       Which tables does an analyst need to answer             Count a result only if its driver and team are listed.
+003       a question? A reference query can join a di-            Export document               A                     B
+004       rectory just to check that each key is listed. A        Drivers                   Guaranteed            May omit
+005       guarantee in the data documentation may make            Teams                     May omit              Guaranteed
+006       that lookup unnecessary. We introduce TAB TS,           Both need races, results and the team directory.
+007       a controlled benchmark of 400 constructed En-           Need drivers too?             No                 Yes
+008       glish requests for time-series reports over six         Two legal inputs under B
+009       relational schemas. For a specified interpreta-         Driver directory         Complete               One missing
+010       tion of each request, we show how to answer             Drivers listed              15                      14
+011       using the proposed tables alone. For each in-           Winning team               Vale                    Slate
+                                                                  Months retained             180                     172
+012       cluded table we give two databases that differ          Standard deviation        9.9762                  9.9281
+013       only in that table and admit no common an-
+014       swer. At a budget of three tables, 353 requests         Figure 1: A shortened request and two descriptions of
+015       can be answered reliably. On 134 of these, a            key coverage. Both permit the first database. Only B
+016       selection missing a required table ties for the         permits the second. The SQL, question and race results
+017       best possible F1 against the table names in the         stay fixed. The test uses generated records (request 75,
+018       reference SQL. Changing only a coverage guar-           seed 7817).
+019       antee changes the required set for 106 of 133
+020       requests on two schemas. A lexical selector
+021       with a policy parser solves 119 pairs but fails         driver directory and one that omits the indispens-            042
+022       all 27 contrasts that swap the current and previ-
+                                                                  able race dates get exactly the same overlap score.           043
+023       ous measurements or groupings.
+                                                                  Linking table names to phrases in the request would           044
+
+024   1   Introduction                                            also give identical evidence. Even the answers                045
+                                                                  agree on a complete export. The document matters              046
+025   A racing analyst asks which team has the most               because it changes which alternative databases the            047
+026   variable monthly mean number of laps. The report            analyst must be prepared for.                                 048
+027   counts a result only if its driver and team are both           We introduce TAB TS, a controlled benchmark                049
+028   listed. The database has tables for races, results,         of 400 English report requests over time series as-           050
+029   teams and drivers. The reference query joins all            sembled from relational data. We ask which tables             051
+030   four. Must the analyst retrieve them all?                   suffice for a specified interpretation of the request.        052
+031      Figure 1 gives two answers. If every driver is           The benchmark makes two commitments that a list               053
+032   guaranteed to be listed, the analyst can skip the           of relevant tables leaves open. It must show how to           054
+033   driver directory. The team directory is still needed        compute with those tables alone. For each included            055
+034   to print names. Exchange the guarantees and the             table it must exhibit two permitted databases that            056
+035   same calculation needs both directories. Remov-             differ only in that table and admit no common an-             057
+036   ing one driver can now change which team wins.              swer. Readers can inspect the interpretation and              058
+037   Even unlimited access to the other tables cannot            challenge it separately.                                      059
+038   distinguish these two inputs.                                  The distinction has consequences for comparing             060
+039      A label derived from the query would be the              systems. We train the same selector on the origi-             061
+040   same in both cases. If there is room to fetch only          nal table lists or on the least sets. At a budget of          062
+041   three tables, a system that omits the unnecessary           three, the two selectors tie on every question under          063
+
+
+                                                              1
+064   F1 against the SQL names. On an earlier word-                Source         Q     SQL     Ops     Named      Required
+065   ing of the same tasks the tie persists, yet two sets         Machines      67       62      23        335          179
+066   of analysis programs solve 52 and 57 additional              Buildings     67       65      21        201          142
+                                                                   Meetups       67       67      17        200          138
+067   requests respectively with least-set training. The           Racing        67       62      23        294          225
+068   gains depend on how those programs receive partial           Retail        66       65      22        226          183
+069   inputs.                                                      Forum         66       62      23        171          143
+
+070      On two of the six schemas we exchange directory           Overall      400      383      30      1,427        1,010
+071   guarantees while preserving the request, schema
+                                                                   Table 1: Requests, distinct SQL strings, distinct oper-
+072   and SQL. A different table set is required in 106
+                                                                   ations, and question–table pairs in full references and
+073   of 133 cases. We test whether readers respond                certified sets. An operation can occur in several sources.
+074   to the rule in force or to its position. A second
+075   contrast changes which measurement the analyst
+076   wants while keeping both the current and previous            Scope and versions. An earlier difficulty screen             112
+077   measurements in view. High accuracy on new op-               retained 251 of 400 constructed tasks using model            113
+078   erations within familiar schemas can coexist with            outcomes. We returned to the whole pool. The                 114
+079   failure on every such contrast.                              benchmark keeps 245 selected and 148 unselected              115
+
+080      Finally, we test the distinction on existing Spider       specifications. Seven new coverage tasks replace             116
+
+081   and BIRD programs. In one case the reference                 single-table cases, six from the selected group. All         117
+
+082   SQL mentions a university directory needlessly but           400 now need multiple tables by design. The 30               118
+
+083   omits the country table that the English request             operations include lag selection, rolling thresholds         119
+
+084   requires. The published database gives the same              and change points. Programs and phrasings re-                120
+
+085   answer either way. Exchanging two country codes              cur. Five earlier snapshots give 341 distinct answer         121
+
+086   reveals the difference.                                      profiles. These requests are a fixed diagnostic col-         122
+                                                                   lection.                                                     123
+                                                                      We report on v5.0 unless labeled otherwise. We            124
+087   2   The benchmark                                            ran the original selector study on v4.6 and then             125
+                                                                   revised the wording during development. This re-             126
+088   Tasks. In the core task, a system receives an En-            duced mean request length from 189 to 128 words              127
+089   glish request, a schema with constraints and a com-          but expanded the shared guide from 498 to 1,111.             128
+090   mon analysis guide. It returns the smallest set of           Both editions use the same SQL, records and la-              129
+091   whole tables that suffices on all permitted inputs.          bels. We report the earlier runs separately. We lack         130
+092   This selection precedes access to any records. In            independent human judgments of clarity.                      131
+093   a separate answering task the system gets records
+094   and returns the requested rows. The documentation            2.1   What does it mean to need a table?                     132
+095   task tests selection with an explicit membership             Fix a question, its documented constraints and               133
+096   rule and a short export document. We keep the                the published interpretation of its computation. A           134
+097   schema small, with three to six tables, so that a            database D contains one finite bag of typed rows             135
+098   system can see the entire catalog. The challenge             per table. Let A(D) be the set of responses ac-              136
+099   is deciding which inputs suffice when a plausible            cepted against the interpreter output. A set S suf-          137
+100   extra table is readily available.                            fices if some function of the visible bags D|S re-           138
+                                                                   turns a member of A(D) for every admissible D.               139
+101   Requests. We build time series from records at               A least set is sufficient and is contained in every          140
+102   different granularities. For example, several ma-            sufficient set. Such a set need not exist, for exam-         141
+103   chine readings can contribute to a single machine-           ple if the contract guarantees two interchangeable           142
+104   day. Three incidents on the same day count once              copies.                                                      143
+105   when computing the share of days with incidents.                We give two forms of evidence for a proposed              144
+106   A change in pressure can use the same days yet re-           set K. For each t ∈ K, a witness consists of                 145
+107   quire no incident log. Table 1 lists the six domains,        two admissible databases differing only in t with            146
+108   based on public schemas (Microsoft, n.d.; Miller             disjoint accepted responses. Every sufficient set            147
+109   et al., 2020; Robinson et al., 2024). Tests use gener-       must contain t, since the visible inputs would oth-          148
+110   ated records. We preserve stated constraints but can         erwise be identical. To prove sufficiency we show            149
+111   construct historically implausible combinations.             that the interpreted output depends only on D|K .            150
+
+
+                                                               2
+151   This second step requires inspecting the computa-            successful search cannot establish irrelevance. In      201
+152   tion. Agreement on a finite sample could also be             separate tests, moving entire daily bundles within      202
+153   achieved by a lookup table when all projections              the window changes at least one answer on 374 re-       203
+154   differ.                                                      quests. Moving dates only within the same month         204
+                                                                   affects eight. Shifting all dates forward across a      205
+155   Operational scope. For a fixed parsed request we             window boundary affects all 26 remaining requests       206
+156   take the full Python record computation in canon-            (Appendix B).                                           207
+157   ical row order, on inputs satisfying the contract
+158   where the computation is defined and yields well-            Can readers recover these sets? Two panels              208
+159   formed finite answers. The argument follows which            of AI reviewers independently matched 398 and           209
+160   record attributes enter membership, grouping, com-           397 of the 400 sets from the public inputs. They        210
+161   parisons and returned fields. For example, the de-           agreed on 395. Yet on 43 controls where removing        211
+162   nominator of a machine event rate needs the days             one sentence left at least two possible targets, both   212
+163   with readings, including those with no log entry. A          panels flagged the ambiguity in just 16. All 28         213
+164   log can affect the rate but cannot affect the mean           readings that called an incomplete racing request       214
+165   pressure shift. Appendix A gives the argument by             clear included a table mentioned in the glossary.       215
+166   source, including the cases in which a key con-              High agreement therefore gives limited assurance        216
+167   straint removes a join. It applies to this interpreta-       about wording (Appendix B.1).                           217
+168   tion. A different interpretation of the English can
+169   give a different set.                                        3   Changing only the documentation                     218
+
+170   Testing necessity. We compare keyed output
+                                                                   In an export, a reference to another table need not     219
+171   rows ignoring order. Counts and strings are ex-
+                                                                   have a matching record. An inner join still gives       220
+172   act. A real value has absolute tolerance 5 · 10−5 .
+                                                                   a well-defined report. Whether the join can be          221
+173   Two printed numbers may therefore differ yet ad-
+                                                                   dropped depends on what the supplier promises.          222
+174   mit a common reply. We allow any matching of
+175   rows whose accepted intervals could overlap. If              Two possible guarantees. We take all 67 racing          223
+176   even this relaxation cannot match all rows, the two          and 66 retail requests. In racing, both driver and      224
+177   answer sets are disjoint. An empty list is an answer.        team membership are required for a result to enter      225
+178   Null is an abstention and earns zero.                        the analysis. In retail, both customer and article      226
+179      The 400 least sets have 1,010 memberships, in-            must be listed, except that sales-channel requests      227
+180   cluding 252 requests needing exactly two tables.             require only the customer. Let E be these explicitly    228
+181   Full reference programs name 1,427 tables in to-             required memberships. We keep both directories          229
+182   tal. We verify both the full and reduced programs            unique and promise complete coverage in one. The        230
+183   in DuckDB in both row orders, compare record                 other, U , may be incomplete. The analysis request      231
+184   computations and independently reconstruct the               does not change. A guarantee concerns the entire        232
+185   witnesses from the inputs and outcomes. Our devel-           file, even when the analysis covers a different pe-     233
+186   opment panel has 18,860 question–database combi-             riod.                                                   234
+187   nations. It includes adaptive searches for separating
+                                                                      If K is the least set under complete coverage,       235
+188   examples. Removing all such follow-ups still gives
+                                                                   the new target is                                       236
+189   witnesses for every membership. Indeed, each of
+190   the 1,716 choices of seven of the 13 starting popu-
+                                                                                KU = K ∪ (E ∩ {U }).                (1)    237
+191   lations suffices. Multiplying the tolerance by 100
+192   also preserves every membership on the pooled
+193   fixed tests.                                                 To see sufficiency, filter out ineligible records be-   238
+                                                                   fore computing any thresholds or aggregates. The        239
+194   New data. We vary even the omitted inputs. For               extra test needs only the keys in U and the records     240
+195   three new populations we run every combination of            being tested. The guarantee discharges the other        241
+196   two versions of every table in each schema. Across           membership check. Existing witnesses remain ad-         242
+197   these 31,920 evaluations we recover 1,004 member-            missible and retain their answers. For each newly       243
+198   ships from the pooled products alone. The six miss-          added table we still need a witness. The formula        244
+199   ing witnesses involve race dates that stay inside the        could fail, for example, for a constant report unaf-    245
+200   observation window. They illustrate why an un-               fected by the filter.                                   246
+
+
+                                                               3
+      Exported May 15. Changeover May 15.                            coverage by fetching everything.                          284
+      The policy starting on May 15 applies.
+                                 Profile starting on May 15          Why group the inputs? On a changing request               285
+      May omit drivers        Cedar                 Willow           a selector invariant to word order can solve at most      286
+      Cedar only               Need                Skip              one direct assignment. The opposed profiles create        287
+      Willow only              Skip                Need              a stronger check. Even if a model extracts the two        288
+      Both profiles            Need                Need
+      Neither profile          Skip                Skip
+                                                                     correct facts, combining separate additive scores         289
+                                                                     for profile content and routing can solve at most         290
+      Figure 2: Should the analyst retrieve drivers for Fig-         three of the four cells. The difference in scores for     291
+      ure 1? Each column is a different assignment of profiles       the two target sets would have to change sign along       292
+      to dates. The first two rows require combining that as-        both rows and columns. Yet the sum along each             293
+      signment with the content of each profile. The last two        diagonal is the same for any additive function, pre-      294
+      test stability.                                                cluding the required ordering with a fixed tie rule.      295
+                                                                     This bound concerns those scores, and allows a            296
+                                                                     model using interactions to solve the entire square.      297
+247   Evidence for each addition. There are 106 ad-
+248   ditions. We recover every one with a pair that re-             Mixing actual releases. We also keep the race re-         298
+249   moves a single directory entry, leaving the other in-          sults for 2000–2022 from RelBench and restrict the        299
+250   puts unchanged and both answers nonempty. Thus                 directory omitted by each complete-data solution          300
+251   for these 106 requests the two possible documents              to entries in an earlier release from BIRD (Robin-        301
+252   require different selections. The other 27 are con-            son et al., 2024; BIRD Team, 2026). Matching on           302
+253   trols. A directory may supply a displayed attribute            stable reference strings leaves out 15 of 120 active      303
+254   already, or membership may be irrelevant. Across               drivers and three of 37 teams. We keep the later          304
+255   four populations, two directories per schema and               display names. Answers change with disjoint ac-           305
+256   six availability levels including full coverage, we            ceptance sets on 34 of 67 requests, spanning 31 of        306
+257   cross-check 6,384 computations. Over just the two              62 SQL groups. Thirty have equal-length outputs           307
+258   new populations a single prespecified deletion sepa-           with conflicting numerical fields. Testing member-        308
+259   rates 177 of 212 request–population pairs. Remov-              ship restores agreement with full SQL on all 67.          309
+260   ing a fifth of each directory, rounded up, separates           Removing the same number of uniformly sampled             310
+261   196. These are stress tests with an intentionally              entries from the entire directories changes between       311
+262   varied directory.                                              zero and 40 answers across 24 masks (mean 19.4).          312
+                                                                     The combination is constructed. Ten qualifying            313
+263   Reading a dated document. For each request                     records lack matching results in these data, so this      314
+264   we first state either guarantee directly, then reverse         check supplies no general proof under the bench-          315
+265   the order of the two statements as a control. We               mark’s qualifying constraint.                             316
+266   also supply two named profiles, Cedar and Willow.
+267   Each independently states which directory may be               4     What does a high selection score buy?               317
+268   incomplete. One applies before a cutoff, the other
+269   from the cutoff onward. We cross both assignments              4.1    Learning the tables of a report                    318
+
+270   to the calendar with all four pairs of profiles (Fig-          We withhold one of the 30 operations at a time.           319
+271   ure 2). The export date precedes, equals or follows            Within each schema we fit a binary ridge predictor        320
+272   the cutoff on 56, 39 and 38 requests. We use the               per table using the question alone. Our lexical           321
+273   same words with the same multiplicities within                 model uses TF–IDF unigrams and bigrams. We                322
+274   each contrast. The 1,596 packets reuse 200 distinct            also use BGE and E5 embeddings (BAAI, 2023;               323
+275   policy texts (eight undated and 192 dated). They               Wang et al., 2022). We train against the tables           324
+276   represent 133 requests, 127 SQL strings and 29                 named in the full reference, the shorter lists in the     325
+277   operations.                                                    original tasks, or the certified least sets. Select all   326
+278      Score both direct assignments together, all four            tables scoring at least 0.5. The prior uses training      327
+279   dated inputs with opposed profiles together, and               frequencies alone.                                        328
+280   all eight dated inputs together. Each requires exact              A second regression transfers to an unseen             329
+281   selections throughout. Invalid sets, repeated names            schema using retrieval scores, ranks and key di-          330
+282   and abstentions fail. We also report coverage of               rections. This changes the split and representation       331
+283   all needed tables. A system can always reach full              together. Finally, we show two local instruction          332
+
+
+                                                                 4
+      Selector     Target        n    Exact    Cover    Size        A tie that hides a missing table. Score a pro-          366
+      All tables   —            27      7.8      100    4.36        posed set by its F1 against the names in the refer-     367
+      Qwen3-4B     —            90     23.7     73.6    3.00        ence SQL. With three slots, 353 requests admit a        368
+      Phi-4-mini   —            96     22.1     51.9    2.21
+      Transfer     Least        59     11.9     19.0    2.44
+                                                                    sufficient selection. In 134 of those, a sufficient     369
+                                                                    and an insufficient selection both attain the highest   370
+      Prior        Least       233     56.0     56.0    2.21
+      BGE          Least       333     84.8     87.0    2.50        possible F1. In Figure 1A, omitting the driver di-      371
+      E5           Least       311     76.3     76.7    2.38        rectory or omitting the race dates earns the same       372
+      Lexical      Named        89     24.2     99.5    3.56        6/7. Only the former guarantees an answer.              373
+      Lexical      Original    273     64.8     96.2    2.85
+      Lexical      Least       365     91.0     94.0    2.56           This matters even when comparing actual sys-         374
+                                                                    tems. At three slots, the lexical selectors trained     375
+      Table 2: Core v5.0. n counts exact sets out of 400.           on original and least sets tie on every request         376
+      Exact and Cover (%) and mean tables selected weight           against the SQL names. Scoring the same selec-          377
+      the 30 operations equally. Rows below the line withhold       tions against least sets gives 77.9 and 85.2 F1 re-     378
+      operations in familiar schemas. Invalid selections have
+                                                                    spectively. The same pattern holds on v4.6 (Ap-         379
+      size zero.
+                                                                    pendix C.1).                                            380
+
+
+                                                                    Does this change the answers? We replay two             381
+333   models the complete selection input with no demon-
+                                                                    frozen sets of analyst programs on v4.6. Each was       382
+334   strations, tools or feedback (Yang et al., 2025; Mi-
+                                                                    written by three AI coding sessions using practice      383
+335   crosoft, 2025; nanobot contributors, 2026). Each
+                                                                    requests and records. A success requires correct        384
+336   submits a single JSON array of distinct table names
+                                                                    rows on two fresh databases in both insertion or-       385
+337   or abstains. We give malformed replies and absten-
+                                                                    ders. The programs expect complete files. For a         386
+338   tions zero credit. Appendix C gives protocols and
+                                                                    missing parent we supply a placeholder for each         387
+339   counts by source. For example, the transfer model
+                                                                    required key deducible from selected records. The       388
+340   recovers no racing set (Table 6).
+                                                                    adapter never sees the request.                         389
+                                                                       Switching from original to least-set training at     390
+341   Familiar combinations. The lexical selector                   three slots raises correct answers from 183 to 235      391
+342   reaches 91.0% exactness (Table 2). Yet only 24                out of 400 for implementation A, and from 251 to        392
+343   distinct targets occur across six schemas. Holding            308 for B. All gains occur on racing and retail. For    393
+344   out five broad groups of operations in turn lowers            both implementations, F1 against least sets favors      394
+345   the score to 81.4%. The selector recovers 330 of              the successful choice on every changed answer           395
+346   353 requests whose target occurs in training and              grade, including two regressions. Supplying only        396
+347   none of the remaining 47. In 26 of these, at least            empty headers for unselected tables erases both         397
+348   one required table is never positive in training.             gains. The link to answers depends on how the           398
+349      We therefore hold out each distinct target in turn.        consumer handles missing tables.                        399
+350   In 16 folds, every decision to include or omit a
+351   table occurs separately in training. Here the lexical         4.2   Reading the guarantee                             400
+352   selector gets 49 of 178 requests right, averaging
+                                                                    We ask each instruction model to select tables di-      401
+353   38.1% across the 16 targets. The estimator can
+                                                                    rectly, with the request, schema and document in        402
+354   recombine familiar decisions. Its high score on new
+                                                                    one message. We then separate the two decisions.        403
+355   operations overstates success on new combinations.
+                                                                    A core selector proposes the tables for a complete      404
+                                                                    export. A document reader identifies the directory      405
+356   What a budget changes. Replacing named with                   that may be incomplete, and a controller applies        406
+357   least-set training raises exactness by 66.8 points            Eq. 1. This gives the system the rule for sales-        407
+358   but reduces coverage by 5.5 (paired interval −11.2            channel reports. The document reader can be an          408
+359   to −1.0). Give the same learner exactly three slots           instruction model, a parser for the supplied gram-      409
+360   and the direction reverses. Least-set supervision             mar or a control that always uses the first profile.    410
+361   now covers 85.7%, compared with 65.6% for orig-
+362   inal lists and 54.7% for named tables. A witness              Complete retrieval can hide a reading failure.          411
+363   establishes that a missing input can matter. Its ef-          Qwen returns a legal list on every packet and cov-      412
+364   fect on a particular answering system requires a              ers the required tables 1,266 times. It selects every   413
+365   separate test.                                                table 1,082 times. Of 133 direct pairs it answers       414
+
+
+                                                                5
+      Core       Rule            Hits   Both     Four    Eight               % changed 0       25      50     75       100
+      Qwen, entire packet        156        0       0        0           Order   Text A                         73.4
+      Phi, entire packet          63        0       0        0            only    Text B                      64.6
+      Qwen         Parser        366       13      13       13
+      Phi          Parser        306       15      15       15          Active   Text A        17.7
+      Lexical      Ignore        846       22      22       22          policy
+      Lexical      First       1,271      119      22       22                    Text B       15.1
+      Lexical      Qwen        1,235      119      22       22
+      Lexical      Phi         1,115      119       0        0        Figure 3: How often does Qwen change its predicted
+      Lexical      Parser      1,458      119     119      119        directory? Moving paragraphs leaves the answer fixed.
+      Given      Qwen          1,349      133      27       27        Reassigning the profiles to dates must change it. Each
+      Given      Phi           1,212      133       0        0        bar compares 384 pairs of conflicting profiles. Text B
+      Given      Parser        1,596      133     133      133        uses a different wording and calendar.
+
+      Table 3: Coverage documents, v5.0. Hits counts exact
+      sets over 1,596 packets using 200 policy texts. The other       the design with new wording and cutoffs. Both            448
+      columns count requests out of 133 solved on both direct         tests have 768 conflicting documents. Only the           449
+      statements, all four conflicting dated cases or all eight       document is supplied.                                    450
+      dated cases. Given supplies the true core set.
+                                                                         Figure 3 shows a larger response to an irrelevant     451
+                                                                      edit than to the change in meaning. In text A, re-       452
+415   130 identically, including 94 where it takes all ta-            versing the paragraphs changes 282 of 384 choices.       453
+416   bles twice. It solves neither a changing pair nor any           Reassigning the active profile changes just 68. Text     454
+417   of the 27 controls (Table 3). Phi covers 495 pack-              B gives 248 and 58 respectively. Qwen follows the        455
+418   ets and takes all tables only 163 times. Yet it also            first paragraph in 666 and 632 documents, and the        456
+419   repeats the same selection for 116 pairs and solves             first name irrespective of position in 412 and 398.      457
+420   none. Across the 200 distinct policy texts, averag-             It solves no complete four-way assignment out of         458
+421   ing exactness within each text first gives 9.0% for             192 in either version.                                   459
+422   Qwen and 3.4% for Phi. Equal weights for the 127                   The components are easier to elicit. In a sepa-       460
+423   SQL groups give 9.3% and 4.1%.                                  rate call on each document we ask which profile          461
+                                                                      is active. We then supply only its contents to the       462
+424   What the parser explains. With perfect rule ex-                 extraction step. This solves 129 and 114 complete        463
+425   traction, both direct selections are correct exactly            assignments. Qwen also answers all 24 distinct           464
+426   when the proposed core set is correct. Intersect                isolated date comparisons and all eight distinct         465
+427   the two selections to recover the proposal (Ap-                 single-paragraph extractions correctly. A controller     466
+428   pendix A). Thus 119 successful pairs for lexical                mapping these decisions to the written rules solves      467
+429   selection with a parser measure recovery of the                 every case. This comparison changes the input and        468
+430   underlying set. They include 97 changing and 22                 supplies the rule structure. It localizes a failure      469
+431   invariant requests. Weighting the 127 SQL groups                of the original task without identifying an internal     470
+432   equally gives 89.8% success.                                    algorithm.                                               471
+433      Conversely, give the controller the correct core                Phi also fails every four-way assignment in both      472
+434   sets and ask the models only to name the potentially            versions. Of 471 valid choices in A it follows the       473
+435   incomplete directory. Both now pass every direct                first paragraph 470 times. In B it does so 602 times     474
+436   pair. Reversing the sentences gives 94 for Qwen                 out of 662 valid choices. Unlike Qwen, Phi always        475
+437   and 133 for Phi. Among 192 distinct dated texts                 answers false on the 24 isolated date comparisons.       476
+438   Qwen reads all 96 with agreeing profiles correctly.             This happens to be correct 16 times.                     477
+439   On the other 96 it identifies the right directory 49
+440   times and follows the first paragraph 95 times. Phi             4.3   Which measurement is current?                      478
+441   gets 120 of 192 correct, with 57 invalid replies.
+442   A failed component invalidates even an invariant                The analyst in Figure 1 might instead ask about po-      479
+
+443   selection.                                                      sition gain. This needs qualifying results. Consider     480
+                                                                      the instructions Use completed laps as the measure-      481
+444   Following position or following a name? This                    ment in this report. The earlier report used position    482
+445   observation motivated an additional test. We cross              gain. Exchanging the two measurements changes            483
+446   the two paragraph orders, the two orders of the                 the task. Reversing the two sentences preserves it.      484
+447   date clauses and two pairs of names. We repeat                  Exchange the directory guarantees independently          485
+
+
+                                                                  6
+486   and the four possible answers differ by the need for                             Tables used                  Count
+487   drivers, qualifying, both or neither.                         Program        Univ.      Country       Base            Swap
+488      We find 27 such pairs of existing requests (22             Reference       Yes          No             6              6
+489   distinct analytical contrasts) with four different tar-       Reduced         No           No             6              6
+490   gets. We hold the report body and vocabulary fixed            US only         Yes          Yes            6              5
+491   and test both sentence orders. Lexical selection
+                                                                    Table 4: Filtered BIRD training, row 5007 (zero-based).
+492   with the supplied parser succeeds on 25 pairs in              All programs use rankings and criteria. We exchange
+493   their original wording and none on the eight-way              the country codes of two universities. Both the row
+494   test. Neither BGE nor E5 passes a complete block.             count and distinct institution count with the restriction
+495   Qwen and Phi return valid selections on all 216               change.
+496   inputs, with 34 and six exact matches respectively.
+497   Neither gets both sides right on any of the 108
+498   swaps of current measurement or grouping.                     same answer on the published data (Table 4). Of                535
+499      The earlier report accounts for only part of the           717,146 pairs of universities with different coun-             536
+500   difficulty. Removing its sentence still leaves the            try codes, 5,844 exchanges change the restricted               537
+501   lexical selector with four successes. The shared              answer. None changes the reference. A separate                 538
+502   wording itself introduces a glossary. On 19 original          change to the country name also separates the read-            539
+503   racing requests, adding just the definition of posi-          ings. This shows both why a join can be redundant              540
+504   tion gain, explicitly restricted to that measurement,         and why the reference itself can be a poor guide to            541
+505   induces an unnecessary qualifying-table lookup on             retrieval.                                                     542
+506   18 for lexical selection, 19 for BGE and 16 for E5.
+507   An equally long reminder about dates causes no                When an export changes the inputs. We                          543
+508   errors on these requests (Table 10).                          screened 1,534 development and 6,601 filtered                  544
+
+509   What if the measurement is missing? Suppose                   training questions from BIRD (Li et al., 2023;                 545
+
+510   the analyst will clarify the field after retrieval. The       BIRD Team, 2025a,b). Among 519 distinct eli-                   546
+
+511   least set is then the union over possible readings.           gible programs with calendar terms in the question,            547
+
+512   For example, to identify anomalous months by tag,             seven exhibit both a sensitivity to date reassignment          548
+
+513   a forum analyst might count answers, votes or com-            and a join removable with full coverage but needed             549
+
+514   ments per question. Each task needs two tables.               when that guarantee is relaxed. These include birth            550
+
+515   Preparing for all three needs four. The union ex-             dates and individual lookups.                                  551
+
+516   ceeds even the largest individual set for 23 of 47               One is a comparison of aggregate loan amounts               552
+517   distinct report bodies. With no clarification at all,         in 1996 and 1997. With full coverage, joining loans            553
+518   all 47 admit incompatible answers on the same                 to ownership assignments on their account IDs and              554
+519   records (Appendix B.1).                                       consulting the client table suffices. The intervening          555
+                                                                    account table supplies no additional value. If ac-             556
+520   5   Do these distinctions survive outside                     counts may be absent, the table matters. Deleting              557
+521       TAB TS?                                                   one account at a time changes the growth rate in               558
+                                                                    153 of 4,500 trials. The reduced query misses every            559
+522   We examine existing questions with their original             change.                                                        560
+523   SQL. We change the databases and coverage as-
+524   sumptions. The following two examples were cho-
+525   sen after inspecting the interventions.                       A broader relational check. On 202 Spider pro-                 561
+                                                                    grams without ordering in a restricted fragment                562
+526   When a snapshot rewards a missing filter. One                 (Yu et al., 2018), we certify the whole set. Weak-             563
+527   BIRD question asks how many US universities had               ening coverage adds a table in 21 of 229 program–              564
+528   a teaching score above 90 in 2011. The accompany-             directory pairs. None of the changes involves a                565
+529   ing evidence specifies the national restriction. The          question passing the calendar screen. Three AI                 566
+530   reference joins the university directory but never            reviewers unanimously disagree with two of the                 567
+531   tests country. With complete keys the ranking rows            complete-coverage sets. One question asks for cus-             568
+532   and criteria alone determine its answer.                      tomers, but its program counts order lines. Count-             569
+533      All six qualifying institutions happen to be in the        ing distinct customers makes the disputed table                570
+534   US. Thus adding the missing restriction gives the             necessary (Appendix D).                                        571
+
+
+                                                                7
+572   Selection without a join skeleton. We give the               et al., 2020) to vary the evidence a report requires     622
+573   transfer model trained on all six TAB TS schemas             while preserving the query. ARCS and SpecBridge          623
+574   each of the 324 Spider questions and the full cata-          give competing readings of underspecified ques-          624
+575   log of its database. We withhold SQL, records and            tions (Hu et al., 2026; Xu et al., 2026). We ask         625
+576   even the identity of the fact table. Under full cov-         which tables to retrieve if clarification comes later.   626
+577   erage, the model includes all required tables 233
+578   times but gets the set exactly right only 77 times.          Evidence for a dependency. Our definition                627
+
+579   For 122 programs Spider supplies two phrasings.              builds on update independence, query determinacy         628
+
+580   The model changes its prediction between them on             and the role of individual data in query answers         629
+
+581   49 and answers both correctly on 17. Training on             (Levy and Sagiv, 1993; Nash et al., 2010; Meliou         630
+
+582   other Spider databases gives 96 exact sets, includ-          et al., 2010). SQL testing uses inputs that distin-      631
+
+583   ing just three of the 30 questions for which the least       guish programs (Shah et al., 2011; Zhong et al.,         632
+
+584   and named sets differ. Revealing the number of re-           2020). Robustness tests perturb inputs to table QA       633
+
+585   quired tables changes the first score from 77 to 245.        systems (Zhao et al., 2023; Zhou et al., 2024). A        634
+
+586   Even then, input order matters. With a fixed note            witness here rules out every solver restricted to the    635
+
+587   on delivery before the question, a MiniLM ranker             remaining tables, accounting for what the grader         636
+
+588   gets 133 sets right. Moving it after the question            accepts.                                                 637
+
+589   gives 256, with neither input truncated. BM25 gets
+                                                                   7   Conclusion                                           638
+590   177 in either order (Appendix D.1).
+                                                                   For a specified report, one can ask a retrieval bench-   639
+591   6   Related work                                             mark to justify both the inclusion and the exclusion     640
+
+592   Which tables to retrieve. TARGET evaluates                   of tables. TAB TS supplies a separating example          641
+
+593   retrieval for generation (Ji et al., 2025). REaR mod-        for each inclusion and an argument for computing         642
+
+594   els joinability (Agarwal et al., 2026) and Kim et al.        with the retained inputs. Exchanging a coverage          643
+
+595   (2026) predict how many tables to return. CORE-T             guarantee changes 106 selections while preserving        644
+
+596   selects compatible tables across databases (Soli-            the question and SQL. Reading the document and           645
+
+597   man et al., 2026). JoinGR scores graph traversals            identifying the report’s inputs remain separate fail-    646
+
+598   (De et al., 2026). We supply a small schema and              ure points. A certificate can settle neither which       647
+
+599   examine the target itself. A SQL-derived label can           report a user intended nor the cost of a lookup.         648
+
+600   include implicit dependencies (Zeng et al., 2026).
+                                                                   Limitations                                              649
+601   BEAVER measures table F1 between generated and
+602   reference SQL (Chen et al., 2024). We study the              Interpretation. Our certificates concern a speci-        650
+603   same overlap statistic on proposals made before ex-          fied report. They can certify a mistaken interpreta-     651
+604   ecution. BudgetSchemaBench tests how well such               tion. Implementations in two languages can share         652
+605   retrieval supports execution across context budgets          an assumption. The separately prompted AI re-            653
+606   (Shen, 2026). Even perfect recovery of a reference           views cannot establish agreement among analysts.         654
+607   query’s table list leaves open whether each join is          We do not know whether people would select these         655
+608   necessary under a supplier’s guarantees.                     statistics, thresholds or windows. We preserve both      656
+                                                                   wording editions and retain the reports and coun-        657
+609   Questions with context. MultiTabQA studies                   terexamples so that later readers can challenge the      658
+610   answers across tables (Pal et al., 2023), TempT-             interpretation.                                          659
+611   abQA temporal questions over semi-structured ta-
+612   bles (Gupta et al., 2023), and METSQA and TS-                Sampling. All 400 core requests are constructed.         660
+613   Skill analytical operations on time series (Shiraishi        A prior difficulty filter and subsequent revisions       661
+614   et al., 2026; Han et al., 2026). In TAB TS the analyst       were known to the developers. The repeated op-           662
+615   must first construct the series, including days with         erations, labels and schema-specific language are        663
+616   readings but no recorded events. RDL-Bench dis-              useful for controlled comparisons but also make          664
+617   tinguishes reasoning about existing records from             shortcuts possible. The two-directory contrast uses      665
+618   prediction (Cheng and Luo, 2026). Our reports                two schemas and a small grammar. Neither ad-             666
+619   concern observed records. EntSQL grounds SQL                 ditional policies nor new databases provide inde-        667
+620   in enterprise documents (Liao et al., 2026). We              pendent requests. The local models are two small         668
+621   use short contrasts (Gardner et al., 2020; Ribeiro           quantized systems under one-turn prompts. We             669
+
+
+                                                               8
+670   make no inference about the best attainable accu-             BIRD Team. 2026. BIRD Mini-Dev: Databases and                717
+671   racy, other readers, deployment frequencies or the              baseline predictions. GitHub repository and archived       718
+                                                                      releases.                                                  719
+672   ability to follow unseen business rules.
+                                                                    Peter Baile Chen, Devin Yang, Weiyue Li, Fabian              720
+673   Access. We treat a whole relation as the unit of                Wenz, Yi Zhang, Nesime Tatbul, Michael Cafarella,          721
+674   access. The least set can differ with column pricing,           Çağatay Demiralp, and Michael Stonebraker. 2024.          722
+675   caching, metadata or approximate answers. Unnec-                BEAVER: An enterprise benchmark for text-to-SQL.           723
+                                                                      arXiv:2409.02038, version 3 (2026).                        724
+676   essary tables count against exactness even when
+677   the answer is correct. The masked execution results           Yao Cheng and Siqiang Luo. 2026. RDL-Bench: A                725
+678   depend on the interface for missing inputs.                     benchmark for task-aware question answering over           726
+                                                                      relational databases. arXiv:2610.21382.                    727
+679   External data. Even unedited reference pro-
+                                                                    Sandipan De, Abhijit Chakraborty, Sambaran Bandy-            728
+680   grams can be ambiguous or wrong (Jin et al.,                    opadhyay, and Vivek Gupta. 2026. JoinGR: Learn-            729
+681   2026b). Our integrity filters, restricted program               ing to traverse join graphs for table retrieval.           730
+682   fragment and interventions are selective. Missing               arXiv:2610.01064.                                          731
+683   keys need not be realistic for a particular database.         Xiang Deng, Ahmed Hassan Awadallah, Christopher              732
+684   In a separate extension on Spider development and               Meek, Oleksandr Polozov, Huan Sun, and Matthew             733
+685   BIRD Mini-Dev we add a reporting rule. That ex-                 Richardson. 2021. Structure-grounded pretraining           734
+686   ercise concerns performance under the added rule                for text-to-SQL. In Proceedings of NAACL, pages            735
+                                                                      1337–1350.                                                 736
+687   (Appendix E).
+                                                                    Matt Gardner, Yoav Artzi, Victoria Basmov, Jonathan          737
+688   Ethics and use                                                 Berant, Ben Bogin, Sihao Chen, Pradeep Dasigi,              738
+                                                                     Dheeru Dua, Yanai Elazar, Ananth Gottumukkala,              739
+689   The benchmark records are generated. Interven-                 Nitish Gupta, Hannaneh Hajishirzi, Gabriel Ilharco,         740
+690   tions on existing data are hypothetical and imply no           Daniel Khashabi, Kevin Lin, Jiangming Liu, Nel-             741
+                                                                     son F. Liu, Phoebe Mulcaire, Qiang Ning, and 7              742
+691   claims about individuals or organizations. We pro-             others. 2020. Evaluating Models’ Local Decision             743
+692   vide procedures for checks on third-party sources.             Boundaries via Contrast Sets. In Findings of the            744
+693   Users must obtain the corresponding releases un-               Association for Computational Linguistics: EMNLP.           745
+694   der their terms. We used language models in de-               Vivek Gupta, Pranshu Kandoi, Mahek Vora, Shuo                746
+695   veloping the research design, drafting requests and             Zhang, Yujie He, Ridho Reinanda, and Vivek Sriku-          747
+696   prose, implementing and checking software, ana-                 mar. 2023. TempTabQA: Temporal Question An-                748
+697   lyzing results, locating literature and reviewing the           swering for Semi-Structured Tables. In Proceedings         749
+                                                                      of EMNLP.                                                  750
+698   benchmark and manuscript. The authors remain
+699   responsible for the claims and materials.                     Liying Han, Kang Yang, Oliver Wang, Jason Wu, Pen-           751
+                                                                      grui Quan, Gaofeng Dong, Ozan Baris Mulayim,               752
+                                                                      Sizhe Ma, Yuyang Yuan, Dezhi Hong, Mario Berges,           753
+                                                                      and Mani Srivastava. 2026. TS-Skill: A benchmark           754
+700   References                                                      for evaluating analytical skills in time-series question   755
+701   Rishita Agarwal, Himanshu Singhal, Peter Baile Chen,            answering. Preprint, arXiv:2605.24703.                     756
+702     Manan Roy Choudhury, Dan Roth, and Vivek Gupta.
+703     2026. REaR: Retrieve, expand and refine for effec-          Oktie Hassanzadeh, Yotam Perlitz, Nhan Pham, Tanvi           757
+704     tive multitable retrieval. In Proceedings of the 64th         Kaple, Karolina Źróbek, Long Vu, Michael Glass,           758
+705     Annual Meeting of the Association for Computational           Shankar Subramaniam, Mohammadreza Pourreza,                759
+706     Linguistics (Volume 1: Long Papers), pages 39360–             and Davood Rafiei. 2026. Text-to-SQL evalua-               760
+707     39374.                                                        tion toolkit. Proceedings of the VLDB Endowment,           761
+                                                                      19(12).                                                    762
+708   BAAI. 2023. BGE small english v1.5. Model card.               Yihao Hu, Yanlin Feng, Naoki Otani, and Nikita               763
+                                                                      Bhutani. 2026. ARCS: Towards precise text-to-SQL           764
+709   Adithya Bhaskar, Tushar Tomar, Ashutosh Sathe, and              via structured disambiguation. arXiv:2610.09396.           765
+710     Sunita Sarawagi. 2023. Benchmarking and Improv-
+711     ing Text-to-SQL Generation under Ambiguity. In              Xingyu Ji, Parker Glenn, Aditya G. Parameswaran,             766
+712     Proceedings of EMNLP.                                         and Madelon Hulsebos. 2025. TARGET: Bench-                 767
+                                                                      marking table retrieval for generative tasks.              768
+713   BIRD Team. 2025a. BIRD-SQL development set,                     arXiv:2505.11545.                                          769
+714     november 2025 revision. Hugging Face dataset.
+                                                                    Tengjun Jin, Yoojin Choi, Yuxuan Zhu, and Daniel             770
+715   BIRD Team. 2025b. BIRD23 filtered training split.               Kang. 2026a. Arcwise-Plat-SQL: BIRD Mini-Dev               771
+716     Hugging Face dataset, revision 4068469.                       with corrected SQL annotations. Data release.              772
+
+
+                                                                9
+773   Tengjun Jin, Yoojin Choi, Yuxuan Zhu, and Daniel               Marco Tulio Ribeiro, Tongshuang Wu, Carlos Guestrin,      827
+774     Kang. 2026b. Pervasive Annotation Errors Break                and Sameer Singh. 2020. Beyond accuracy: Be-             828
+775     Text-to-SQL Benchmarks and Leaderboards. Pro-                 havioral testing of NLP models with CheckList. In        829
+776     ceedings of the VLDB Endowment, 19(5):931–944.                Proceedings of ACL.                                      830
+
+777   Taehee Kim, Seungbin Yang, Jihwan Kim, and Jaegul              Joshua Robinson, Rishabh Ranjan, Weihua Hu, Kexin         831
+778     Choo. 2026. Retrieve only relevant tables whether              Huang, Jiaqi Han, Alejandro Dobles, Matthias Fey,       832
+779     few or many: Adaptive table retrieval method. In               Jan E. Lenssen, Yiwen Yuan, Zecheng Zhang, Xinwei       833
+780     Findings of the Association for Computational Lin-             He, and Jure Leskovec. 2024. Relbench: A bench-         834
+781     guistics: ACL 2026, pages 13031–13054.                         mark for deep learning on relational databases. In      835
+                                                                       Advances in Neural Information Processing Systems       836
+782   Alon Y. Levy and Yehoshua Sagiv. 1993. Queries in-               37 (NeurIPS 2024), Datasets and Benchmarks Track.       837
+783     dependent of updates. In Proceedings of the 19th               ArXiv:2407.20060.                                       838
+784     International Conference on Very Large Data Bases,
+785     pages 171–181.                                               Shetal Shah, S. Sudarshan, Suhas Kajbaje, Sandeep Pati-   839
+                                                                       dar, Bhanu Pratap Gupta, and Devang Vira. 2011.         840
+786   Jinyang Li, Binyuan Hui, Ge Qu, Jiaxi Yang, Binhua Li,           Generating test data for killing SQL mutants: A         841
+787      Bowen Li, Bailin Wang, Bowen Qin, Rongyu Cao,                 constraint-based approach. In ICDE.                     842
+788      Ruiying Geng, Nan Huo, Xuanhe Zhou, Chenhao                 Chen Shen. 2026. BudgetSchemaBench: A budget-             843
+789      Ma, Guoliang Li, Kevin C. C. Chang, Fei Huang,                swept diagnostic for schema context in text-to-SQL.     844
+790      Reynold Cheng, and Yongbin Li. 2023. Can LLM                  arXiv:2610.00092.                                       845
+791      already serve as a database interface? a BIg bench
+792      for large-scale database grounded text-to-SQLs. In          Sora Shiraishi, Afiqah Adilla, Naoko Oshiro, Anqi Zhu,    846
+793      Advances in Neural Information Processing Systems             and Akihiro Takemura. 2026. METSQA: Evaluat-            847
+794      36, Datasets and Benchmarks Track.                            ing LLMs numerical reasoning capabilities in multi-     848
+                                                                       entity time-series question answering task. Journal     849
+795   Chengxi Liao, Tao Xu, Zulong Chen, Chuanfei Xu,                  of Natural Language Processing, 33(3):1555–1590.        850
+796     Yiyan Wang, Xinyun Wang, Yanlong Zhang, Xiaojun
+797     Chen, Zhibo Yang, and Zeyi Wen. 2026. EntSQL:                Hassan Soliman, Vivek Gupta, Dan Roth, and Iryna          851
+798     A benchmark for grounding text-to-SQL in long-                 Gurevych. 2026. CORE-T: COherent REtrieval of           852
+799     context enterprise knowledge. arXiv:2606.03363.                tables for text-to-SQL. In Proceedings of the 2026      853
+                                                                       Conference on Empirical Methods in Natural Lan-         854
+800   Alexandra Meliou, Wolfgang Gatterbauer, Katherine F.             guage Processing, pages 2082–2114.                      855
+801     Moore, and Dan Suciu. 2010. The complexity of
+802     causality and responsibility for query answers and           Liang Wang, Nan Yang, Xiaolong Huang, Binx-               856
+803     non-answers. Proceedings of the VLDB Endowment,                ing Jiao, Linjun Yang, Daxin Jiang, Rangan              857
+804     4(1):34–45.                                                    Majumder, and Furu Wei. 2022. Text embed-               858
+                                                                       dings by weakly-supervised contrastive pre-training.    859
+805   Microsoft. 2025. Phi-4-mini-instruct. Model card.                arXiv:2212.03533.                                       860
+
+806   Microsoft. n.d. Predictive maintenance modeling guide.         Yichen Xu, Shipei Lin, and Chenhao Ma. 2026. Text-        861
+807     SQL Server R Services samples, 1,000-machine data,             to-SQL models make choices without saying so.           862
+808     accessed in 2026.                                              arXiv:2611.04318.                                       863
+
+
+809   Clayton Miller, Anjukan Kathirgamanathan, Bianca               An Yang, Anfeng Li, Baosong Yang, et al. 2025. Qwen3      864
+                                                                       technical report. arXiv:2505.09388.                     865
+810     Picchetti, Pandarasamy Arjunan, June Young Park,
+811     Zoltan Nagy, Paul Raftery, Brodie W. Hobson, Zix-            Tao Yu, Rui Zhang, Kai Yang, Michihiro Yasunaga,          866
+812     iao Shi, and Forrest Meggers. 2020. The building               Dongxu Wang, Zifan Li, James Ma, Irene Li, Qingn-       867
+813     data genome project 2, energy meter data from the              ing Yao, Shanelle Roman, Zilin Zhang, and Dragomir      868
+814     ASHRAE great energy predictor III competition. Sci-            Radev. 2018. Spider: A large-scale human-labeled        869
+815     entific Data, 7(368).                                          dataset for complex and cross-domain semantic pars-     870
+                                                                       ing and text-to-SQL task. In Proceedings of EMNLP.      871
+816   nanobot contributors. 2026. nanobot: A lightweight per-
+817     sonal AI assistant. Agent framework. The evaluation          Qingcheng Zeng, Puxuan Yu, Aman Mehta, Fuheng             872
+818     archive identifies the exact local implementation.             Zhao, and Rajhans Samdani. 2026. Finding the            873
+                                                                       right tables and columns: A benchmark and corpus-       874
+819   Alan Nash, Luc Segoufin, and Victor Vianu. 2010.                 adaptive embeddings for SQL schema retrieval.           875
+820     Views and queries: Determinacy and rewriting.                  arXiv:2607.13311.                                       876
+821     ACM Transactions on Database Systems, 35(3):21:1–
+822     21:41.                                                       Yilun Zhao, Chen Zhao, Linyong Nan, Zhenting              877
+                                                                       Qi, Wenlin Zhang, Xiangru Tang, Boyu Mi, and            878
+823   Vaishali Pal, Andrew Yates, Evangelos Kanoulas, and              Dragomir Radev. 2023. RobuT: A systematic study         879
+824     Maarten de Rijke. 2023. MultiTabQA: Generating                 of table QA robustness against human-annotated ad-      880
+825     Tabular Answers for Multi-Table Question Answer-               versarial perturbations. In Proceedings of ACL, pages   881
+826     ing. In Proceedings of ACL.                                    6064–6081.                                              882
+
+
+                                                                10
+883   Ruiqi Zhong, Tao Yu, and Dan Klein. 2020. Semantic              invitations, existence of a positive entry or counts     933
+884     Evaluation for Text-to-SQL with Distilled Test Suites.        and existence of answers, votes and comments. The        934
+885     In Proceedings of EMNLP.
+                                                                      selected parent and predicate logs fix these counts      935
+886   Wei Zhou, Mohsen Mesgar, Heike Adel, and Annemarie              and parent attributes. Other indexes built in the full   936
+887     Friedrich. 2024. FREB-TQA: A fine-grained robust-             computation do not enter the decision.                   937
+888     ness evaluation benchmark for table question answer-              For the remaining requests the record reader uses    938
+889     ing. In Proceedings of NAACL, pages 2479–2497.
+                                                                      day and group. The displayed entity defines the          939
+
+890   A    Sufficiency for the published                              group for entity consistency. Other tasks group by       940
+
+891        interpretation                                             segment and the cohort calculation additionally dis-     941
+                                                                      tinguishes entity keys within a group. The response      942
+892   Input domain. Fix a request including its parse,                can depend on measurement values except in cover-        943
+893   its data contract and the version of the record inter-          age counts and pure shifts in event rate. Event flags,   944
+894   preter. Each table is a finite bag over the published           including their missingness, are inputs to event         945
+895   types. Use integers in the specified range, finite              contrast, rate shift, window response, sensitivity       946
+896   binary64 measurements, text, dates and local date-              regression, lagged cross-correlation and lagged pre-     947
+897   times. Identify the two signed zeros. Normalize                 dictor regression. A tuple can contain both a mean       948
+898   zeros and sort the typed tuples of each table lexi-             and an event rate even when only one enters the          949
+899   cographically, retaining repetitions. We consider               filters, comparisons, tie breaks and returned fields.    950
+900   instances on which the full computation finishes                We check these uses in the paired, contrast, month,      951
+901   with a finite well-formed response accepted against             temporal and association calculations. The special       952
+902   itself, ignoring physical resource bounds. Member-              exact-arithmetic rolling implementation for racing       953
+903   ship in this domain does not depend on a candidate              reads dates, team names and results. We spell out        954
+904   selection, agreement on projections or a submitted              which relations determine these quantities below.        955
+905   answer. We make no claim of equivalent floating-
+906   point evaluation for every possible SQL implemen-               Machines and buildings. Ordered readings and             956
+
+907   tation.                                                         the corresponding directories determine the device-      957
+
+908      The full interpreter is coverage.oracle for                  days, segments and means. For buildings apply the        958
+
+909   the seven replacements, and the record reader in                requested cleaned meter filter. An event request ad-     959
+
+910   t4.rational, including inherited operations, for                ditionally uses all three machine logs for a union of    960
+
+911   the other 393 requests. For the documentation task,             incident days, or the weather log for a site-day flag.   961
+
+912   first restrict results or purchases to the explicitly           Unknown weather affects the event denominator.           962
+
+913   eligible records and restrict qualifying entries with           It does not remove a building-day from the reading       963
+
+914   their corresponding results. Complete-data inter-               sequence. Equality of the selected bags implies          964
+
+915   pretations use the original inclusion constraints.              identical traversal of readings even if an omitted       965
+                                                                      log changes.                                             966
+916   Criterion. Let R(D) denote this full output. If
+917   D|S = D′ |S implies R(D) = R(D′ ) throughout                    Meetups and forum. Enumerate the parent                  967
+918   the domain, define a function on the range of the               events or questions once. Attendance counts for          968
+919   projection by returning the common output of all                meetups and counts from the indicated post log           969
+920   extensions. It suffices since R(D) ∈ A(D). There                for the forum supply measurements when required.         970
+921   is no need to infer the missing tuples. Conversely,             Interest and answer records respectively determine       971
+922   for a witness for t every S omitting t gives identical          event flags. Take the union of the required logs.        972
+923   visible data on the pair. A response based on these             In particular, one answer log may suffice for both       973
+924   data cannot belong to both answer sets. The same                quantities. No log multiplies the number of parent       974
+925   holds for an almost surely correct randomized rule.             records.                                                 975
+926   Combining these two arguments proves leastness.
+                                                                      Retail. Purchases determine dates, prices, chan-         976
+927   In particular we do not infer the upper bound from
+                                                                      nel and customer keys. The customer table supplies       977
+928   a search that failed to find more witnesses.
+                                                                      status for the relevant display and channel group-       978
+929   What can affect the result? For the seven re-                   ings, and newsletter frequency for events. Group-        979
+930   placements a parent event or forum question con-                ing by product, index or colour uses the article table   980
+931   tributes one unit when the specified predicates on              and the corresponding unique dictionary. When el-        981
+932   its logs hold. They concern counts of responses or              igibility requires membership in an unguaranteed         982
+
+
+                                                                 11
+ 983   directory, check it on the key in the purchase. This          Two questions about the same machine-days
+ 984   preserves the same ordered subsequence even in the                           Pressure          Event rate
+                                                                                    Smallest shift    Largest shift
+ 985   four customer-entity requests where article mem-
+ 986   bership matters but no article attribute is displayed.        Start          321 / H   0.0620    Unit 08 −0.0244
+ 987   The channel-only rule omits that check entirely.              Replace just one table, always from the start
+                                                                     Errors          —                     Rotor III +0.0145
+ 988   Racing. Results give race, driver and team IDs,               Failures        —                     Unit 08 −0.0291
+ 989   laps, positions and points. Races supply dates. The           Maintenance     —                     H +0.0236
+                                                                     Machines        321 / Rotor III       Hydraulic B −0.0177
+ 990   requested display uses either drivers or construc-            Telemetry       322 / Rotor III       Unit 08 −0.0375
+ 991   tors. Position gain additionally uses qualifying on           Required       2 of 5              5 of 5
+ 992   the full three-key match. Two coverage requests
+ 993   (q285 and q286) count position-gain observations.             Figure 4: Two actual TAB TS requests, shortened.
+ 994   The contract guarantees exactly one result per qual-          Dashes mean the entire answer is unchanged. H de-
+ 995   ifying entry and at most one qualifying entry per             notes Hydraulic A. The pressure column reports the
+ 996   result. A retained pair thus corresponds to one qual-         starting value and subsequent winners. Both questions
+ 997   ifying entry with the same race, driver and team              rank by absolute change. The event answer reports its
+                                                                     sign. Each alternative preserves the declared keys.
+ 998   keys. All membership checks can be applied to
+ 999   those keys. Month and constructor group follow
+1000   from races and constructors. The number of pairs              larations the additions A0 , A1 in Eq. 1 are disjoint,      1033
+1001   and all count-based decisions are independent of              since at most one directory lacks a guarantee in            1034
+1002   position values and traversal order. Results can              each. Then                                                  1035
+1003   therefore be omitted for these two requests. This
+1004   reasoning fails without the inclusion guarantee.                           (B ∪ A0 ) ∩ (B ∪ A1 ) = B.                     1036
+
+1005   Putting the bounds together. The listed observa-
+                                                                     Consequently the two proposed sets both equal               1037
+1006   tions fix every input consumed downstream for the
+                                                                     their targets exactly when B = K, provided the ad-          1038
+1007   given operation. This proves the criterion on the
+                                                                     ditions are read correctly. The converse follows by         1039
+1008   previous domain. The concrete witness check uses
+                                                                     substitution. This still holds when the two targets         1040
+1009   the same canonical full reader. It groups identical
+                                                                     coincide. We check the equivalence on all 6,368             1041
+1010   off-table inputs, tests compatibility under the pub-
+                                                                     combinations of request and table subset. In partic-        1042
+1011   lished tolerances and records a separating pair for
+                                                                     ular, the perfect calendar reader can isolate errors        1043
+1012   each membership. Every complete-coverage pair
+                                                                     in the proposed set, but it cannot provide a second         1044
+1013   stays legal when one coverage constraint is relaxed.
+                                                                     independent measurement of retrieval.                       1045
+1014   Newly required tables use additional one-deletion
+1015   pairs. The cross-release racing comparison is sep-            B       Constructing and auditing the                       1046
+1016   arate since the qualifying guarantee need not hold                    benchmark                                           1047
+1017   there.
+                                                                     The two requests in Figure 4. Their common                  1048
+1018   What the evaluator verifies. Each of the 400
+                                                                     observation interval is 2015. For the first request         1049
+1019   core requests and 2 · 133 guarantee assignments
+                                                                     (q001) the first period ends before July 1 and the          1050
+1020   has a machine-readable card. It records the parsed
+                                                                     second begins on that date. Each included machine           1051
+1021   operation, eligibility, consumed columns and roles,
+                                                                     needs at least 20 daily readings in each period. The        1052
+1022   a justification for omitting each remaining table,
+                                                                     analyst returns the machine ID and model, the two           1053
+1023   and locators for the databases witnessing every in-
+                                                                     counts, the two means and the absolute change, for          1054
+1024   clusion. The access check recovers the targets from
+                                                                     every machine attaining the minimum. The sec-               1055
+1025   the cards and compares them with the evaluator.
+                                                                     ond request (q003) partitions the year on April 1,          1056
+1026   It checks both programs and the record computa-
+                                                                     groups the machine-days by model, and applies the           1057
+1027   tions on 18,860 core and 6,384 policy cases. A
+                                                                     same threshold to each model’s record counts. It            1058
+1028   card is an auditable description of the argument.
+                                                                     requests the model, counts, event shares and signed         1059
+1029   Finite checks cannot prove its sufficiency on every
+                                                                     difference for every maximum in magnitude. The              1060
+1030   admissible input.
+                                                                     input for the illustration uses population 5813, start-     1061
+1031   A check on composition. Let B be any proposed                 ing with version zero of each table. Neither ques-          1062
+1032   complete-coverage set. Under the two direct dec-              tion specifies a method of joining the tables.              1063
+
+
+                                                                12
+1064   Where the tasks came from. The analytical                     contract. An archive of races with missing results       1115
+1065   specifications and original source assignments pre-           would require a new check.                               1116
+1066   date the present study. They were organized by                   For every stored input, a second SQL statement        1117
+1067   source and repeated operation. We adapted the re-             runs in a view of just the proposed relations. We        1118
+1068   quests to the available columns of the six schemas,           also run a Python reader on both the original and        1119
+1069   checked the filters against their implementations,            completed data. The two languages share speci-           1120
+1070   added explicit units and output formats and retained          fications, input construction and evaluation. The        1121
+1071   the thresholds in the task descriptions. We used AI           explicit computation matters because on the first        1122
+1072   assistance for drafting and checking. These are               panel the projected inputs are all distinct for each     1123
+1073   constructed requests for reproducible analysis. We            question. Even a memorized map could therefore           1124
+1074   have no record of independent human judgments                 meet the finite sufficiency check. The complete          1125
+1075   of their naturalness. In the seven replacements an            products additionally exercise omitted tables, in-       1126
+1076   eligible parent contributes to coverage even with             cluding 722 question–table combinations outside          1127
+1077   no qualifying child row. This forces the series to            the proposed sets.                                       1128
+1078   reflect both the parent table and a second log. The
+1079   original single-table tasks are diagnostic controls.          Independent enumeration of inputs. The com-              1129
+
+1080   The resulting multi-table proportion is a design              plete products use the second generator at 5813,         1130
+
+1081   choice.                                                       5923 and 6011. For each question the enumerator          1131
+                                                                     executes full SQL under both insertion orders for        1132
+1082   Constructing alternatives. Each population pro-               all 2m assignments, where 3 ≤ m ≤ 6. From                1133
+1083   vides a closed collection of relation versions. Cross-        the resulting rows we test each possible subset by       1134
+1084   version key and multiplicity checks precede scor-             grouping on its visible inputs, then compare the         1135
+1085   ing. For example, machines referenced in the logs             smallest sufficient sets with the one-coordinate wit-    1136
+1086   are valid for both directories and a qualifying entry         nesses. We also pool the three populations, group-       1137
+1087   in a race has a matching result. The first genera-            ing by the actual contents of each selected table.       1138
+1088   tor provides ten populations (seeds 11, 29, 47, 83,           This can reveal collisions across populations. On        1139
+1089   109, 20271, 20284, 20311, 20333 and 20369). A                 the complete products we distinguish different num-      1140
+1090   second implementation generates irregular observa-            bers from incompatible answers. For example, the         1141
+1091   tions and independently varies entity assignments             two printed slopes 0.0027 and 0.0028 can admit a         1142
+1092   and activity (5113, 5209 and 5279). We reuse ta-              shared boundary value.                                   1143
+1093   ble choices identified during development, mak-
+1094   ing the initial contrasts favorable to the candidate          Checks that caught errors. A prior implementa-           1144
+1095   sets. The follow-up enumerates combinations of                tion gave different answers in 14 evaluations when       1145
+1096   retained versions and allows targeted edits, such as          we reversed the order of weather observations. The       1146
+1097   thinning an attendance log or changing a display              readings 7.90, 4.22, 5.78 and 2.10 average exactly       1147
+1098   name. Unchanged answers stay in the audit. A wit-             5, a threshold for defining an event. We use decimal     1148
+1099   ness establishes possibility even when that event is          summation and compare the sum against the thresh-        1149
+1100   rare.                                                         old times the count. We reran the affected checks        1150
+                                                                     after the correction. For q246 a phrase about ab-        1151
+1101   Computing with fewer inputs. Consider a retail                sence of interest contradicted a rule excluding only     1152
+1102   request grouped by channel and customer status.               positive entries. With the practice data, absence        1153
+1103   The author can join in an article dimension even              of any row retains 1,045 events and absence of a         1154
+1104   when it is never used downstream. Given a total               positive row retains 1,787. We made the latter ex-       1155
+1105   many-to-one foreign key, completing that dimen-               plicit. For q351 the historical fit excludes the whole   1156
+1106   sion with a placeholder per article cannot change             month of March 2020. The mid-month cutoff in             1157
+1107   the number of purchases. The restricted Python                three other requests instead acts on transactions.       1158
+1108   computation can use that completion. On the pres-             The controller includes tests for missing months,        1159
+1109   sure task, an empty log suffices for each omitted             inclusive thresholds, ties and malformed responses.      1160
+1110   log. In racing, a request for coverage of qualify-
+1111   ing entries with results can exploit the guarantee            Administration. In the selection task a solver re-       1161
+1112   of one result for every qualifying entry. A rela-             ceives the request and public schema. In the answer      1162
+1113   tion required only for displaying a driver’s name             task it also receives the appropriate tables and re-     1163
+1114   still counts. These arguments depend on the data              porting contract. The controller keeps the mapping       1164
+
+
+                                                                13
+1165   from requests to tests, the references, proposed             a new seed. The issuer keeps identifiers, labels         1216
+1166   subsets, outcomes and filenames private during an            and hidden evaluations private and can present two       1217
+1167   evaluation. It records the unedited reply. Duplicate         databases in opaque order to separate instances of       1218
+1168   JSON keys, repeated row keys, nonfinite values, un-          the solver. Seeding changes data values. It does         1219
+1169   known tables or extraneous output fields are invalid.        not conceal the published questions, selection keys      1220
+1170   Invalid outputs and abstentions score zero. A valid          or generator. New comparisons require explicit           1221
+1171   empty array need not be correct. In multi-input              isolation by the evaluator.                              1222
+1172   answer testing each presentation is separate. The
+1173   controller can report the fraction of contrasts where        A separate check on wording. Three fresh 5.6-            1223
+
+1174   both answers are accepted, separately for changing           Luna sessions read a fixed panel of 60 v5.0 requests     1224
+
+1175   and unchanged pairs, averaging first within ques-            in different orders. They saw the full context, with     1225
+
+1176   tion. The disclosed data are for reproducible diag-          repeated material factored out. We withheld test         1226
+
+1177   nosis. A competition would require undisclosed               IDs, SQL, programs and answers by instruction.           1227
+
+1178   evaluation inputs and access controls.                       We sampled six core requests per source plus 24          1228
+                                                                    disjoint coverage requests (12 racing, six changing      1229
+1179   Calendar interventions. On seeds 6203, 6311                  and six invariant retail). Each policy form occurred     1230
+1180   and 6421 under each generator, all observations              twice. All three matched all 36 core sets. On cov-       1231
+1181   on a date travel together, including any incident            erage requests they matched 23, 21 and 24 sets.          1232
+1182   or weather information. An in-window permuta-                Correct explicit identifications of the unguaranteed     1233
+1183   tion changes monthly membership without moving               directory numbered 23, 21 and zero. The last ses-        1234
+1184   records across the outer endpoints. A within-month           sion left that field empty throughout. The three         1235
+1185   permutation preserves that membership. Five week-            readers agreed on 20 sets, all correct. We do not        1236
+1186   day tasks and three with a mid-month boundary                score their free-text interpretations as equivalent      1237
+1187   respond to this finer change. Of the 26 tasks un-            implementations.                                         1238
+1188   affected by either permutation, 21 compare tails                One reviewer flagged six volatility requests for      1239
+1189   and five compare records by event status. Moving             ambiguous rounding. The new answer interface             1240
+1190   all dates forward by one sixth of the observation            clarifies all 20 such cases. Rank using the un-          1241
+1191   window, rounded down to days, changes the in-                rounded change and round each displayed field            1242
+1192   cluded population and affects each of these 26 at            independently, including the change. On practice         1243
+1193   least once.                                                  data both raw and separately rounded replies pass        1244
+1194      We separately re-executed the applicable re-              the tolerance. Subtracting two already rounded val-      1245
+1195   quests using local copies of building, motor rac-            ues instead fails seven of 20 answers. Across 846        1246
+1196   ing and question forum records, and a published              stored evaluations with repetitions it fails 482. This   1247
+1197   machine simulation. We used daily observations               sensitivity counts hypothetical calculations. We         1248
+1198   for the two high-volume sensor sources, cross-               have kept all prior prompts, outcomes and selec-         1249
+1199   checking daily aggregation against the raw files.            tion labels.                                             1250
+1200   With day reassignment, 187 of 200 requests in the
+1201   first three sources and 61 of 67 in the simulation           B.1   How sensitive was the wording audit?               1251
+1202   change in the available snapshot. The interventions
+                                                                    Design. After our initial studies we fixed a             1252
+1203   operate on the columns in the benchmark. They
+                                                                    blinded audit of all 400 v5.0 requests. We included      1253
+1204   make no claim to preserve every field of the origi-
+                                                                    controls from Section 4.3. For each distinct body        1254
+1205   nal archive.
+                                                                    with at least two completions requiring different        1255
+1206   Storage and access boundaries. The two sup-                  sets, we chose an eligible policy, if needed, and one    1256
+1207   plementary archives separate software from data.             completion at random. We removed the historical          1257
+1208   Extraction to a common directory gives the con-              field. The restored request specifies the current        1258
+1209   troller access to the evidence. A solver receives            field in its opening sentence. Delete that sentence      1259
+1210   only a selection packet or one issued answer packet.         and the resulting incomplete request is compatible       1260
+1211   No label, SQL group, parser output, witness or ref-          with both completions. For example, a glossary           1261
+1212   erence answer belongs in that message. Inspecting            may define position gain conditionally without stat-     1262
+1213   the cards and replaying published decisions are in-          ing whether to use gain or laps. The completions         1263
+1214   tentionally possible. For a fresh answer evaluation,         need not seem equally plausible.                         1264
+1215   the controller can freeze a solver and then select              We mixed all 486 requests in each of two pan-         1265
+
+
+                                                               14
+       Criterion                        A       B       Both         erations, SQL groups and sources in turn gives joint      1302
+       Core exact (400)                398    397        395         exactness of 97.7, 99.0 and 98.7%. The releases           1303
+
+       Missing field flagged (43)      30      19         16         preserve the raw reviews and all five cases.              1304
+         Racing (19)                    6       4          1            The phrase no attendee count deserves partic-          1305
+         Retail (5)                     5       5          5         ular care. The contract lists no as a literal status.     1306
+         Forum (19)                    19      10         10
+       Strict flag (43)                16      12          6         Replacing the number of such rows with an indica-         1307
+
+       Restored field flagged (43)       2      1          0
+                                                                     tor for zero affirmative responses changes all ten        1308
+       Restored exact (43)              38     40         37         relevant practice answers. Both interpretations use       1309
+       Restored exact and clear         37     39         35         attendance. We specify the literal status reading in      1310
+       Strict and restored clear hit    16     12          6
+                                                                     the new answer instructions and leave the evaluated       1311
+
+       Table 5: Fixed audit of prompts and missing-field con-
+                                                                     inputs intact.                                            1312
+
+       trols. Both denotes the intersection. The last row re-        When is clarification necessary? This post hoc            1313
+       quires the same panel to pass both tests of the pair.
+                                                                     check includes all 47 distinct report bodies. Fix the     1314
+                                                                     common input and consider only the current-field          1315
+1266   els of six new GPT-5.6-Luna sessions. Each read               choices from the matched requests. If the choice          1316
+1267   81 requests and saw at most one version per con-              will be revealed after selecting the tables, the union    1317
+1268   trol. We supplied the unaltered public fields with            of the least sets suffices by running the indicated       1318
+1269   shared material factored out. We withheld keys                computation. Any smaller set omits some member            1319
+1270   to the answers, question IDs, programs and other              required by one choice. Its existing witness still        1320
+1271   readers’ work by instruction and folder separation.           applies if that choice is revealed. We count the 28       1321
+1272   We used no operating-system isolation. Each ses-              racing and retail bodies once each, since the excess      1322
+1273   sion gave table sets, short reasons, alternative sets         over the largest individual set agrees under both         1323
+1274   if warranted and a free-text critique. All replies            policies. It is one table for 20 bodies overall, two      1324
+1275   were locked before scoring. Repeated phrasings                for three and zero for 24.                                1325
+1276   within a session can help. These sessions share a                If no clarification is forthcoming, the union itself   1326
+1277   model family and do not constitute independent                need not suffice. On at least 12 of the 13 start-         1327
+1278   human judgments.                                              ing databases per body, all alternatives simultane-       1328
+                                                                     ously yield nonempty, pairwise incompatible an-           1329
+1279   Counterexamples. On an incomplete request we                  swers. This holds even for the four bodies with           1330
+1280   count a flag only for a reported selection ambiguity          identical table sets, such as a choice between race       1331
+1281   with two different well-formed sets. A strict flag            points and completed laps. For q375–q377 the high-        1332
+1282   also requires both sets to occur among the known              est anomaly scores for answer, vote and comment           1333
+1283   completions. Other readings may be defensible.                counts occur in March 2010, May 2010 and August           1334
+1284   Five unsure responses without two sets receive no             2022 respectively on the practice data. All three         1335
+1285   flag credit. On 19 racing controls, all 28 responses          peak months differ on nine of 13 databases. We            1336
+1286   calling an incomplete request clear included the              rank the returned rows by score, since the grader         1337
+1287   qualifying table. In contrast, both panels flagged            ignores their order.                                      1338
+1288   every incomplete retail request. On the restored
+1289   controls, both missed a count-only reduction and              C    Learning and scoring selectors                       1339
+1290   both failed to use an opening instruction specifying
+1291   the vote count. Table 5 gives the paired outcomes.            Targets and grouping. The controller supplies             1340
+
+1292   This artificial check covers just three sources.              a binary vector with one entry per table at training      1341
+                                                                     time. The three supervised variants take, respec-         1342
+1293   The five core disagreements. For q285 and                     tively, all physical tables mentioned in the refer-       1343
+1294   q286, which share a query, one panel added results.           ence, the smaller lists in the source tasks, and the      1344
+1295   The two requests count eligible position gains with-          certified set. We use the current set where an earlier    1345
+1296   out ever needing their values. For q359 one reader            declaration does not apply. We use the certified set      1346
+1297   marked the child metric unspecified despite the               for exactness and coverage. The F1 diagnostic also        1347
+1298   phrase per-question comment count. For q364 one               changes the scoring target. Within each source,           1348
+1299   chose votes in place of the stipulated answers. For           questions with the same SQL share one unit of             1349
+1300   q036 one omitted the attendance rows needed to                weight. No SQL or five-snapshot answer group              1350
+1301   count explicit declines. Giving equal weight to op-           straddles an operation fold. Repeated vocabulary          1351
+
+
+                                                                15
+       Source        Lexical    Transfer      Qwen         Phi         Neural representations. Use BGE-small-en-               1388
+       Machines       65/65          0/8      42/51      30/32         v1.5 with its retrieval prefix and first token, and     1389
+       Buildings      67/67        28/28      13/38      12/66         E5-small-v2 with query and passage prefixes and         1390
+       Meetups        57/57        21/21       9/66      17/31
+       Racing         62/64          0/0      10/61       5/19
+                                                                       masked mean pooling. Normalize vectors before           1391
+       Retail         57/57         0/25       3/50      10/14         taking inner products. The within-source regres-        1392
+       Forum          57/61        10/10      13/23      22/53         sion uses question embeddings only. For transfer,       1393
+       Total        365/371        59/92     90/289     96/215         the document lists table and column names, re-          1394
+                                                                       placing underscores by spaces. Score each table         1395
+       Table 6: V5.0 core. Each cell gives two counts, exact           by BM25, both bi-encoders and the MS MARCO              1396
+       and covering, both out of the source total in Table 1.          MiniLM-L6-v2 cross-encoder. Truncate tokenized          1397
+       The first two models use least sets and a 0.5 threshold.
+                                                                       inputs at 512. Use a standardized score and rel-        1398
+       No model is given the target size.
+                                                                       ative rank with midranks for each model. Three          1399
+                                                                       additional indicators mark a referenced table, a ref-   1400
+                                                                       erencing table and their intersection. Divide the       1401
+1352   and overlapping structures still cross folds.
+                                                                       weight of each question equally among its tables.       1402
+                                                                       Fit a pooled ridge predictor with an unpenalized        1403
+1353   Predictor. Lowercase alphanumeric runs form to-                 intercept and penalty 1. Each test database is with-    1404
+1354   kens. A unigram or bigram appearing n > 0 times                 held from this fit.                                     1405
+1355   receives weight (1 + log n)(1 + log((1 + N )/(1 +
+1356   d))), with N the total training weight and d its                Single-turn models. Qwen3-4B in non-thinking            1406
+1357   document frequency in those same weights. Use                   mode and Phi-4-mini-instruct use the respective         1407
+1358   only training vocabulary. Normalize each docu-                  chat templates, Q4_K_M weights, Apple Metal             1408
+1359   ment to unit Euclidean norm. For each table, fit a              and llama-cpp-python 0.3.16. We use greedy de-          1409
+1360   weighted least-squares predictor on the observed                coding, seed 48116, 4,096 tokens of context and         1410
+1361   labels with an unpenalized intercept and squared-               at most 160 output tokens. Each Nanobot 0.2.1           1411
+1362   norm penalty 0.1. We solve via the Gram matrix. A               episode has the same system and user text across        1412
+1363   control uses only the weighted training frequency.              readers, no tools, no demonstrations and no feed-       1413
+1364   The threshold is inclusive. Under a table cap, order            back. We reuse matching input prefixes but start        1414
+1365   from highest score to lowest, breaking ties by a                with an empty history. We store the rendered mes-       1415
+1366   fixed permutation of table names. All applicable                sage digest, model text, completion status and sub-     1416
+1367   tables must be selected for coverage, and every                 mitted response. A truncated response fails. In the     1417
+1368   extra table counts against exact match. A system                strict protocol a single JSON array is mandatory        1418
+1369   returning every table receives perfect coverage by              for a prediction. A separate check removes one          1419
+1370   construction.                                                   outer pair of Markdown code fences if the whole         1420
+                                                                       response matches that form. No other repairs are        1421
+1371   Controls. For Majority, within a schema and                     allowed. For Phi we tokenize the standard system,       1422
+1372   training fold collapse identical SQL strings to one             user and assistant markers directly, with the end-of-   1423
+1373   observation. Group these observations by identical              turn and end-of-text markers as stops. Two Phi core     1424
+1374   original table lists. Replace each target by the ta-            responses hit the limit. Removing fences changes        1425
+1375   bles appearing in at least half of the certified sets of        neither model’s core or document exactness or cov-      1426
+1376   the group. Train on the corresponding question vec-             erage. It reduces Phi’s invalid packet count from       1427
+1377   tors with the original weights. The test procedure is           14 to six. The two models yield 152 and 128 cor-        1428
+1378   unchanged. For a cap of three, keep up to the first             rect directory choices respectively out of the 200      1429
+1379   three tables by score irrespective of threshold. We             distinct policy probes.                                 1430
+1380   subtract paired scores on each operation and resam-                The initial Qwen v4.6 experiment used CPU for        1431
+1381   ple the 30 operation differences with replacement               the core task (85 exact, 323 covering, 61 invalid),     1432
+1382   (10,000 draws, seed 40327). All intervals in this               Metal for the documents (180 exact and 1,365 cov-       1433
+1383   paper use the 2.5th and 97.5th percentiles. They                ering out of 1,596). A matched Metal rerun of the       1434
+1384   describe sensitivity to group weights. Overlapping              original core messages gives 84 exact, 330 cover-       1435
+1385   training folds and recurring schemas preclude treat-            ing, 54 invalid. On Metal v5.0 gives 90, 289 and        1436
+1386   ing them as uncertainty over independently trained              74. Mean input length rises from 1,771 to 2,476         1437
+1387   systems.                                                        Qwen tokens despite the shorter individual reports.     1438
+
+
+                                                                  16
+       Reader    Keys      Tokens     Valid    Exact     Cover         Scoring. If P is the predicted set and T the re-       1479
+       Qwen      All         2,476     326        90       289         quired one, the two indicators are [P = T ] and        1480
+                 Local       2,169     396        83       327         [P ⊇ T ]. In the core selection study we average       1481
+       Phi       All         2,464     280        96       215
+                 Local       2,143     338        87       274
+                                                                       per question, then per operation, giving each opera-   1482
+                                                                       tion equal weight. In the documentation study the      1483
+       Table 7: Sensitivity to the printed key maps. We average        unit is a request. A group of inputs passes if the     1484
+       input tokens across requests. The last three columns            exactness indicator equals one on every member.        1485
+       count successful cases out of 400.                              We count even the inputs on which the two policies     1486
+                                                                       happen to give the same target. For example an         1487
+                                                                       invariant request contributes success if a system      1488
+1439   No paired comparisons identify a causal effect of               always gives its one correct set.                      1489
+1440   wording. We reuse only identical policy probes
+1441   with the same model.                                            Separate implementations. We used the v4.6             1490
+                                                                       practice package and six fresh coding sessions in      1491
+
+1442   Which names are visible? The core packet sup-                   two rounds, all from the same model family. In         1492
+
+1443   plies one schema but prints the primary and foreign             each round one reader took machines and buildings,     1493
+
+1444   keys for all six. The documentation packets restrict            a second took racing and retail, and a third took      1494
+
+1445   both maps to the given schema. In a post hoc check              meetups and the forum. We instructed the readers       1495
+
+1446   we restrict just these two maps in each core packet.            to work only from the English practice package.        1496
+
+1447   All local facts are preserved. Table 7 counts each              Readers could use Python or SQL, inspect all prac-     1497
+
+1448   request once.                                                   tice records and branch on task identifiers. The       1498
+                                                                       blinding relied on instructions and fresh contexts.    1499
+1449      Of 74 invalid Qwen selections, 66 contain ex-
+                                                                       They were not physically isolated. We locked so-       1500
+1450   tra names that all appear in the key maps, seven
+                                                                       lutions before checking their assignments, kept all    1501
+1451   include other strings visible in the packet and one
+                                                                       failures in each round, and did not show first-round   1502
+1452   contains duplicates. Restricting the maps yields 71
+                                                                       feedback to the second round.                          1503
+1453   newly valid selections and one new failure. Among
+                                                                          Practice answer counts out of 400 were 287 and      1504
+1454   325 valid under both conditions, 88 change sets.
+                                                                       359, with 12 common failures, all on lagged event      1505
+1455   Qwen gains 25 exact matches and loses 32. Phi has
+                                                                       analyses. Inspection found implementation defects.     1506
+1456   98 of its 120 original failures in the first category.
+                                                                       For example, using a month index 12y + m for           1507
+1457   It gains 96 valid replies and loses 38. Among 242
+                                                                       1 ≤ m ≤ 12 and taking the remainder modulo 12          1508
+1458   valid replies in both conditions, 76 change sets. It
+                                                                       on inversion assigns December to month zero. This      1509
+1459   gains 32 exact matches and loses 41. Allowing a
+                                                                       can remove valid lag pairs. On the new data revers-    1510
+1460   code fence gives 92 exact matches and 283 cover-
+                                                                       ing the row order changes one grade for the second     1511
+1461   ing selections on the restricted inputs. This control
+                                                                       reader. In q213 the exact mean of 80 building-days     1512
+1462   shortens the input and cannot isolate distraction
+                                                                       is 43299/20000 = 2.16495. The target rounds to         1513
+1463   from position or length.
+                                                                       2.1650. The reader reports 2.1649 in one order.        1514
+                                                                       Complete tables do not resolve numerical imple-        1515
+1464   Separating the two decisions. The documenta-
+                                                                       mentation issues. We use the original submissions,     1516
+1465   tion packet contains the request, guide, schema and
+                                                                       including this failure. The reconstructions provide    1517
+1466   uncontroversial key constraints, the membership
+                                                                       neither human agreement nor statistically indepen-     1518
+1467   rule and a coverage document. The document-only
+                                                                       dent evidence about other language models.             1519
+1468   question asks which of the two directories may be
+1469   missing a referenced ID. We require a one-element               Position experiment. There are two schemas,            1520
+1470   JSON array. The combining rule adds this directory              four cutoffs, three dates relative to each cutoff,     1521
+1471   to the predicted set only if membership is required.            two alias pairs, two paragraph orders, two clause      1522
+1472   An invalid component fails the composition. Iden-               orders and four assignments of directory content       1523
+1473   tical documents within or across questions share a              and active profile. Aliases are Cedar/Willow or        1524
+1474   single response. The two direct and two reversed                Harbor/Valley. We keep the name order in the ex-       1525
+1475   documents per schema account for eight distinct                 traction schema independent of presentation. We        1526
+1476   inputs and the dated ones for 192. Reuse of those               reuse any identical message, including the 96 orig-    1527
+1477   replies across the 1,596 full inputs is intentional.            inal conflicting probes and four paragraph probes      1528
+1478   We also report accuracy over distinct documents.                shared with direct documents. Text A uses the          1529
+
+
+                                                                  17
+1530   15th day of February, May, August and Novem-                  The remaining 1,379 still give the same 134 mixed       1581
+1531   ber 2025, with offsets −26, 0, 23 days. Text B                cases and the same 400 ties between original and        1582
+1532   uses February 29, 2024, January 1, 2026, May 1,               least-set training. Planning the reduced programs       1583
+1533   2025 and July 20, 2023, with offsets −1, 0, 4 days.           instead yields exactly 1,010 memberships. These         1584
+1534   The four cells used to score joint success hold all           are planned reads for this database and engine, with    1585
+1535   other factors fixed. For Qwen, across 1,536 di-               no measurement of runtime cost.                         1586
+1536   rect probes the two accuracies are 394/768 and
+1537   384/768. The separate profile questions on the                Rescoring fixed proposals. We computed the              1587
+
+1538   same documents yield 540/768 and 523/768 cor-                 following contrast after inspecting answer results.     1588
+
+1539   rect profiles. The header alone yields 70 and 53              With three slots, changing training from SQL            1589
+
+1540   out of 96 distinct headers. The date-only interface           names to least sets changes mean F1 against SQL         1590
+
+1541   asks whether the export strictly precedes the cutoff,         names from 88.4 to 88.1 in v5.0. This is four losses    1591
+
+1542   returning a JSON boolean. A supplied parser then              and 396 ties. Against least sets the same predic-       1592
+
+1543   chooses the relevant profile and passes its content           tions go from 73.5 to 85.2. The paired differences      1593
+
+1544   to a paragraph reader. Pooling identical messages             in points are −0.31 [−0.81, 0.00] and +11.71            1594
+
+1545   across conditions yields 3,296 distinct messages,             [9.61, 13.70] (seed 71533). On v4.6 they are −0.49      1595
+
+1546   100 reused. We make no independence assumption                [−1.04, −0.11] and +11.85 [9.85, 13.78]. For the        1596
+
+1547   for these queries. Phi gets 237 and 333 of the 768            comparison of original and least-set training, all      1597
+
+1548   complete-document queries right in A and B re-                400 tie against SQL names and against original lists    1598
+
+1549   spectively. On the active-profile queries it gets 531         in each edition. F1 against least sets improves by      1599
+
+1550   and 379 right. Providing only the chosen paragraph            7.24 points in v4.6 and 7.30 in v5.0.                   1600
+
+1551   yields the correct directory in every one of the eight           On v4.6 the SQL-name and least-set models pro-       1601
+
+1552   distinct cases. Composing profile choice with ex-             duce different answer grades for A on 89 requests       1602
+
+1553   traction solves 89 of 192 four-way assignments                and B on 112. F1 against SQL names ties on ev-          1603
+
+1554   in A and 10 of 192 in B. Moving the paragraphs                ery one. The least-set score favors the successful      1604
+
+1555   changes the directory choice on 86 and 228 pairs              choice throughout. This agreement need not hold         1605
+
+1556   with two valid selections out of 87 and 281 such              without a fixed budget. Using the threshold of 0.5      1606
+
+1557   pairs. Switching the active policy changes zero and           instead, B loses 32 answers and gains none. F1          1607
+
+1558   57 out of 218 and 303 valid pairs.                            against least sets favors the unsuccessful choice on    1608
+                                                                     12 of these 32. Selecting an extra table can improve    1609
+1559   C.1   Answering with selected records                         coverage at a cost in precision.                        1610
+
+1560   When table F1 cannot distinguish sufficient in-
+                                                                     Separating selection and computation. In each           1611
+1561   puts. For a candidate P and reference T use
+                                                                     v4.6 implementation, the authors of the three pro-      1612
+1562   2|P ∩ T |/(|P | + |T |). In our core data the least
+                                                                     grams also submitted a proposed least set for each      1613
+1563   set K is a nonempty subset of each list T . Write
+                                                                     task. The first reconstruction, A, identifies 389 of    1614
+1564   a = |K| and b = |T |. At size k ≤ b, all kb sub-
+                                              b−a
+                                                                    400 sets. B identifies 318. With full records on an     1615
+1565   sets of T maximize F1. Of these, k−a         cover K          additional instance (seed 6841), A computes the         1616
+1566   if k ≥ a, and none do otherwise. If k > b, every              correct rows on 269 tasks and B on 355. Fourteen        1617
+1567   maximizer includes T . Thus optimal sets with both            tasks defeat both. Correctly naming the inputs is       1618
+1568   coverage outcomes exist exactly when a ≤ k < b.               a different test from constructing the series and       1619
+1569   We verified this by enumerating all subsets. At               computing the statistic.                                1620
+1570   three slots the 134 mixed cases with SQL names
+1571   include 52 machine reports, 43 racing and 39 retail.          Masked inputs. We retained both implementa-             1621
+1572   The shorter original lists retain the latter 82 cases.        tions without modification. We ran them on pre-         1622
+1573   The least sets yield none.                                    viously unseen instances 8011 and 8017 in both          1623
+1574      The full SQL often computes extra fields in                row orders, batching requests from the same source      1624
+1575   a shared intermediate, such as incident counts                with the same selection. For a missing required         1625
+1576   even in a pressure report. We therefore repeat the            parent of a visible row, a deterministic adapter cre-   1626
+1577   check using tables in the physical plans returned             ates one legal parent with that key and placeholder     1627
+1578   by DuckDB 2.0.1 on the practice data. We load                 attributes. It reads only the selected records and      1628
+1579   the typed tables without declaring keys to the en-            schema. We check the constraints on each com-           1629
+1580   gine. Optimization drops 48 of 1,427 mentions.                pleted instance. Other unselected files contain only    1630
+
+
+                                                                18
+                                A                     B                 Ranker                   Free    Declared    Expanded
+       Input           Count        Op. %     Count       Op. %
+                                                                        BM25                     280          280          288
+       All records        271        70.6       352        87.4         BGE                      170          249          218
+       Certified set      271        70.6       316        76.8         E5                       146          216          162
+       Named (3)          150        37.5       200        48.6         MiniLM                   162          210          184
+       Original (3)       183        45.3       251        59.9         Transfer                 182          205          213
+       Least (3)          235        60.9       308        76.0         Lexical                  379          371          379
+                                                                        Transfer, unknown size    59           59           59
+       Table 8: Answer success on v4.6, requiring both row              Lexical, unknown size    365          357          365
+       orders on both populations. Count is out of 400, Op. %
+       weights operations equally. The last three rows supply           Table 9: Exact sets out of 400 in v5.0. Above the line
+       the top three predictions of the lexical model. Certified        all rankers get the true number of tables. The last two
+       supplies the exact set, without a cap.                           selectors use least-set training.
+
+
+1631   headers. The alternative omits even the placehold-               the restricted Spider interpretation every nonempty       1669
+1632   ers and can violate the contract. Among 976 pro-                 least set is connected by construction. The BIRD          1670
+1633   gram batches over all selection and adapter variants             growth example in Section 5 is different. Loans and       1671
+1634   on the two new instances, 124 failed to return suc-              ownership assignments point to accounts but have          1672
+1635   cessfully. We score the affected answers as failures.            no direct declared link. Eliminating the account          1673
+1636   Of these batches, 116 failures are in the headers-               table disconnects the remaining three tables.             1674
+1637   only control. The other eight are in B’s forum                      We enumerate all connected subsets. With the           1675
+1638   batches. Neither three-table arm with the primary                true size given, maximize the sum of retrieval            1676
+1639   adapter has a process failure.                                   scores over those subsets. Give no credit if none         1677
+                                                                        has that size. With an unknown size, sum the ex-          1678
+1640   Paired changes. In Table 8, switching supervi-
+                                                                        cesses over 0.5, allowing negative contributions          1679
+1641   sion at three tables changes 105 selections. A gains
+                                                                        and the empty set. A second graph links refer-            1680
+1642   54 and loses two answers, B gains 59 and loses
+                                                                        ences to a common key, composes consecutive ref-          1681
+1643   two. Differences across operations average 15.6
+                                                                        erences when the intermediate key includes the            1682
+1644   and 16.2 points (paired intervals [10.7, 20.6] and
+                                                                        needed fields and links identical typed identifier        1683
+1645   [11.9, 20.6], seed 8039). Each gain restores cov-
+                                                                        names. These edges suggest possible joins without         1684
+1646   erage and each loss removes it. Both regressions
+                                                                        guaranteeing them.                                        1685
+1647   involve counting matched qualifying records (q285,
+                                                                           Requiring connectivity helps several dense             1686
+1648   q286). The other four sources have identical selec-
+                                                                        rankers despite removing the correct solution on          1687
+1649   tions. With headers only the two arms get the same
+                                                                        ten requests (Table 9). For BGE it rescues 87 and         1688
+1650   166 and 233 successes for A and B respectively.
+                                                                        loses eight. With expanded edges, all correct sets        1689
+1651   B can fail when a sufficient set omits a table its
+                                                                        are available but so are additional distractors. This     1690
+1652   implementation expects.
+                                                                        control concerns a single constraint. It does not         1691
+1653      At a fixed table count the mean bytes of selected
+                                                                        implement a published join-aware retriever.               1692
+1654   CSV rows excluding headers rise from 877,637 to
+1655   895,838 per request. With equal weight by oper-                  C.2      Sensitivity to repeated structure                1693
+1656   ation the increase is 2.5%. Every success gained
+                                                                        Splits. The v5.0 lexical selector obtains 91.4%           1694
+1657   in retail uses fewer bytes. Every success gained in
+                                                                        exactness with equal weight per SQL, 91.2% per            1695
+1658   racing uses more. The interventions do not control
+                                                                        five-snapshot answer profile, and 91.2% per source.       1696
+1659   for transfer costs.
+                                                                        Collapsing training targets to the majority within        1697
+1660   Are the required tables connected? We test a                     an original table list yields 88.6% per operation.        1698
+1661   simple structural prior. Connect two tables if either            Of the 365 exact selections, 222 are from the 245         1699
+1662   declares a foreign key to the other. Ten of the                  retained earlier, 141 from 148 previously screened        1700
+1663   400 least sets are disconnected. In eight building               out and two from the seven replacements. Restrict-        1701
+1664   questions, weather and buildings can be related                  ing training to the 245 and still withholding the op-     1702
+1665   by site, although the site can occur many times                  eration gives 131 of 148 on the earlier exclusions.       1703
+1666   on each side. In the two racing counts q285 and                  This subset was already known to the developers.          1704
+1667   q286, one can use the qualifying keys directly. A                   We also withhold five broad operation categories       1705
+1668   graph of declared keys goes through results. Under               in turn. This removes related language, reduces           1706
+
+
+                                                                   19
+1707   training size and can remove an entire pattern of             change only with the policy and one only with the        1757
+1708   labels. Of the 47 requests with unseen targets under          field. There are 360 cells, 324 distinct messages        1758
+1709   this split, 13 have support for each binary table             per model. A further 154 distinct messages remove        1759
+1710   decision in training. In the primary operation split          only the earlier clause while preserving the shared      1760
+1711   only 13 of all 400 requests have unseen targets and           wording. The unmodified endpoints reuse the orig-        1761
+1712   only two of those have support for each decision.             inal replies.                                            1762
+
+1713   Omitting one combination. For a separate post                 Checks. Each learned selector uses its original          1763
+
+1714   hoc test, group by schema and exact certified set.            operation holdout and the supplied policy reader.        1764
+
+1715   Hold out one set and purge all training rows sharing          With both clauses present, lexical selection never       1765
+
+1716   a test SQL or five-snapshot answer profile, includ-           changes under a field swap on the 27 four-target         1766
+
+1717   ing the heterogeneous grouping of q138–q140. A                pairs. It changes on every policy swap. Qwen             1767
+
+1718   test set has coordinate support if it includes the            changes on 26 of 108 field swaps and eight of 108        1768
+
+1719   intersection of the training sets and is contained            policy swaps. Phi changes on 16 and 21. Reorder-         1769
+
+1720   in their union. The 16 supported folds span 178               ing alone changes 26 of 108 selections for Qwen          1770
+
+1721   requests and four schemas. BGE and E5 achieve                 and 28 for Phi. The two models cover 162 and 15          1771
+
+1722   22.0% and 0.0% exactness, averaging the 16 tar-               of the 216 targets. With only a field contrast, on the   1772
+
+1723   get scores. Among 177 requests in 15 folds we                 26 forum pairs, Qwen passes no full block and Phi        1773
+
+1724   can also construct a control with the same number             passes one. A solver using the true union across a       1774
+
+1725   of distinct training SQLs. Remove the test SQL                block covers every target but gets no entire block       1775
+
+1726   and its answer group. Include a randomly chosen               right. A symbolic reader recognizing the controlled      1776
+
+1727   other program with the target set and sample the              clauses, resolving the active field and applying the     1777
+
+1728   rest uniformly without replacement. Keep all word-            public access rules passes all 58. It uses knowledge     1778
+
+1729   ings. Over 50 draws, lexical selection averages               of the grammar. Resolving the field and then ap-         1779
+
+1730   68.0%, compared with 33.9% without exposure on                plying lexical regression instead passes just five of    1780
+
+1731   those same 15 targets. These fits differ in which             the 27.                                                  1781
+
+1732   other examples they see. Neither uses the hidden                 In a post hoc representation check, even with the     1782
+
+1733   combination as an input feature.                              correct policy, the training-vocabulary word and         1783
+                                                                     bigram count vectors collide for distinct targets        1784
+1734   C.3   Crossing field choice with eligibility                  on all 26 forum pairs and five of the 27 four-target     1785
+                                                                     pairs. A predictor restricted to these features cannot   1786
+1735   Construction. From the racing, retail and forum
+                                                                     solve those blocks. The other 22 have distinguish-       1787
+1736   schemas take every unordered pair of parsed v5.0
+                                                                     able vectors. This motivates repeating the test with     1788
+1737   requests that differs only in the requested field and
+                                                                     dense encoders. The supplementary material in-           1789
+1738   administrative ID and has the same inclusion rule.
+                                                                     cludes both pair and specification averages and the      1790
+1739   The seven replacement requests have no such field.
+                                                                     exact inputs for the encoder features.                   1791
+1740   This gives 58 pairs and 49 distinct analytical con-
+1741   trasts. We choose a common report body from one               Documentation without a new obligation. In a             1792
+1742   endpoint, replace the field by a reference to the             post hoc control, 19 distinct racing requests across     1793
+1743   requested measurement or grouping, and introduce              12 operations supplied the endpoint that did not         1794
+1744   the current and earlier fields in two separate sen-           ask about position gain. All three trained read-         1795
+1745   tences. Where needed we define position gain for              ers recover each core set here. We insert one 41-        1796
+1746   both alternatives. We expand the current field alone          word paragraph at the end. The date reminder             1797
+1747   and verify that the structured specification is recov-        paraphrases the use of race dates. The catalog           1798
+1748   ered. Each endpoint has its own earlier certificate.          note names the qualifying table once. The schema         1799
+1749   These are controlled rewrites of known requests.              note states uniqueness constraints and describes the     1800
+1750      We exchange the two fields, reverse the sentence           columns, mentioning qualifying four times. The           1801
+1751   order and, for retail and racing, supply each di-             final paragraph also mentions qualifying four times.     1802
+1752   rect policy. The full messages in a block have                It defines position gain as qualifying minus final       1803
+1753   the same multiset of word and punctuation tokens.             position, with the join explicitly restricted to that    1804
+1754   The 27 blocks with four different targets comprise            measurement. Every original request and every            1805
+1755   22 racing and five retail pairs. Another 26 forum             guarantee is otherwise unchanged.                        1806
+1756   blocks have two targets and no policies. Four pairs              Every error in Table 10 adds the qualifying ta-       1807
+
+
+                                                                20
+       Text appended              Lexical     BGE        E5         at least one change for every pair. The mean frac-        1847
+       None                           19        19       19         tion of effective deletions across the 21 pairs is        1848
+       Date reminder                  19        19       19         59.7%, including keys with no incoming records.           1849
+       Catalog note                   19        19       17
+       Key constraints                19         5       15         Full sets for a restricted interpretation. Mo-            1850
+       Position-gain definition        1         0        3
+                                                                    tivated by the display issue, we screen all 3,981         1851
+
+       Table 10: Exact sets out of 19 core requests, each
+                                                                    database–SQL pairs afresh. Require a single fact          1852
+
+       counted once. All edited inputs add 41 whitespace            table with inner joins to distinct directories, one       1853
+       words. The subword lengths may differ. Coverage is           declared foreign key to a unique key per join, and        1854
+       perfect in every row.                                        typed equality without coercion. Allow projection,        1855
+                                                                    duplicate elimination, grouping and counts with           1856
+                                                                    simple thresholds. Reject nested queries, filters,        1857
+1808   ble. Adding the definition has the same effect un-
+                                                                    limits, computed columns and ambiguous displays.          1858
+1809   der both direct guarantees with the parser. The
+                                                                    Require database integrity and agreement with the         1859
+1810   comparison holds word count fixed while chang-
+                                                                    original SQL in both scan directions. At first fail-      1860
+1811   ing vocabulary and syntax. It does not identify a
+                                                                    ure, 1,866 lack a join, 840 fail clause checks, 509       1861
+1812   unique mechanism. Applying the catalog note to
+                                                                    are nested, 427 fail integrity checks and 103 have        1862
+1813   every table of every core request gives 1,732 place-
+                                                                    other failures including 29 typed comparisons and         1863
+1814   ments. Change only the table named in that note.
+                                                                    two displays. This retains 236 programs and 372           1864
+1815   Across these variants, the predicted set differs for
+                                                                    questions. We compare output bags. After observ-          1865
+1816   five requests with lexical retrieval, 87 with BGE
+                                                                    ing that a sort key can itself require a table, we also   1866
+1817   and 84 with E5. Of the latter two counts, 82 and 70
+                                                                    report the subset without ordering in §5.                 1867
+1818   come from the retail and forum schemas. Averag-
+                                                                       Under complete coverage every non-null join            1868
+1819   ing uniformly over names and then requests gives
+                                                                    key has a unique parent of equal value and type.          1869
+1820   91.0%, 78.9% and 73.8% exactness respectively.
+                                                                    Filter out null join keys in the fact and substitute      1870
+1821   The unmodified percentages under the same request
+                                                                    needed directory keys with their fact values. Keep        1871
+1822   weighting are 91.25%, 83.25% and 77.75%.
+                                                                    a directory whenever it contributes a non-key value.      1872
+
+1823   D    Checking existing programs                              This preserves all projected values and counts. Un-       1873
+                                                                    der partial coverage test membership before ag-           1874
+1824   Source reconstruction. We use Spider training                gregation. Unrelated constraints hold. The inter-         1875
+1825   in pinned parquet order and SQLite files from the            pretation requires unambiguous output and plain           1876
+1826   AmbiQT distribution (Yu et al., 2018; Bhaskar                binary comparisons. It does not characterize arbi-        1877
+1827   et al., 2023). A zero-based row and a digest of              trary SQLite semantics.                                   1878
+1828   its SQL identify each case. The source reconstruc-              To establish necessity we try removing facts, per-     1879
+1829   tion instructions specify versions, inputs and check-        muting key assignments, changing a non-key value          1880
+1830   sums. Offline replay verifies stored decisions. Re-          and dropping keys under weakened coverage. We             1881
+1831   building the evidence requires access to the original        can empty unrelated tables identically on both sides      1882
+1832   files. The public training split could occur in model        before intervening. The first pass certifies 231 of       1883
+1833   training.                                                    236 programs. Four more admit post hoc separating         1884
+                                                                    pairs, e.g., adding a fact to pass a count threshold      1885
+1834   First screen. Of 7,000 rows, 6,987 give stable re-
+                                                                    in both worlds and then changing a directory la-          1886
+1835   sults. Eight hit the execution budget, three fail SQL
+                                                                    bel. The last program is constant. The grouping           1887
+1836   checks and two differ between scan directions. We
+                                                                    key is unique on the fact, so no group passes a           1888
+1837   look for a directory joined only on an equality to a
+                                                                    requirement of more than one row. Including or-           1889
+1838   declared unique parent and used nowhere else. We
+                                                                    dered programs, 24 of 274 program–directory pairs         1890
+1839   check database integrity, exclude limits and verify
+                                                                    change least set. A lexical screen for dates and          1891
+1840   an actual reduction that tests non-nullness in place
+                                                                    calendar terms matches 24 of the 324 order-free           1892
+1841   of the join. The screen gives 21 distinct program–
+                                                                    questions.                                                1893
+1842   parent pairs from 33 questions in 16 databases. Re-
+1843   moving a fixed fifth of directory keys (seed 9403)           Blind readings. Three 5.6-Luna sessions saw the           1894
+1844   changes 16 results, 15 with both results nonempty.           first wording for each order-free program in sep-         1895
+1845   Two programs can display a field varying within a            arately shuffled orders, with columns, candidate          1896
+1846   group. Trying 2,193 individual key deletions yields          joins and unique keys. Blinding relied on instruc-        1897
+
+
+                                                               21
+       Train        Labels    Exact    Cover    Size     DB                      Plain    Before    After    Gains     Losses
+       All tables   —           53       324    5.85    20.1         BM25         202       177       177        0          0
+       TAB TS       Named       53       324    5.84    20.1         BGE          244       167       170       12          9
+       TAB TS       Least       77       233    3.40    26.8         E5           238       167       198       33          2
+       Spider       Named      102       215    2.56    29.9         MiniLM       274       133       256      130          7
+       Spider       Least       96       204    2.41    27.8
+                                                                     Table 12: Exact selections out of 324 original questions.
+       Table 11: Full Spider catalogs. Exact and Cover               All selectors receive the required cardinality. Gains and
+       are counts out of 324. Size averages over questions.          losses move the note from before to after.
+       DB gives exact percentages with equal weights for
+       databases, programs within each and phrasings within
+       each program.
+                                                                     possible tables. Its perfect coverage leaves little         1937
+                                                                     room to distinguish retrieval from fetching the en-         1938
+1898   tions. Pairwise agreement is 195, 196 and 198 of              tire catalog. In reverse transfer to the 400 TAB TS         1939
+1899   202. Most labels are predictable from structure.              questions we obtain 74 exact sets after training on         1940
+1900   Only five of 155 distinct join descriptions corre-            Spider SQL names and 68 after training on the least         1941
+1901   spond to more than one target. On those 12 pro-               sets.                                                       1942
+1902   grams any fixed choice per description can succeed
+1903   at most seven times. The readers obtain ten, eleven
+1904   and twelve. This slice is very small.                         What if a system knew how many tables to re-                1943
+1905      At index 1390, student ID is unique in the ad-             trieve? Giving a system the true number of re-              1944
+1906   visor table. Index 1621 counts order lines. We                quired tables makes exactness and coverage equiv-           1945
+1907   substitute a distinct count of customer IDs and ex-           alent. On Spider, this changes the TAB TS model             1946
+1908   change two customer assignments across orders,                trained with least sets from 77 to 245 exact predic-        1947
+1909   preserving both customer frequencies and database             tions. Even a constant program is easy when told            1948
+1910   constraints. Eight of 101 nontrivial swaps change             to fetch no tables. For the MiniLM cross-encoder            1949
+1911   this count. This post hoc contrast supports an al-            alone, exact sets number 274, including 18 of the           1950
+1912   ternative without adjudicating the writer’s intent.           30 cases with a redundant table. BM25 reaches               1951
+1913   Agreement can miss defects too. At index 6581,                202. On TAB TS the ranking reverses. MiniLM                 1952
+1914   country and county can be confused without chang-             recovers 162 sets and BM25 recovers 280. The ad-            1953
+1915   ing the tables.                                               vantage for BM25 is largest for meetup questions.           1954
+                                                                     It solves 66 compared to 14 for MiniLM. These are           1955
+1916   D.1     Retrieval from the full schema                        diagnostic rankings, since the cardinality is part of       1956
+1917   Our complete-coverage test includes all 324 phras-            the original problem.                                       1957
+1918   ings of the 202 order-free programs. The 96
+1919   databases have two to 18 candidate tables. We
+1920   include every table in its own database, for 1,896            Placement of an administrative note. The                    1958
+
+1921   question–table pairs. The predictors see only the             unedited questions average 13.6 whitespace words            1959
+
+1922   original question and catalog, including key direc-           in this Spider subset and 127.9 in TAB TS. After            1960
+
+1923   tions. The label still refers to the supplied program.        seeing the ranking reversal, we wrote a 114-word            1961
+
+1924   References name more tables than needed for 20                note about presentation and delivery. It asks for no        1962
+
+1925   programs, covering 30 questions on 16 databases.              new information and introduces no new selection             1963
+
+1926   This includes a constant program with an empty                rule. Place it before or after the unchanged Spider         1964
+
+1927   required set.                                                 question. The longest MiniLM input then has 192             1965
+
+1928      We fit the same regression as in Section 4 with            tokens under a 512-token limit.                             1966
+
+1929   the threshold fixed at 0.5. Each distinct database–              Changing only the location of this note changes          1967
+1930   SQL pair has unit weight in training. For in-                 179 MiniLM selections. Exactness rises in 46                1968
+1931   collection transfer we withhold the entire test               databases, falls in one and stays constant in 49.           1969
+1932   database and refit. For cross-collection transfer             The same move changes no BM25 selections. Ta-               1970
+1933   we use no labels from the evaluation collection. Ta-          ble 12 shows an effect of word order within this            1971
+1934   ble 11 shows that changing the labels does not con-           test. The two collections also differ in schema, re-        1972
+1935   sistently improve retrieval. The predictor trained            quest type and construction. We cannot attribute            1973
+1936   on TAB TS with SQL names returns 1,892 of 1,896               their difference in performance to length alone.            1974
+
+
+                                                                22
+       Screen                             Dev          Train        moving only this directory from the accessed tables.    2007
+       Questions                         1,534         6,601        For membership alone, retain the non-null test. In      2008
+       Calendar term                       364         1,468        the second screen we also replace references to the     2009
+       Stable reference                    332         1,233
+       Eligible questions                  117           404
+                                                                    parent key with its child value, requiring a common     2010
+       Distinct programs                   117           402        type, identical typed values and plain comparison.      2011
+
+       Among the eligible programs                                  These structural arguments concern the ordinary         2012
+       Can rotate a date field              76          219         relational operations and assume well-defined dis-      2013
+       Answer changes                       66          191         plays and aggregates. Removing every row of the         2014
+       Join only checks membership           1           11
+         Also date-sensitive                 0            3         candidate directory while relaxing incoming cov-        2015
+       Reuses a joined key                   9            3         erage changes all 24 retained program results. Re-      2016
+         Also date-sensitive                 3            1         moving a seeded fifth changes eight of the 12 mem-      2017
+                                                                    bership cases and nine of the 12 key substitutions.     2018
+       Table 13: The last two screens look for a directory
+       that can be omitted under complete coverage and has a        This broader screen supplies one-table tests. We        2019
+
+       separating example under relaxed coverage. Count once        reserve full claims for the computations examined       2020
+       per database and program. Calendar terms range from          explicitly.                                             2021
+       years and dates to month names, including ambiguous
+       words like May.                                              What intersects? The seven intersections in-            2022
+                                                                    clude two uses of birth dates (development 174          2023
+                                                                    and 182), two sports questions (training 735 and        2024
+1975   D.2      Calendar questions from BIRD                        835), a shipment lookup (2253) and the two pro-         2025
+
+1976   The absence of calendar hits among the 21 Spider             grams in Section 5. Only three of the seven react to    2026
+
+1977   changes motivated a separate search. We had al-              the seeded fifth. The sports percentage uses all non-   2027
+
+1978   ready used BIRD for other analyses. We use the               null winners in the stated year as its denominator.     2028
+
+1979   November 2025 development split with the Mini-               The customer count in 182 can count several pay-        2029
+
+1980   Dev database archive, and the filtered training file         ments by the same customer. We do not interpret         2030
+
+1981   with pinned training databases no larger than 512            every reference as the only reading of the question.    2031
+
+1982   MiB apiece (BIRD Team, 2025a, 2026, 2025b).                  A growth rate. Development 169 computes the             2032
+1983   We keep the supplied questions, evidence and SQL.            percentage change in summed loan amounts from           2033
+1984   The coverage contracts and database edits are ours.          1996 to 1997. It counts an amount once per match-       2034
+1985   Source reproduction requires separate access to              ing assignment to a male owner. Under complete          2035
+1986   both distributions. IDs below start at zero in the           keys, equating the two integer account IDs pro-         2036
+1987   specified files.                                             duces exactly the same matches as joining through       2037
+                                                                    a unique account. We consider the calculation on        2038
+1988   Two interventions. We require stable output
+                                                                    integer sums in range with a positive base total. We    2039
+1989   bags in two SQLite scan directions, a database
+                                                                    verify both reductions, one substituting each child     2040
+1990   passing integrity and foreign-key checks, no limit
+                                                                    key. A separate implementation combines account-        2041
+1991   or offset and at least two accessed relations (Ta-
+                                                                    level contributions from the three remaining re-        2042
+1992   ble 13). Of the 1,468 training hits, 201 lack an
+                                                                    lations. Each of a date rotation on loans, a role       2043
+1993   available database under our file restriction. For
+                                                                    edit on assignments and an attribute edit on clients    2044
+1994   each date field actually read, exclude keys, tables
+                                                                    changes the result separately. The single-account       2045
+1995   over 200,000 rows and columns lacking multiple
+                                                                    deletions preserve all unrelated relationships. All     2046
+1996   calendar values with a uniform representation. Use
+                                                                    153 changes exceed the six-decimal comparison           2047
+1997   ISO-style dates or four-digit years from 1600 to
+                                                                    precision. Omitting the account table leaves every      2048
+1998   2099 in year fields. Move each non-null value for-
+                                                                    input to the reduced query fixed.                       2049
+1999   ward by half the non-null population in row iden-
+2000   tifier order, rounding down and wrapping around.             A geographical restriction. For training 5007           2050
+2001   Verify integrity and a stable output difference even         we compare the published program, the same count        2051
+2002   after rounding numbers to six places. A negative             with the national constraint, and a distinct institu-   2052
+2003   result leaves dependency unresolved.                         tion count with it. Ranking scores and criterion        2053
+2004       Separately, look for a flat inner equality join          names separately affect all three. The foreign key      2054
+2005   to a unique directory with a declared foreign key.           guarantees the institution join in the original pro-    2055
+2006   Require a reduction preserving the answer and re-            gram. The condition needs two more tables. A            2056
+
+
+                                                               23
+2057   swap of country codes in the institution table and                              Need directory?           Cases
+2058   a change to a country’s name each yield a separat-            Role             Full    May omit      Spider     BIRD
+2059   ing pair. To count the effective swaps, let ni count          Neither (N)       No           No         673        76
+                                                                     Coverage (C)      No           Yes        157        22
+2060   qualifying rankings of university i and bi indicate           Direct (D)        Yes          Yes        185        50
+2061   membership in the target country. The change from
+                                                                     Distinct questions                        428      101
+2062   swapping the codes of i and j is (bi − bj )(nj − ni ).        Distinct reference programs               236      101
+2063   Use 1[ni > 0] for distinct counts. We enumerate               Relationships / databases              25 / 10     9/6
+2064   these expressions and check an actual separating
+2065   exchange in both scan directions. All six qualify-            Table 14: The external diagnostic keeps relationships
+2066   ing universities have one qualifying row each. The            with all three roles. A case is a question and a column
+                                                                     mapping. A question may have different roles for differ-
+2067   frequencies describe the space of hypothetical edits.
+                                                                     ent relationships.
+2068   They do not estimate the probability of an error.
+
+2069   E   An added reporting rule on two                            the answer. The reference SQL fixes a reading of           2106
+2070       collections                                               the question.                                              2107
+
+2071   The core questions spell out an analysis, often               Assigning roles. We start with 1,534 questions             2108
+2072   down to the estimator. Can a system identify                  on 31 databases. Integrity checks and stable eval-         2109
+2073   the role of a directory when the question is short            uation of the original answer in both scan di-             2110
+2074   and the answer requires inferring which tables to             rections leave 1,044 questions on 23 databases.            2111
+2075   consult? We build a second diagnostic with un-                Their 90 foreign-key declarations describe 88 dis-         2112
+2076   changed questions from Spider development and                 tinct column mappings. We evaluate the 4,394               2113
+2077   BIRD Mini-Dev (Yu et al., 2018; Li et al., 2023;              question–mapping combinations in their respective          2114
+2078   BIRD Team, 2026; Hassanzadeh et al., 2026). We                databases.                                                 2115
+2079   add an explicit rule for a report. We make no as-                For N the reference reads neither table. We test        2116
+2080   sumption that the original question writer intended           the answer even with both tables empty. For C              2117
+2081   it.                                                           the reference reads F but not D. When coverage             2118
+                                                                     is guaranteed, the filter is the identity. To demon-       2119
+2082   Does this occur without a new rule? First we                  strate a need for D without the guarantee, remove          2120
+2083   search the original SQL for an inner join that only           a prespecified fifth of its non-null keys and apply        2121
+2084   checks membership. We require a declared refer-               the filter. Among 909 candidate cases we find 515          2122
+2085   ence to a unique key, a database passing integrity            stable changes, including 486 with both results            2123
+2086   checks, and no other use of that directory (Ap-               nonempty and 229 with equal sizes. We leave the            2124
+2087   pendix E.1). The strict search finds five BIRD                other 394 unresolved. For D we require a change            2125
+2088   questions and none in Spider. On complete data                even when all foreign keys are respected. Remov-           2126
+2089   the reference can drop that join while excluding              ing a fifth of unreferenced keys yields 319 such           2127
+2090   null keys. Deleting a fixed fifth of directory keys           cases in 1,846 candidates. These checks use a fixed        2128
+2091   changes two of the five answers. One is a question            SQLite evaluator. They establish contrasts under           2129
+2092   about school enrollment. Two archived programs                one interpretation and the stated interventions.           2130
+2093   that originally match its answer skip the directory.
+2094   Both fail on the changed data. This is an existence           A role-block test. Select relationships with all           2131
+
+2095   check. The small yield motivates a controlled ex-             three roles (Table 14). For each question we assign        2132
+
+2096   tension.                                                      the two policies to two named profiles in both or-         2133
+                                                                     ders and ask about each profile in turn. All four          2134
+2097   One relationship at a time. For a declared for-               texts have identical word counts. A system has to          2135
+2098   eign key F.x → D.y, take D as the directory.                  get every assignment right for one question of each        2136
+2099   Count a row of F if x is null or matches a de-                role on the same relationship. Ignoring either the         2137
+2100   livered key in D. Apply this rule before using F              document or the question makes this impossible.            2138
+2101   anywhere in the query. Leave all other tables un-                We compute the probability of passing this test         2139
+2102   changed. A document either guarantees coverage                under an explicit distribution. For each role, sample      2140
+2103   for every non-null x or allows omissions. Both                uniformly among distinct reference programs, then          2141
+2104   allow extra entries in D. The task is to say whether          phrasings, and score all four documents together.          2142
+2105   changing only the delivered directory can change              Multiply the three rates for independent draws. Fi-        2143
+
+
+                                                                24
+                                     Spider             BIRD             1,219 cases. They agree on 594. In one, a question       2177
+       Question reader        One        Block    One      Block         about atom 12 has a reference testing suffixes 1 and     2178
+       Name in question       69.9        16.5   54.4        0.0         2. The alternative asks about suffix 12 and omits a      2179
+       Other collection       93.3        70.6   84.7       37.8
+       Same collection        94.3        75.4   83.4       39.6
+                                                                         join, changing C to N. Second, artificial omissions      2180
+         Hide table names     91.8        64.3   74.1       35.1         can exaggerate exposure. On the eight databases ex-      2181
+         Hide columns         88.4        50.5   65.3       16.8         cluded by integrity checks, we find just six changes     2182
+         Hide both            52.4         1.1   48.0        2.1
+                                                                         among 43 child-only cases with naturally partial         2183
+       Qwen + parser          89.7        58.8   65.0        8.1         coverage. All six involve a single missing key on        2184
+       Archived SQL           97.5        90.0   89.2       65.2
+                                                                         the relationship, and none of 14 cases with multiple     2185
+
+       Table 15: External diagnostic (%). Block measures the             missing keys change. Appendix E.1 gives the full         2186
+       probability of passing every assignment on one inde-              denominator, including two relationships with no         2187
+       pendently drawn question of each role. All rows use a             matches at all.                                          2188
+       supplied policy parser. Archived SQL uses the read sets
+       of ten earlier configurations with different input access.        E.1   Screening, interventions and readers               2189
+       We average their scores after computing each role-block
+       probability.                                                      Inventory and read sets. We use the 1,034 Spi-           2190
+                                                                         der development and 500 BIRD Mini-Dev ques-              2191
+                                                                         tions and corresponding SQLite databases from            2192
+2144   nally average over relationships in a database, then              the text-to-SQL evaluation archive (Hassanzadeh          2193
+2145   over databases. An individual score is the corre-                 et al., 2026). The original releases are required to     2194
+2146   sponding mean over roles and single documents.                    reconstruct the tests. We retain 1,067 questions         2195
+2147   Our sample is selected on observed answers. Nei-                  after screening databases and 1,044 after screening      2196
+2148   ther its class mix nor its difficulty estimates preva-            reference executions. The latter requires a stable       2197
+2149   lence.                                                            answer under both settings of the SQLite reverse         2198
+                                                                         unordered scans option. We record the read set           2199
+2150   Where do the cues come from? We train a                           in SQLite, treating a column read as a read of its       2200
+2151   reader to predict the tables used in ordinary ques-               table. A read set can include a table used in a re-      2201
+2152   tions from the same collection, withholding the test              dundant expression. Stability under two settings         2202
+2153   database and its SQL. It sees neither the added rule              cannot establish independence of all possible query      2203
+2154   nor intervention labels. A fixed parser resolves the              plans.                                                   2204
+2155   active guarantee. If the reader selects D, predict
+2156   a direct need. Otherwise, if it selects F , predict a             Unmodified reference queries. We parse flat in-          2205
+2157   need only without the guarantee. This composition                 ner equijoins of distinct tables, requiring resolvable   2206
+2158   is tailored to the diagnostic. The true reference                 columns, no wildcard, no nested scope, no set op-        2207
+2159   read set would solve it by construction.                          eration and no limit or offset. The parent occurs        2208
+2160      Table 15 shows how the role-block test separates               only in its equality with a declared child field. Its    2209
+2161   strong individual results. The interval from resam-               key is unique and every non-null reference has ex-       2210
+2162   pling databases for the same-collection reader is                 actly one matching parent. Thus each such child          2211
+2163   68–83% on Spider and 17–67% on BIRD. With                         occurrence contributes once, and a null reference        2212
+2164   only six BIRD databases it is wide. Replacing table               contributes nothing. The reduction leaves the child      2213
+2165   and column names by consistent opaque symbols                     key’s non-null guard in place. We require the orig-      2214
+2166   preserves graph structure and leaves little block                 inal and reduced queries to have the same stable         2215
+2167   success. This ablation removes information. On                    answer multiset and the reduction to read precisely      2216
+2168   five Spider databases with matching SQL across                    the original set less the parent. In this test we re-    2217
+2169   all three roles, changing the questions to Spider-                move directory rows alone, with no new rule for          2218
+2170   Realistic (Deng et al., 2021) reduces the role-block              the children. The five strict BIRD cases are 11,         2219
+2171   probability from 76.8% to 61.2%. A question’s                     137, 248, 1241 and 1464. Of 50 earlier proposals,        2220
+2172   wording still matters with the report rule supplied.              12 stably match the original answer and ten match        2221
+                                                                         both after the first one-fifth mask. The two that lose   2222
+2173   Two limits on interpretation. First, an alterna-                  the match are both for request 11. Across six masks      2223
+2174   tive SQL can change a role. For 188 stable BIRD                   three of five references exhibit a change. Two of the    2224
+2175   questions on eligible databases with aligned alter-               five have aligned Arcwise references. One passes         2225
+2176   native references, both references classify 595 of                the same structural screen. The screen misses possi-     2226
+
+
+                                                                    25
+       Reference reads            Tested   Assigned   Retained         Alternative tests. The C diagnostic additionally       2268
+       Neither                    1,639       1,639        749         tests one-key and one-fifth omissions at each of       2269
+       Fact only                    909         515        179         8293, 8297 and 8311. The union identifies 699          2270
+       Directory, possibly fact   1,846         319        235
+                                                                       of the 909 candidates. We do not take this union       2271
+       All                        4,394       2,473      1,163         when evaluating the language systems. Table 16 de-     2272
+                                                                       scribes the primary selection. Including the two du-   2273
+       Table 16: From screening to the external diagnostic.
+                                                                       plicate declarations instead would give 531 changes    2274
+       The final step requires the same relationship to support
+       questions from each of the three rows.                          in 938 fact-only candidates before the three-role      2275
+                                                                       requirement.                                           2276
+
+
+2227   ble reductions. Allowing substitution of a parent’s             Alternative references. Our second BIRD ref-           2277
+
+2228   key by an equal child field on the observed files               erences come from Arcwise-Plat-SQL (Jin et al.,        2278
+
+2229   yields candidates for 13 BIRD and two Spider re-                2026a,b). We align by original item, question and      2279
+
+2230   quests, including the strict ones. This extension               evidence. Of 357 common inputs, 333 have sta-          2280
+
+2231   needs stronger assumptions on future values and                 ble answers on both references, 92 of those have       2281
+
+2232   their comparisons.                                              different SQL and 66 different answer multisets.       2282
+                                                                       Restricting to databases passing the screen leaves     2283
+
+2233   Mask construction. Use single-column cross-                     188 and 1,219 question–relationship cases. Both        2284
+
+2234   table keys with a unique parent key. The two re-                references yield no assigned role on 600, one is un-   2285
+
+2235   peated declarations are in the dog kennels and debit            resolved on 24, and both classify 595. The conflict    2286
+
+2236   card databases. Counting all declarations yields                concerns the bond relationship of toxicology item      2287
+
+2237   1,225 cases with complete three-role relationships.             234. The two readings classify it as C and N before    2288
+
+2238   Their 4,900 positions produce 4,652 distinct direct             the three-role requirement. Of the 148 BIRD cases      2289
+
+2239   messages. We count each identical column map-                   selected with the primary references, 115 have a       2290
+
+2240   ping once after verifying the identities, role labels           classified counterpart. These agree, with only 80      2291
+
+2241   and paired effects. This gives 1,163 cases. In a                passing the full selection under both references.      2292
+
+2242   directory with at least two non-null keys, choose               Agreement is conditional and the references share      2293
+
+2243   the first ⌈n/5⌉ of n non-null keys in a fixed permu-            a history.                                             2294
+
+2244   tation for the mapping (seed 8293) for the primary
+                                                                       Coverage in the original files. The other eight        2295
+2245   C test. Keep null references. We expose the filtered
+                                                                       databases are useful checks on whether partial         2296
+2246   facts through a view without cascading changes to
+                                                                       coverage could matter without creating omissions.      2297
+2247   any other table. No data at the source are modified.
+                                                                       Among them seven supply the 673 stable fact-           2298
+2248   For D use seed 8363 restricted to the non-null keys
+                                                                       only cases. There are 111 cases on relationships       2299
+2249   unreferenced under any declared relationship. Ap-
+                                                                       with missing matches. In 68 the relationships          2300
+2250   ply the fraction to the eligible count, leave at least
+                                                                       have no non-null match at all, both in one flight      2301
+2251   one key and check all foreign keys again.
+                                                                       database. Of these, 28 answers change under the        2302
+2252      We compare answer multisets, ignoring order,                 reporting rule. The other 43 are partial, with six     2303
+2253   requiring a change both exactly and with floating-              changed cases spanning three SQL programs in           2304
+2254   point fields rounded to six places. If the reference            two databases. Only two of the six keep the output     2305
+2255   does not read the directory, we also run the origi-             size fixed. These counts concern applying our rule     2306
+2256   nal program with the directory empty and the facts              to existing omissions. A broken join could instead     2307
+2257   intact to test independence of the ordinary compu-              call for a schema correction.                          2308
+2258   tation. With neither table read we check invariance
+2259   when both are empty. For N and the guaranteed                   Readers and access. In this experiment no              2309
+2260   side of C the negative argument uses the reference              learned reader sees an execution-based diagnostic      2310
+2261   read pattern under the stated evaluation. It would              label. We fit the pooled reader of Appendix C on       2311
+2262   need rechecking for an alternative evaluator. A                 all stable ordinary queries in training databases,     2312
+2263   change for D with every key constraint intact also              weighting each distinct SQL equally within its         2313
+2264   establishes a need under the weaker policy. The                 database. We remove matches to test SQL digests        2314
+2265   1,527 unresolved directory-read cases are omitted               and use neither database values nor evidence notes.    2315
+2266   from the role test. They can include needed direc-              For the opacity test we replace each distinct name     2316
+2267   tories for which the tested change has no effect.               consistently by kind within a database, using a        2317
+
+
+                                                                  26
+2318   fixed random permutation. The model trains on the
+2319   usual names and receives the altered catalog only at
+2320   test time. The paired Spider-Realistic test keeps 61
+2321   common SQL programs on nine relationships, 105
+2322   original and 103 alternative question inputs, includ-
+2323   ing identical phrasings. This evaluates a specific
+2324   rewriting procedure.
+2325      For the archived proxy we use the observed reads
+2326   of generated programs already available for ten
+2327   settings in the archive (Hassanzadeh et al., 2026).
+2328   Missing or unstable programs fail. Programs can
+2329   benefit from context and examples unavailable to
+2330   the learned readers. We apply the same rule for con-
+2331   verting a predicted set into the answer to a policy
+2332   question. We do not give archived systems credit
+2333   for interpreting new instructions.
+2334   Direct responses. Qwen3-4B in the one-turn pro-
+2335   tocol returned an object containing a Boolean in
+2336   each of 4,652 cases requiring a bare Boolean. Ev-
+2337   ery response was invalid. Even if we extracted the
+2338   Boolean, all values were true, which cannot solve
+2339   a block. In a separate task Qwen proposes a read
+2340   set from just the question and schema for each of
+2341   529 questions. There are 519 valid proposals. The
+2342   supplied policy parser then applies the specified
+2343   rule. We preserve invalid replies as failures and
+2344   report the latter combination in Table 15.
+2345   Weighting. Let aq equal one if the four assign-
+2346   ments for question q all pass. For each relationship
+2347   e and role r, average these indicators first within an
+2348   identical SQL and then over SQLs, obtaining per .
+2349   The role-block probability is the within-database
+2350   average of peN peC peD followed by an equal aver-
+2351   age over databases. It is the exact success prob-
+2352   ability for independent draws within roles on the
+2353   given relationship. Taking the product before aver-
+2354   aging respects the shared relationship. For individ-
+2355   ual accuracy replace aq by the mean over assign-
+2356   ments and the product by a mean. Resample whole
+2357   database scores with replacement 10,000 times us-
+2358   ing seed 8339. The nominal sample sizes are ten
+2359   and six.
+
+
+
+
+                                                                27
+

@@ -1,0 +1,191 @@
+\section{Learning and scoring selectors}
+\label{app:models}
+
+\paragraph{Targets and grouping.}
+The controller supplies a binary vector with one entry per table at training time. The three supervised variants take, respectively, all physical tables mentioned in the reference, the smaller lists in the source tasks, and the certified set. We use the current set where an earlier declaration does not apply. We use the certified set for exactness and coverage. The F1 diagnostic also changes the scoring target. Within each source, questions with the same SQL share one unit of weight. No SQL or five-snapshot answer group straddles an operation fold. Repeated vocabulary and overlapping structures still cross folds.
+
+\paragraph{Predictor.}
+Lowercase alphanumeric runs form tokens. A unigram or bigram appearing $n>0$ times receives weight $(1+\log n)(1+\log((1+N)/(1+d)))$, with $N$ the total training weight and $d$ its document frequency in those same weights. Use only training vocabulary. Normalize each document to unit Euclidean norm. For each table, fit a weighted least-squares predictor on the observed labels with an unpenalized intercept and squared-norm penalty 0.1. We solve via the Gram matrix. A control uses only the weighted training frequency. The threshold is inclusive. Under a table cap, order from highest score to lowest, breaking ties by a fixed permutation of table names. All applicable tables must be selected for coverage, and every extra table counts against exact match. A system returning every table receives perfect coverage by construction.
+
+\paragraph{Controls.}
+For Majority, within a schema and training fold collapse identical SQL strings to one observation. Group these observations by identical original table lists. Replace each target by the tables appearing in at least half of the certified sets of the group. Train on the corresponding question vectors with the original weights. The test procedure is unchanged. For a cap of three, keep up to the first three tables by score irrespective of threshold. We subtract paired scores on each operation and resample the 30 operation differences with replacement (10,000 draws, seed 40327). All intervals in this paper use the 2.5th and 97.5th percentiles. They describe sensitivity to group weights. Overlapping training folds and recurring schemas preclude treating them as uncertainty over independently trained systems.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Source & Lexical & Transfer & Qwen & Phi\\
+\midrule
+Machines & 65/65 & 0/8 & 42/51 & 30/32\\
+Buildings & 67/67 & 28/28 & 13/38 & 12/66\\
+Meetups & 57/57 & 21/21 & 9/66 & 17/31\\
+Racing & 62/64 & 0/0 & 10/61 & 5/19\\
+Retail & 57/57 & 0/25 & 3/50 & 10/14\\
+Forum & 57/61 & 10/10 & 13/23 & 22/53\\
+\midrule
+Total & 365/371 & 59/92 & 90/289 & 96/215\\
+\bottomrule
+\end{tabular*}
+\caption{V5.0 core. Each cell gives two counts, exact and covering, both out of the source total in Table~\ref{tab:bank}. The first two models use least sets and a 0.5 threshold. No model is given the target size.}
+\label{tab:bydb}
+\end{table}
+
+\paragraph{Neural representations.}
+Use BGE-small-en-v1.5 with its retrieval prefix and first token, and E5-small-v2 with query and passage prefixes and masked mean pooling. Normalize vectors before taking inner products. The within-source regression uses question embeddings only. For transfer, the document lists table and column names, replacing underscores by spaces. Score each table by BM25, both bi-encoders and the MS MARCO MiniLM-L6-v2 cross-encoder. Truncate tokenized inputs at 512. Use a standardized score and relative rank with midranks for each model. Three additional indicators mark a referenced table, a referencing table and their intersection. Divide the weight of each question equally among its tables. Fit a pooled ridge predictor with an unpenalized intercept and penalty 1. Each test database is withheld from this fit.
+
+\paragraph{Single-turn models.}
+Qwen3-4B in non-thinking mode and Phi-4-mini-instruct use the respective chat templates, Q4\_K\_M weights, Apple Metal and llama-cpp-python 0.3.16. We use greedy decoding, seed 48116, 4,096 tokens of context and at most 160 output tokens. Each Nanobot 0.2.1 episode has the same system and user text across readers, no tools, no demonstrations and no feedback. We reuse matching input prefixes but start with an empty history. We store the rendered message digest, model text, completion status and submitted response. A truncated response fails. In the strict protocol a single JSON array is mandatory for a prediction. A separate check removes one outer pair of Markdown code fences if the whole response matches that form. No other repairs are allowed. For Phi we tokenize the standard system, user and assistant markers directly, with the end-of-turn and end-of-text markers as stops. Two Phi core responses hit the limit. Removing fences changes neither model's core or document exactness or coverage. It reduces Phi's invalid packet count from 14 to six. The two models yield 152 and 128 correct directory choices respectively out of the 200 distinct policy probes.
+
+The initial Qwen v4.6 experiment used CPU for the core task (85 exact, 323 covering, 61 invalid), Metal for the documents (180 exact and 1,365 covering out of 1,596). A matched Metal rerun of the original core messages gives 84 exact, 330 covering, 54 invalid. On Metal v5.0 gives 90, 289 and 74. Mean input length rises from 1,771 to 2,476 Qwen tokens despite the shorter individual reports. No paired comparisons identify a causal effect of wording. We reuse only identical policy probes with the same model.
+
+\paragraph{Which names are visible?}
+The core packet supplies one schema but prints the primary and foreign keys for all six. The documentation packets restrict both maps to the given schema. In a post hoc check we restrict just these two maps in each core packet. All local facts are preserved. Table~\ref{tab:localkeys} counts each request once.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Reader & Keys & Tokens & Valid & Exact & Cover\\
+\midrule
+Qwen & All & 2,476 & 326 & 90 & 289\\
+ & Local & 2,169 & 396 & 83 & 327\\
+Phi & All & 2,464 & 280 & 96 & 215\\
+ & Local & 2,143 & 338 & 87 & 274\\
+\bottomrule
+\end{tabular*}
+\caption{Sensitivity to the printed key maps. We average input tokens across requests. The last three columns count successful cases out of 400.}
+\label{tab:localkeys}
+\end{table}
+
+Of 74 invalid Qwen selections, 66 contain extra names that all appear in the key maps, seven include other strings visible in the packet and one contains duplicates. Restricting the maps yields 71 newly valid selections and one new failure. Among 325 valid under both conditions, 88 change sets. Qwen gains 25 exact matches and loses 32. Phi has 98 of its 120 original failures in the first category. It gains 96 valid replies and loses 38. Among 242 valid replies in both conditions, 76 change sets. It gains 32 exact matches and loses 41. Allowing a code fence gives 92 exact matches and 283 covering selections on the restricted inputs. This control shortens the input and cannot isolate distraction from position or length.
+
+\paragraph{Separating the two decisions.}
+The documentation packet contains the request, guide, schema and uncontroversial key constraints, the membership rule and a coverage document. The document-only question asks which of the two directories may be missing a referenced ID. We require a one-element JSON array. The combining rule adds this directory to the predicted set only if membership is required. An invalid component fails the composition. Identical documents within or across questions share a single response. The two direct and two reversed documents per schema account for eight distinct inputs and the dated ones for 192. Reuse of those replies across the 1,596 full inputs is intentional. We also report accuracy over distinct documents.
+
+\paragraph{Scoring.}
+If $P$ is the predicted set and $T$ the required one, the two indicators are $[P=T]$ and $[P\supseteq T]$. In the core selection study we average per question, then per operation, giving each operation equal weight. In the documentation study the unit is a request. A group of inputs passes if the exactness indicator equals one on every member. We count even the inputs on which the two policies happen to give the same target. For example an invariant request contributes success if a system always gives its one correct set.
+
+\paragraph{Separate implementations.}
+We used the v4.6 practice package and six fresh coding sessions in two rounds, all from the same model family. In each round one reader took machines and buildings, a second took racing and retail, and a third took meetups and the forum. We instructed the readers to work only from the English practice package. Readers could use Python or SQL, inspect all practice records and branch on task identifiers. The blinding relied on instructions and fresh contexts. They were not physically isolated. We locked solutions before checking their assignments, kept all failures in each round, and did not show first-round feedback to the second round.
+
+Practice answer counts out of 400 were 287 and 359, with 12 common failures, all on lagged event analyses. Inspection found implementation defects. For example, using a month index $12y+m$ for $1\le m\le12$ and taking the remainder modulo 12 on inversion assigns December to month zero. This can remove valid lag pairs. On the new data reversing the row order changes one grade for the second reader. In q213 the exact mean of 80 building-days is $43299/20000=2.16495$. The target rounds to 2.1650. The reader reports 2.1649 in one order. Complete tables do not resolve numerical implementation issues. We use the original submissions, including this failure. The reconstructions provide neither human agreement nor statistically independent evidence about other language models.
+
+\paragraph{Position experiment.}
+There are two schemas, four cutoffs, three dates relative to each cutoff, two alias pairs, two paragraph orders, two clause orders and four assignments of directory content and active profile. Aliases are Cedar/Willow or Harbor/Valley. We keep the name order in the extraction schema independent of presentation. We reuse any identical message, including the 96 original conflicting probes and four paragraph probes shared with direct documents. Text A uses the 15th day of February, May, August and November 2025, with offsets $-26,0,23$ days. Text B uses February 29, 2024, January 1, 2026, May 1, 2025 and July 20, 2023, with offsets $-1,0,4$ days. The four cells used to score joint success hold all other factors fixed. For Qwen, across 1,536 direct probes the two accuracies are $394/768$ and $384/768$. The separate profile questions on the same documents yield $540/768$ and $523/768$ correct profiles. The header alone yields 70 and 53 out of 96 distinct headers. The date-only interface asks whether the export strictly precedes the cutoff, returning a JSON boolean. A supplied parser then chooses the relevant profile and passes its content to a paragraph reader. Pooling identical messages across conditions yields 3,296 distinct messages, 100 reused. We make no independence assumption for these queries. Phi gets 237 and 333 of the 768 complete-document queries right in A and B respectively. On the active-profile queries it gets 531 and 379 right. Providing only the chosen paragraph yields the correct directory in every one of the eight distinct cases. Composing profile choice with extraction solves 89 of 192 four-way assignments in A and 10 of 192 in B. Moving the paragraphs changes the directory choice on 86 and 228 pairs with two valid selections out of 87 and 281 such pairs. Switching the active policy changes zero and 57 out of 218 and 303 valid pairs.
+
+\subsection{Answering with selected records}
+\label{app:masked}
+\paragraph{When table F1 cannot distinguish sufficient inputs.}
+For a candidate $P$ and reference $T$ use $2|P\cap T|/(|P|+|T|)$. In our core data the least set $K$ is a nonempty subset of each list $T$. Write $a=|K|$ and $b=|T|$. At size $k\le b$, all $\binom{b}{k}$ subsets of $T$ maximize F1. Of these, $\binom{b-a}{k-a}$ cover $K$ if $k\ge a$, and none do otherwise. If $k>b$, every maximizer includes $T$. Thus optimal sets with both coverage outcomes exist exactly when $a\le k<b$. We verified this by enumerating all subsets. At three slots the 134 mixed cases with SQL names include 52 machine reports, 43 racing and 39 retail. The shorter original lists retain the latter 82 cases. The least sets yield none.
+
+The full SQL often computes extra fields in a shared intermediate, such as incident counts even in a pressure report. We therefore repeat the check using tables in the physical plans returned by DuckDB 2.0.1 on the practice data. We load the typed tables without declaring keys to the engine. Optimization drops 48 of 1,427 mentions. The remaining 1,379 still give the same 134 mixed cases and the same 400 ties between original and least-set training. Planning the reduced programs instead yields exactly 1,010 memberships. These are planned reads for this database and engine, with no measurement of runtime cost.
+
+\paragraph{Rescoring fixed proposals.}
+We computed the following contrast after inspecting answer results. With three slots, changing training from SQL names to least sets changes mean F1 against SQL names from 88.4 to 88.1 in v5.0. This is four losses and 396 ties. Against least sets the same predictions go from 73.5 to 85.2. The paired differences in points are $-0.31$ $[-0.81,0.00]$ and $+11.71$ $[9.61,13.70]$ (seed 71533). On v4.6 they are $-0.49$ $[-1.04,-0.11]$ and $+11.85$ $[9.85,13.78]$. For the comparison of original and least-set training, all 400 tie against SQL names and against original lists in each edition. F1 against least sets improves by 7.24 points in v4.6 and 7.30 in v5.0.
+
+On v4.6 the SQL-name and least-set models produce different answer grades for A on 89 requests and B on 112. F1 against SQL names ties on every one. The least-set score favors the successful choice throughout. This agreement need not hold without a fixed budget. Using the threshold of 0.5 instead, B loses 32 answers and gains none. F1 against least sets favors the unsuccessful choice on 12 of these 32. Selecting an extra table can improve coverage at a cost in precision.
+
+\paragraph{Separating selection and computation.}
+In each v4.6 implementation, the authors of the three programs also submitted a proposed least set for each task. The first reconstruction, A, identifies 389 of 400 sets. B identifies 318. With full records on an additional instance (seed 6841), A computes the correct rows on 269 tasks and B on 355. Fourteen tasks defeat both. Correctly naming the inputs is a different test from constructing the series and computing the statistic.
+
+\paragraph{Masked inputs.}
+We retained both implementations without modification. We ran them on previously unseen instances 8011 and 8017 in both row orders, batching requests from the same source with the same selection. For a missing required parent of a visible row, a deterministic adapter creates one legal parent with that key and placeholder attributes. It reads only the selected records and schema. We check the constraints on each completed instance. Other unselected files contain only headers. The alternative omits even the placeholders and can violate the contract. Among 976 program batches over all selection and adapter variants on the two new instances, 124 failed to return successfully. We score the affected answers as failures. Of these batches, 116 failures are in the headers-only control. The other eight are in B's forum batches. Neither three-table arm with the primary adapter has a process failure.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{A} & \multicolumn{2}{c}{B}\\
+Input & Count & Op.\ \% & Count & Op.\ \%\\
+\midrule
+All records & 271 & 70.6 & 352 & 87.4\\
+Certified set & 271 & 70.6 & 316 & 76.8\\
+Named (3) & 150 & 37.5 & 200 & 48.6\\
+Original (3) & 183 & 45.3 & 251 & 59.9\\
+Least (3) & 235 & 60.9 & 308 & 76.0\\
+\bottomrule
+\end{tabular*}
+\caption{Answer success on v4.6, requiring both row orders on both populations. Count is out of 400, Op.\ \% weights operations equally. The last three rows supply the top three predictions of the lexical model. Certified supplies the exact set, without a cap.}
+\label{tab:masked}
+\end{table}
+\paragraph{Paired changes.}
+In Table~\ref{tab:masked}, switching supervision at three tables changes 105 selections. A gains 54 and loses two answers, B gains 59 and loses two. Differences across operations average 15.6 and 16.2 points (paired intervals $[10.7,20.6]$ and $[11.9,20.6]$, seed 8039). Each gain restores coverage and each loss removes it. Both regressions involve counting matched qualifying records (q285, q286). The other four sources have identical selections. With headers only the two arms get the same 166 and 233 successes for A and B respectively. B can fail when a sufficient set omits a table its implementation expects.
+
+At a fixed table count the mean bytes of selected CSV rows excluding headers rise from 877,637 to 895,838 per request. With equal weight by operation the increase is 2.5\%. Every success gained in retail uses fewer bytes. Every success gained in racing uses more. The interventions do not control for transfer costs.
+
+
+\paragraph{Are the required tables connected?}
+We test a simple structural prior. Connect two tables if either declares a foreign key to the other. Ten of the 400 least sets are disconnected. In eight building questions, weather and buildings can be related by site, although the site can occur many times on each side. In the two racing counts q285 and q286, one can use the qualifying keys directly. A graph of declared keys goes through results. Under the restricted Spider interpretation every nonempty least set is connected by construction. The BIRD growth example in Section~\ref{sec:native} is different. Loans and ownership assignments point to accounts but have no direct declared link. Eliminating the account table disconnects the remaining three tables.
+
+We enumerate all connected subsets. With the true size given, maximize the sum of retrieval scores over those subsets. Give no credit if none has that size. With an unknown size, sum the excesses over 0.5, allowing negative contributions and the empty set. A second graph links references to a common key, composes consecutive references when the intermediate key includes the needed fields and links identical typed identifier names. These edges suggest possible joins without guaranteeing them.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Ranker & Free & Declared & Expanded\\
+\midrule
+BM25 & 280 & 280 & 288\\
+BGE & 170 & 249 & 218\\
+E5 & 146 & 216 & 162\\
+MiniLM & 162 & 210 & 184\\
+Transfer & 182 & 205 & 213\\
+Lexical & 379 & 371 & 379\\
+\midrule
+Transfer, unknown size & 59 & 59 & 59\\
+Lexical, unknown size & 365 & 357 & 365\\
+\bottomrule
+\end{tabular*}
+\caption{Exact sets out of 400 in v5.0. Above the line all rankers get the true number of tables. The last two selectors use least-set training.}
+\label{tab:graph}
+\end{table}
+
+Requiring connectivity helps several dense rankers despite removing the correct solution on ten requests (Table~\ref{tab:graph}). For BGE it rescues 87 and loses eight. With expanded edges, all correct sets are available but so are additional distractors. This control concerns a single constraint. It does not implement a published join-aware retriever.
+
+\subsection{Sensitivity to repeated structure}
+\label{app:splits}
+\paragraph{Splits.}
+The v5.0 lexical selector obtains 91.4\% exactness with equal weight per SQL, 91.2\% per five-snapshot answer profile, and 91.2\% per source. Collapsing training targets to the majority within an original table list yields 88.6\% per operation. Of the 365 exact selections, 222 are from the 245 retained earlier, 141 from 148 previously screened out and two from the seven replacements. Restricting training to the 245 and still withholding the operation gives 131 of 148 on the earlier exclusions. This subset was already known to the developers.
+
+We also withhold five broad operation categories in turn. This removes related language, reduces training size and can remove an entire pattern of labels. Of the 47 requests with unseen targets under this split, 13 have support for each binary table decision in training. In the primary operation split only 13 of all 400 requests have unseen targets and only two of those have support for each decision.
+
+\paragraph{Omitting one combination.}
+For a separate post hoc test, group by schema and exact certified set. Hold out one set and purge all training rows sharing a test SQL or five-snapshot answer profile, including the heterogeneous grouping of q138--q140. A test set has coordinate support if it includes the intersection of the training sets and is contained in their union. The 16 supported folds span 178 requests and four schemas. BGE and E5 achieve 22.0\% and 0.0\% exactness, averaging the 16 target scores. Among 177 requests in 15 folds we can also construct a control with the same number of distinct training SQLs. Remove the test SQL and its answer group. Include a randomly chosen other program with the target set and sample the rest uniformly without replacement. Keep all wordings. Over 50 draws, lexical selection averages 68.0\%, compared with 33.9\% without exposure on those same 15 targets. These fits differ in which other examples they see. Neither uses the hidden combination as an input feature.
+
+\subsection{Crossing field choice with eligibility}
+\label{app:fields}
+\paragraph{Construction.}
+From the racing, retail and forum schemas take every unordered pair of parsed v5.0 requests that differs only in the requested field and administrative ID and has the same inclusion rule. The seven replacement requests have no such field. This gives 58 pairs and 49 distinct analytical contrasts. We choose a common report body from one endpoint, replace the field by a reference to the requested measurement or grouping, and introduce the current and earlier fields in two separate sentences. Where needed we define position gain for both alternatives. We expand the current field alone and verify that the structured specification is recovered. Each endpoint has its own earlier certificate. These are controlled rewrites of known requests.
+
+We exchange the two fields, reverse the sentence order and, for retail and racing, supply each direct policy. The full messages in a block have the same multiset of word and punctuation tokens. The 27 blocks with four different targets comprise 22 racing and five retail pairs. Another 26 forum blocks have two targets and no policies. Four pairs change only with the policy and one only with the field. There are 360 cells, 324 distinct messages per model. A further 154 distinct messages remove only the earlier clause while preserving the shared wording. The unmodified endpoints reuse the original replies.
+
+\paragraph{Checks.}
+Each learned selector uses its original operation holdout and the supplied policy reader. With both clauses present, lexical selection never changes under a field swap on the 27 four-target pairs. It changes on every policy swap. Qwen changes on 26 of 108 field swaps and eight of 108 policy swaps. Phi changes on 16 and 21. Reordering alone changes 26 of 108 selections for Qwen and 28 for Phi. The two models cover 162 and 15 of the 216 targets. With only a field contrast, on the 26 forum pairs, Qwen passes no full block and Phi passes one. A solver using the true union across a block covers every target but gets no entire block right. A symbolic reader recognizing the controlled clauses, resolving the active field and applying the public access rules passes all 58. It uses knowledge of the grammar. Resolving the field and then applying lexical regression instead passes just five of the 27.
+
+In a post hoc representation check, even with the correct policy, the training-vocabulary word and bigram count vectors collide for distinct targets on all 26 forum pairs and five of the 27 four-target pairs. A predictor restricted to these features cannot solve those blocks. The other 22 have distinguishable vectors. This motivates repeating the test with dense encoders. The supplementary material includes both pair and specification averages and the exact inputs for the encoder features.
+
+\paragraph{Documentation without a new obligation.}
+In a post hoc control, 19 distinct racing requests across 12 operations supplied the endpoint that did not ask about position gain. All three trained readers recover each core set here. We insert one 41-word paragraph at the end. The date reminder paraphrases the use of race dates. The catalog note names the qualifying table once. The schema note states uniqueness constraints and describes the columns, mentioning qualifying four times. The final paragraph also mentions qualifying four times. It defines position gain as qualifying minus final position, with the join explicitly restricted to that measurement. Every original request and every guarantee is otherwise unchanged.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Text appended & Lexical & BGE & E5\\
+\midrule
+None & 19 & 19 & 19\\
+Date reminder & 19 & 19 & 19\\
+Catalog note & 19 & 19 & 17\\
+Key constraints & 19 & 5 & 15\\
+Position-gain definition & 1 & 0 & 3\\
+\bottomrule
+\end{tabular*}
+\caption{Exact sets out of 19 core requests, each counted once. All edited inputs add 41 whitespace words. The subword lengths may differ. Coverage is perfect in every row.}
+\label{tab:gloss}
+\end{table}
+Every error in Table~\ref{tab:gloss} adds the qualifying table. Adding the definition has the same effect under both direct guarantees with the parser. The comparison holds word count fixed while changing vocabulary and syntax. It does not identify a unique mechanism. Applying the catalog note to every table of every core request gives 1,732 placements. Change only the table named in that note. Across these variants, the predicted set differs for five requests with lexical retrieval, 87 with BGE and 84 with E5. Of the latter two counts, 82 and 70 come from the retail and forum schemas. Averaging uniformly over names and then requests gives 91.0\%, 78.9\% and 73.8\% exactness respectively. The unmodified percentages under the same request weighting are 91.25\%, 83.25\% and 77.75\%.

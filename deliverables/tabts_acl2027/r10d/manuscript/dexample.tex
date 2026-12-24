@@ -1,0 +1,25 @@
+\begin{figure}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+\multicolumn{3}{@{}l}{\textbf{Two questions about the same machine-days}}\\[2pt]
+ & \textcolor{sea}{\textbf{Pressure}} & \textcolor{clay}{\textbf{Event rate}}\\
+ & Smallest shift & Largest shift\\
+\midrule
+Start & 321 / H \quad 0.0620 & Unit 08 \ $-0.0244$\\
+\addlinespace
+\multicolumn{3}{@{}l}{\emph{Replace just one table, always from the start}}\\[2pt]
+Errors & --- & Rotor III \ $+0.0145$\\
+Failures & --- & Unit 08 \ $-0.0291$\\
+Maintenance & --- & H \ $+0.0236$\\
+Machines & 321 / Rotor III & Hydraulic B \ $-0.0177$\\
+Telemetry & 322 / Rotor III & Unit 08 \ $-0.0375$\\
+\midrule
+Required & \textbf{2 of 5} & \textbf{5 of 5}\\
+\bottomrule
+\end{tabular*}
+\caption{Two actual \bench{} requests, shortened. Dashes mean the entire answer is unchanged. H denotes Hydraulic A. The pressure column reports the starting value and subsequent winners. Both questions rank by absolute change. The event answer reports its sign. Each alternative preserves the declared keys.}
+\label{fig:pair}
+\end{figure}

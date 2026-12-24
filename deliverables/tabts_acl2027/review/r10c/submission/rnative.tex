@@ -1,0 +1,37 @@
+\section{Do these distinctions survive outside \bench{}?}
+\label{sec:native}
+We examine existing questions with their original SQL. We change the databases and coverage assumptions. The following two examples were chosen after inspecting the interventions.
+
+\paragraph{When a snapshot rewards a missing filter.}
+One BIRD question asks how many US universities had a teaching score above 90 in 2011. The accompanying evidence specifies the national restriction. The reference joins the university directory but never tests country. With complete keys the ranking rows and criteria alone determine its answer.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccrr@{}}
+\toprule
+& \multicolumn{2}{c}{Tables used} & \multicolumn{2}{c}{Count}\\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Program & Univ. & Country & Base & Swap\\
+\midrule
+Reference & Yes & No & 6 & 6\\
+Reduced & No & No & 6 & 6\\
+US only & Yes & Yes & 6 & 5\\
+\bottomrule
+\end{tabular*}
+\caption{Filtered BIRD training, row 5007 (zero-based). All programs use rankings and criteria. We exchange the country codes of two universities. Both the row count and distinct institution count with the restriction change.}
+\label{tab:campus}
+\end{table}
+
+All six qualifying institutions happen to be in the US. Thus adding the missing restriction gives the same answer on the published data (Table~\ref{tab:campus}). Of 717,146 pairs of universities with different country codes, 5,844 exchanges change the restricted answer. None changes the reference. A separate change to the country name also separates the readings. This shows both why a join can be redundant and why the reference itself can be a poor guide to retrieval.
+
+\paragraph{When an export changes the inputs.}
+We screened 1,534 development and 6,601 filtered training questions from BIRD \citep{bird,revision,filtered}. Among 519 distinct eligible programs with calendar terms in the question, seven exhibit both a sensitivity to date reassignment and a join removable with full coverage but needed when that guarantee is relaxed. These include birth dates and individual lookups.
+
+One is a comparison of aggregate loan amounts in 1996 and 1997. With full coverage, joining loans to ownership assignments on their account IDs and consulting the client table suffices. The intervening account table supplies no additional value. If accounts may be absent, the table matters. Deleting one account at a time changes the growth rate in 153 of 4,500 trials. The reduced query misses every change.
+
+\paragraph{A broader relational check.}
+On 202 Spider programs without ordering in a restricted fragment \citep{spider}, we certify the whole set. Weakening coverage adds a table in 21 of 229 program--directory pairs. None of the changes involves a question passing the calendar screen. Three AI reviewers unanimously disagree with two of the complete-coverage sets. One question asks for customers, but its program counts order lines. Counting distinct customers makes the disputed table necessary (Appendix~\ref{app:native}).
+
+\paragraph{Selection without a join skeleton.}
+We give the transfer model trained on all six \bench{} schemas each of the 324 Spider questions and the full catalog of its database. We withhold SQL, records and even the identity of the fact table. Under full coverage, the model includes all required tables 233 times but gets the set exactly right only 77 times. For 122 programs Spider supplies two phrasings. The model changes its prediction between them on 49 and answers both correctly on 17. Training on other Spider databases gives 96 exact sets, including just three of the 30 questions for which the least and named sets differ. Revealing the number of required tables changes the first score from 77 to 245. Even then, input order matters. With a fixed note on delivery before the question, a MiniLM ranker gets 133 sets right. Moving it after the question gives 256, with neither input truncated. BM25 gets 177 in either order (Appendix~\ref{app:catalog}).

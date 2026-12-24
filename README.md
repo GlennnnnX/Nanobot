@@ -1,5 +1,7 @@
 # Nanobot Benchmark Integration Workspace
 
+[TabTS · ACL 2027 暂停快照](deliverables/tabts_acl2027/README.md) 收录了 R10c 送审稿、AI 评审意见和单独存放的 R10d 工作稿及阶段结果。
+
 这是 Nanobot / TableAgent 方向的 benchmark integration workspace。当前项目目标是搭建一套可复现、可对照、可解释的评测链路，用来暴露现有 agentic framework 在工业时序、多表分析、telecom 风格私有表格任务上的失败模式，然后再用 skill / profile / prompt intervention 做受控对照优化。
 
 主要概括：

@@ -1,0 +1,7 @@
+db,child,field,parent,key,pre,linked,new0,new1,new2,new3,new4
+olist,olist_orders_dataset,customer_id,olist_customers_dataset,customer_id,0,99441,19889,19888,19888,19888,19888
+olist,olist_order_items_dataset,order_id,olist_orders_dataset,order_id,0,112650,22636,22379,22487,22531,22617
+olist,olist_order_items_dataset,product_id,olist_products_dataset,product_id,0,112650,22409,21817,22334,23738,22352
+olist,olist_order_items_dataset,seller_id,olist_sellers_dataset,seller_id,0,112650,22503,20707,24703,27365,17372
+olist,olist_order_payments_dataset,order_id,olist_orders_dataset,order_id,0,103886,20664,20800,20795,20743,20884
+olist,olist_order_reviews_dataset,order_id,olist_orders_dataset,order_id,0,99224,19845,19848,19840,19846,19845

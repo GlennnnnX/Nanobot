@@ -1,0 +1,1093 @@
+id,db,sql,kind,limited,named,table,cut,base,status,change,both_nonempty,new_orphan,unknown
+stats-RDB_FIN_002,stats,1d1148eb2c2154b41df89f254ac90a82e222ad60c86c1aeddf1f37fe7b580cd8,Analytical,1,comments users,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_002,stats,1d1148eb2c2154b41df89f254ac90a82e222ad60c86c1aeddf1f37fe7b580cd8,Analytical,1,comments users,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_002,stats,1d1148eb2c2154b41df89f254ac90a82e222ad60c86c1aeddf1f37fe7b580cd8,Analytical,1,comments users,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_002,stats,1d1148eb2c2154b41df89f254ac90a82e222ad60c86c1aeddf1f37fe7b580cd8,Analytical,1,comments users,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_002,stats,1d1148eb2c2154b41df89f254ac90a82e222ad60c86c1aeddf1f37fe7b580cd8,Analytical,1,comments users,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_002,stats,1d1148eb2c2154b41df89f254ac90a82e222ad60c86c1aeddf1f37fe7b580cd8,Analytical,1,comments users,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_002,stats,1d1148eb2c2154b41df89f254ac90a82e222ad60c86c1aeddf1f37fe7b580cd8,Analytical,1,comments users,users,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_002,stats,1d1148eb2c2154b41df89f254ac90a82e222ad60c86c1aeddf1f37fe7b580cd8,Analytical,1,comments users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_002,stats,1d1148eb2c2154b41df89f254ac90a82e222ad60c86c1aeddf1f37fe7b580cd8,Analytical,1,comments users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_002,stats,1d1148eb2c2154b41df89f254ac90a82e222ad60c86c1aeddf1f37fe7b580cd8,Analytical,1,comments users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_002,stats,1d1148eb2c2154b41df89f254ac90a82e222ad60c86c1aeddf1f37fe7b580cd8,Analytical,1,comments users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_002,stats,1d1148eb2c2154b41df89f254ac90a82e222ad60c86c1aeddf1f37fe7b580cd8,Analytical,1,comments users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_005,stats,521ec712a162ffa02942135a16e1b7d1a3ee31ad67dec40c37865a79946cde20,Analytical,0,posts,posts,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_005,stats,521ec712a162ffa02942135a16e1b7d1a3ee31ad67dec40c37865a79946cde20,Analytical,0,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_005,stats,521ec712a162ffa02942135a16e1b7d1a3ee31ad67dec40c37865a79946cde20,Analytical,0,posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_005,stats,521ec712a162ffa02942135a16e1b7d1a3ee31ad67dec40c37865a79946cde20,Analytical,0,posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_005,stats,521ec712a162ffa02942135a16e1b7d1a3ee31ad67dec40c37865a79946cde20,Analytical,0,posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_005,stats,521ec712a162ffa02942135a16e1b7d1a3ee31ad67dec40c37865a79946cde20,Analytical,0,posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_009,stats,5fa472a5e5146c785176c8dc90079302ac8a093d145802ca0a9e0029a89d3806,Relational Reasoning,0,comments votes,comments,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_009,stats,5fa472a5e5146c785176c8dc90079302ac8a093d145802ca0a9e0029a89d3806,Relational Reasoning,0,comments votes,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_009,stats,5fa472a5e5146c785176c8dc90079302ac8a093d145802ca0a9e0029a89d3806,Relational Reasoning,0,comments votes,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_009,stats,5fa472a5e5146c785176c8dc90079302ac8a093d145802ca0a9e0029a89d3806,Relational Reasoning,0,comments votes,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_009,stats,5fa472a5e5146c785176c8dc90079302ac8a093d145802ca0a9e0029a89d3806,Relational Reasoning,0,comments votes,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_009,stats,5fa472a5e5146c785176c8dc90079302ac8a093d145802ca0a9e0029a89d3806,Relational Reasoning,0,comments votes,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_009,stats,5fa472a5e5146c785176c8dc90079302ac8a093d145802ca0a9e0029a89d3806,Relational Reasoning,0,comments votes,votes,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_009,stats,5fa472a5e5146c785176c8dc90079302ac8a093d145802ca0a9e0029a89d3806,Relational Reasoning,0,comments votes,votes,0,ok,ok,1,1,0,0
+stats-RDB_FIN_009,stats,5fa472a5e5146c785176c8dc90079302ac8a093d145802ca0a9e0029a89d3806,Relational Reasoning,0,comments votes,votes,1,ok,ok,1,1,0,0
+stats-RDB_FIN_009,stats,5fa472a5e5146c785176c8dc90079302ac8a093d145802ca0a9e0029a89d3806,Relational Reasoning,0,comments votes,votes,2,ok,ok,1,1,0,0
+stats-RDB_FIN_009,stats,5fa472a5e5146c785176c8dc90079302ac8a093d145802ca0a9e0029a89d3806,Relational Reasoning,0,comments votes,votes,3,ok,ok,1,1,0,0
+stats-RDB_FIN_009,stats,5fa472a5e5146c785176c8dc90079302ac8a093d145802ca0a9e0029a89d3806,Relational Reasoning,0,comments votes,votes,4,ok,ok,1,1,0,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,posthistory,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,posthistory,0,ok,ok,0,0,0,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,posthistory,1,ok,ok,0,0,0,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,posthistory,2,ok,ok,0,0,0,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,posthistory,3,ok,ok,0,0,0,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,posthistory,4,ok,ok,0,0,0,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,posts,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,posts,0,ok,ok,0,0,1,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,posts,1,ok,ok,0,0,1,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,posts,2,ok,ok,0,0,1,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,posts,3,ok,ok,0,0,1,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,posts,4,ok,ok,0,0,1,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,users,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,users,0,ok,ok,0,0,1,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,users,1,ok,ok,0,0,1,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,users,2,ok,ok,0,0,1,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,users,3,ok,ok,0,0,1,0
+stats-RDB_FIN_012,stats,b9f8493a4eb21e563086b124497880b0c38f114e08178dde0fd0f5194a2fc468,Relational Reasoning,0,posthistory posts users,users,4,ok,ok,0,0,1,0
+stats-RDB_FIN_014,stats,dbbde9397f05879a7cd0d87beb9cb30e44b8096bfb00d604525a7cd5a095afd9,Analytical,0,badges users,badges,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_014,stats,dbbde9397f05879a7cd0d87beb9cb30e44b8096bfb00d604525a7cd5a095afd9,Analytical,0,badges users,badges,0,ok,ok,1,1,0,0
+stats-RDB_FIN_014,stats,dbbde9397f05879a7cd0d87beb9cb30e44b8096bfb00d604525a7cd5a095afd9,Analytical,0,badges users,badges,1,ok,ok,1,1,0,0
+stats-RDB_FIN_014,stats,dbbde9397f05879a7cd0d87beb9cb30e44b8096bfb00d604525a7cd5a095afd9,Analytical,0,badges users,badges,2,ok,ok,1,1,0,0
+stats-RDB_FIN_014,stats,dbbde9397f05879a7cd0d87beb9cb30e44b8096bfb00d604525a7cd5a095afd9,Analytical,0,badges users,badges,3,ok,ok,1,1,0,0
+stats-RDB_FIN_014,stats,dbbde9397f05879a7cd0d87beb9cb30e44b8096bfb00d604525a7cd5a095afd9,Analytical,0,badges users,badges,4,ok,ok,1,1,0,0
+stats-RDB_FIN_014,stats,dbbde9397f05879a7cd0d87beb9cb30e44b8096bfb00d604525a7cd5a095afd9,Analytical,0,badges users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_014,stats,dbbde9397f05879a7cd0d87beb9cb30e44b8096bfb00d604525a7cd5a095afd9,Analytical,0,badges users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_014,stats,dbbde9397f05879a7cd0d87beb9cb30e44b8096bfb00d604525a7cd5a095afd9,Analytical,0,badges users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_014,stats,dbbde9397f05879a7cd0d87beb9cb30e44b8096bfb00d604525a7cd5a095afd9,Analytical,0,badges users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_014,stats,dbbde9397f05879a7cd0d87beb9cb30e44b8096bfb00d604525a7cd5a095afd9,Analytical,0,badges users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_014,stats,dbbde9397f05879a7cd0d87beb9cb30e44b8096bfb00d604525a7cd5a095afd9,Analytical,0,badges users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_017,stats,f58c5d00a07f0923fedcc8b1bb1001fd6f0def727ba152785d82930af0cfc1cf,Analytical,0,votes,votes,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_017,stats,f58c5d00a07f0923fedcc8b1bb1001fd6f0def727ba152785d82930af0cfc1cf,Analytical,0,votes,votes,0,ok,ok,1,1,0,0
+stats-RDB_FIN_017,stats,f58c5d00a07f0923fedcc8b1bb1001fd6f0def727ba152785d82930af0cfc1cf,Analytical,0,votes,votes,1,ok,ok,1,1,0,0
+stats-RDB_FIN_017,stats,f58c5d00a07f0923fedcc8b1bb1001fd6f0def727ba152785d82930af0cfc1cf,Analytical,0,votes,votes,2,ok,ok,1,1,0,0
+stats-RDB_FIN_017,stats,f58c5d00a07f0923fedcc8b1bb1001fd6f0def727ba152785d82930af0cfc1cf,Analytical,0,votes,votes,3,ok,ok,1,1,0,0
+stats-RDB_FIN_017,stats,f58c5d00a07f0923fedcc8b1bb1001fd6f0def727ba152785d82930af0cfc1cf,Analytical,0,votes,votes,4,ok,ok,1,1,0,0
+stats-RDB_FIN_022,stats,08a4d37e88db6193fcf54811383b17e9ffa4c315eb5edb031ce15fe57d7037d3,Analytical,1,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_022,stats,08a4d37e88db6193fcf54811383b17e9ffa4c315eb5edb031ce15fe57d7037d3,Analytical,1,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_022,stats,08a4d37e88db6193fcf54811383b17e9ffa4c315eb5edb031ce15fe57d7037d3,Analytical,1,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_022,stats,08a4d37e88db6193fcf54811383b17e9ffa4c315eb5edb031ce15fe57d7037d3,Analytical,1,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_022,stats,08a4d37e88db6193fcf54811383b17e9ffa4c315eb5edb031ce15fe57d7037d3,Analytical,1,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_022,stats,08a4d37e88db6193fcf54811383b17e9ffa4c315eb5edb031ce15fe57d7037d3,Analytical,1,users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,badges,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,badges,0,ok,ok,0,1,0,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,badges,1,ok,ok,0,1,0,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,badges,2,ok,ok,1,1,0,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,badges,3,ok,ok,1,1,0,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,badges,4,ok,ok,0,1,0,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,posthistory,0,ok,ok,0,1,0,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,posthistory,1,ok,ok,0,1,0,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,posthistory,2,ok,ok,0,1,0,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,posthistory,3,ok,ok,0,1,0,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,posthistory,4,ok,ok,0,1,0,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_023,stats,66de77b70e6fc599620dc9ca2610b7efbcfcb5599c8fb69f124918897cadb4ff,Relational Reasoning,0,badges posthistory users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_026,stats,f3206328534f33b67ee080eb6f1cfaac9382b30c6433bb59ba235ea40ca4f322,Relational Reasoning,0,postlinks posts,postlinks,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_026,stats,f3206328534f33b67ee080eb6f1cfaac9382b30c6433bb59ba235ea40ca4f322,Relational Reasoning,0,postlinks posts,postlinks,0,ok,ok,1,1,0,0
+stats-RDB_FIN_026,stats,f3206328534f33b67ee080eb6f1cfaac9382b30c6433bb59ba235ea40ca4f322,Relational Reasoning,0,postlinks posts,postlinks,1,ok,ok,1,1,0,0
+stats-RDB_FIN_026,stats,f3206328534f33b67ee080eb6f1cfaac9382b30c6433bb59ba235ea40ca4f322,Relational Reasoning,0,postlinks posts,postlinks,2,ok,ok,1,1,0,0
+stats-RDB_FIN_026,stats,f3206328534f33b67ee080eb6f1cfaac9382b30c6433bb59ba235ea40ca4f322,Relational Reasoning,0,postlinks posts,postlinks,3,ok,ok,1,1,0,0
+stats-RDB_FIN_026,stats,f3206328534f33b67ee080eb6f1cfaac9382b30c6433bb59ba235ea40ca4f322,Relational Reasoning,0,postlinks posts,postlinks,4,ok,ok,1,1,0,0
+stats-RDB_FIN_026,stats,f3206328534f33b67ee080eb6f1cfaac9382b30c6433bb59ba235ea40ca4f322,Relational Reasoning,0,postlinks posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_026,stats,f3206328534f33b67ee080eb6f1cfaac9382b30c6433bb59ba235ea40ca4f322,Relational Reasoning,0,postlinks posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_026,stats,f3206328534f33b67ee080eb6f1cfaac9382b30c6433bb59ba235ea40ca4f322,Relational Reasoning,0,postlinks posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_026,stats,f3206328534f33b67ee080eb6f1cfaac9382b30c6433bb59ba235ea40ca4f322,Relational Reasoning,0,postlinks posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_026,stats,f3206328534f33b67ee080eb6f1cfaac9382b30c6433bb59ba235ea40ca4f322,Relational Reasoning,0,postlinks posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_026,stats,f3206328534f33b67ee080eb6f1cfaac9382b30c6433bb59ba235ea40ca4f322,Relational Reasoning,0,postlinks posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_027,stats,7c9e11e6d197e992428a4ad867377cc25b7503e5ecd64d927ffeb15e087fac98,Retrieval,0,posthistory,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_027,stats,7c9e11e6d197e992428a4ad867377cc25b7503e5ecd64d927ffeb15e087fac98,Retrieval,0,posthistory,posthistory,0,ok,ok,1,1,0,0
+stats-RDB_FIN_027,stats,7c9e11e6d197e992428a4ad867377cc25b7503e5ecd64d927ffeb15e087fac98,Retrieval,0,posthistory,posthistory,1,ok,ok,1,1,0,0
+stats-RDB_FIN_027,stats,7c9e11e6d197e992428a4ad867377cc25b7503e5ecd64d927ffeb15e087fac98,Retrieval,0,posthistory,posthistory,2,ok,ok,1,1,0,0
+stats-RDB_FIN_027,stats,7c9e11e6d197e992428a4ad867377cc25b7503e5ecd64d927ffeb15e087fac98,Retrieval,0,posthistory,posthistory,3,ok,ok,1,1,0,0
+stats-RDB_FIN_027,stats,7c9e11e6d197e992428a4ad867377cc25b7503e5ecd64d927ffeb15e087fac98,Retrieval,0,posthistory,posthistory,4,ok,ok,1,1,0,0
+stats-RDB_FIN_032,stats,b620e43a7ebf30f00358f746931b4e746b11be39a8c8cd083ae9059630e1b44d,Relational Reasoning,0,posthistory tags,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_032,stats,b620e43a7ebf30f00358f746931b4e746b11be39a8c8cd083ae9059630e1b44d,Relational Reasoning,0,posthistory tags,posthistory,0,ok,ok,1,1,0,0
+stats-RDB_FIN_032,stats,b620e43a7ebf30f00358f746931b4e746b11be39a8c8cd083ae9059630e1b44d,Relational Reasoning,0,posthistory tags,posthistory,1,ok,ok,1,1,0,0
+stats-RDB_FIN_032,stats,b620e43a7ebf30f00358f746931b4e746b11be39a8c8cd083ae9059630e1b44d,Relational Reasoning,0,posthistory tags,posthistory,2,ok,ok,1,1,0,0
+stats-RDB_FIN_032,stats,b620e43a7ebf30f00358f746931b4e746b11be39a8c8cd083ae9059630e1b44d,Relational Reasoning,0,posthistory tags,posthistory,3,ok,ok,1,1,0,0
+stats-RDB_FIN_032,stats,b620e43a7ebf30f00358f746931b4e746b11be39a8c8cd083ae9059630e1b44d,Relational Reasoning,0,posthistory tags,posthistory,4,ok,ok,1,1,0,0
+stats-RDB_FIN_032,stats,b620e43a7ebf30f00358f746931b4e746b11be39a8c8cd083ae9059630e1b44d,Relational Reasoning,0,posthistory tags,tags,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_032,stats,b620e43a7ebf30f00358f746931b4e746b11be39a8c8cd083ae9059630e1b44d,Relational Reasoning,0,posthistory tags,tags,0,ok,ok,1,1,0,0
+stats-RDB_FIN_032,stats,b620e43a7ebf30f00358f746931b4e746b11be39a8c8cd083ae9059630e1b44d,Relational Reasoning,0,posthistory tags,tags,1,ok,ok,1,1,0,0
+stats-RDB_FIN_032,stats,b620e43a7ebf30f00358f746931b4e746b11be39a8c8cd083ae9059630e1b44d,Relational Reasoning,0,posthistory tags,tags,2,ok,ok,1,1,0,0
+stats-RDB_FIN_032,stats,b620e43a7ebf30f00358f746931b4e746b11be39a8c8cd083ae9059630e1b44d,Relational Reasoning,0,posthistory tags,tags,3,ok,ok,1,1,0,0
+stats-RDB_FIN_032,stats,b620e43a7ebf30f00358f746931b4e746b11be39a8c8cd083ae9059630e1b44d,Relational Reasoning,0,posthistory tags,tags,4,ok,ok,1,1,0,0
+stats-RDB_FIN_036,stats,2a78bacd3f54e75081091ec9d6570b08320d3578028a32f547011e7c358c2411,Retrieval,0,posts users,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_036,stats,2a78bacd3f54e75081091ec9d6570b08320d3578028a32f547011e7c358c2411,Retrieval,0,posts users,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_036,stats,2a78bacd3f54e75081091ec9d6570b08320d3578028a32f547011e7c358c2411,Retrieval,0,posts users,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_036,stats,2a78bacd3f54e75081091ec9d6570b08320d3578028a32f547011e7c358c2411,Retrieval,0,posts users,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_036,stats,2a78bacd3f54e75081091ec9d6570b08320d3578028a32f547011e7c358c2411,Retrieval,0,posts users,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_036,stats,2a78bacd3f54e75081091ec9d6570b08320d3578028a32f547011e7c358c2411,Retrieval,0,posts users,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_036,stats,2a78bacd3f54e75081091ec9d6570b08320d3578028a32f547011e7c358c2411,Retrieval,0,posts users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_036,stats,2a78bacd3f54e75081091ec9d6570b08320d3578028a32f547011e7c358c2411,Retrieval,0,posts users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_036,stats,2a78bacd3f54e75081091ec9d6570b08320d3578028a32f547011e7c358c2411,Retrieval,0,posts users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_036,stats,2a78bacd3f54e75081091ec9d6570b08320d3578028a32f547011e7c358c2411,Retrieval,0,posts users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_036,stats,2a78bacd3f54e75081091ec9d6570b08320d3578028a32f547011e7c358c2411,Retrieval,0,posts users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_036,stats,2a78bacd3f54e75081091ec9d6570b08320d3578028a32f547011e7c358c2411,Retrieval,0,posts users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_041,stats,ffa17670109f245c203fa1a3eeb7ef89deba6118be139b884010d59854030315,Retrieval,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_041,stats,ffa17670109f245c203fa1a3eeb7ef89deba6118be139b884010d59854030315,Retrieval,0,users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_041,stats,ffa17670109f245c203fa1a3eeb7ef89deba6118be139b884010d59854030315,Retrieval,0,users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_041,stats,ffa17670109f245c203fa1a3eeb7ef89deba6118be139b884010d59854030315,Retrieval,0,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_041,stats,ffa17670109f245c203fa1a3eeb7ef89deba6118be139b884010d59854030315,Retrieval,0,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_041,stats,ffa17670109f245c203fa1a3eeb7ef89deba6118be139b884010d59854030315,Retrieval,0,users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_042,stats,14d8c87d63ddaaba27d44b43d5a01be57d2902b70e62d03a59ab1257ed631bef,Analytical,0,posts,posts,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_042,stats,14d8c87d63ddaaba27d44b43d5a01be57d2902b70e62d03a59ab1257ed631bef,Analytical,0,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_042,stats,14d8c87d63ddaaba27d44b43d5a01be57d2902b70e62d03a59ab1257ed631bef,Analytical,0,posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_042,stats,14d8c87d63ddaaba27d44b43d5a01be57d2902b70e62d03a59ab1257ed631bef,Analytical,0,posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_042,stats,14d8c87d63ddaaba27d44b43d5a01be57d2902b70e62d03a59ab1257ed631bef,Analytical,0,posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_042,stats,14d8c87d63ddaaba27d44b43d5a01be57d2902b70e62d03a59ab1257ed631bef,Analytical,0,posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_051,stats,a6e283090c670880cab9ebb9c4ac3b7be0614b9a7abf1822259d309877ebee04,Analytical,0,comments posts,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_051,stats,a6e283090c670880cab9ebb9c4ac3b7be0614b9a7abf1822259d309877ebee04,Analytical,0,comments posts,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_051,stats,a6e283090c670880cab9ebb9c4ac3b7be0614b9a7abf1822259d309877ebee04,Analytical,0,comments posts,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_051,stats,a6e283090c670880cab9ebb9c4ac3b7be0614b9a7abf1822259d309877ebee04,Analytical,0,comments posts,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_051,stats,a6e283090c670880cab9ebb9c4ac3b7be0614b9a7abf1822259d309877ebee04,Analytical,0,comments posts,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_051,stats,a6e283090c670880cab9ebb9c4ac3b7be0614b9a7abf1822259d309877ebee04,Analytical,0,comments posts,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_051,stats,a6e283090c670880cab9ebb9c4ac3b7be0614b9a7abf1822259d309877ebee04,Analytical,0,comments posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_051,stats,a6e283090c670880cab9ebb9c4ac3b7be0614b9a7abf1822259d309877ebee04,Analytical,0,comments posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_051,stats,a6e283090c670880cab9ebb9c4ac3b7be0614b9a7abf1822259d309877ebee04,Analytical,0,comments posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_051,stats,a6e283090c670880cab9ebb9c4ac3b7be0614b9a7abf1822259d309877ebee04,Analytical,0,comments posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_051,stats,a6e283090c670880cab9ebb9c4ac3b7be0614b9a7abf1822259d309877ebee04,Analytical,0,comments posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_051,stats,a6e283090c670880cab9ebb9c4ac3b7be0614b9a7abf1822259d309877ebee04,Analytical,0,comments posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_062,stats,918e314aac6e36dac97bd468a19be6cea5c84a06855223c7a9001987803eb71d,Analytical,0,posthistory,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_062,stats,918e314aac6e36dac97bd468a19be6cea5c84a06855223c7a9001987803eb71d,Analytical,0,posthistory,posthistory,0,ok,ok,1,1,0,0
+stats-RDB_FIN_062,stats,918e314aac6e36dac97bd468a19be6cea5c84a06855223c7a9001987803eb71d,Analytical,0,posthistory,posthistory,1,ok,ok,1,1,0,0
+stats-RDB_FIN_062,stats,918e314aac6e36dac97bd468a19be6cea5c84a06855223c7a9001987803eb71d,Analytical,0,posthistory,posthistory,2,ok,ok,1,1,0,0
+stats-RDB_FIN_062,stats,918e314aac6e36dac97bd468a19be6cea5c84a06855223c7a9001987803eb71d,Analytical,0,posthistory,posthistory,3,ok,ok,1,1,0,0
+stats-RDB_FIN_062,stats,918e314aac6e36dac97bd468a19be6cea5c84a06855223c7a9001987803eb71d,Analytical,0,posthistory,posthistory,4,ok,ok,1,1,0,0
+stats-RDB_FIN_064,stats,d5725d8d567ab4a3786193b8aa6ab0cb94864776271716b3d2004be7e33fa97e,Retrieval,0,posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_064,stats,d5725d8d567ab4a3786193b8aa6ab0cb94864776271716b3d2004be7e33fa97e,Retrieval,0,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_064,stats,d5725d8d567ab4a3786193b8aa6ab0cb94864776271716b3d2004be7e33fa97e,Retrieval,0,posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_064,stats,d5725d8d567ab4a3786193b8aa6ab0cb94864776271716b3d2004be7e33fa97e,Retrieval,0,posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_064,stats,d5725d8d567ab4a3786193b8aa6ab0cb94864776271716b3d2004be7e33fa97e,Retrieval,0,posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_064,stats,d5725d8d567ab4a3786193b8aa6ab0cb94864776271716b3d2004be7e33fa97e,Retrieval,0,posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_081,stats,9062f7b8629315348fcf149035db1c0126a0dc4a259bff5703ce26c51447c747,Retrieval,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_081,stats,9062f7b8629315348fcf149035db1c0126a0dc4a259bff5703ce26c51447c747,Retrieval,0,users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_081,stats,9062f7b8629315348fcf149035db1c0126a0dc4a259bff5703ce26c51447c747,Retrieval,0,users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_081,stats,9062f7b8629315348fcf149035db1c0126a0dc4a259bff5703ce26c51447c747,Retrieval,0,users,users,2,ok,ok,1,0,1,0
+stats-RDB_FIN_081,stats,9062f7b8629315348fcf149035db1c0126a0dc4a259bff5703ce26c51447c747,Retrieval,0,users,users,3,ok,ok,0,1,1,0
+stats-RDB_FIN_081,stats,9062f7b8629315348fcf149035db1c0126a0dc4a259bff5703ce26c51447c747,Retrieval,0,users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_095,stats,4dfea55baf0fdb2ed0134499fdd7830d1990a0c2219eca8846ba8ae2dee55f6b,Relational Reasoning,0,postlinks posts,postlinks,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_095,stats,4dfea55baf0fdb2ed0134499fdd7830d1990a0c2219eca8846ba8ae2dee55f6b,Relational Reasoning,0,postlinks posts,postlinks,0,ok,ok,0,0,0,0
+stats-RDB_FIN_095,stats,4dfea55baf0fdb2ed0134499fdd7830d1990a0c2219eca8846ba8ae2dee55f6b,Relational Reasoning,0,postlinks posts,postlinks,1,ok,ok,0,0,0,0
+stats-RDB_FIN_095,stats,4dfea55baf0fdb2ed0134499fdd7830d1990a0c2219eca8846ba8ae2dee55f6b,Relational Reasoning,0,postlinks posts,postlinks,2,ok,ok,0,0,0,0
+stats-RDB_FIN_095,stats,4dfea55baf0fdb2ed0134499fdd7830d1990a0c2219eca8846ba8ae2dee55f6b,Relational Reasoning,0,postlinks posts,postlinks,3,ok,ok,0,0,0,0
+stats-RDB_FIN_095,stats,4dfea55baf0fdb2ed0134499fdd7830d1990a0c2219eca8846ba8ae2dee55f6b,Relational Reasoning,0,postlinks posts,postlinks,4,ok,ok,0,0,0,0
+stats-RDB_FIN_095,stats,4dfea55baf0fdb2ed0134499fdd7830d1990a0c2219eca8846ba8ae2dee55f6b,Relational Reasoning,0,postlinks posts,posts,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_095,stats,4dfea55baf0fdb2ed0134499fdd7830d1990a0c2219eca8846ba8ae2dee55f6b,Relational Reasoning,0,postlinks posts,posts,0,ok,ok,0,0,1,0
+stats-RDB_FIN_095,stats,4dfea55baf0fdb2ed0134499fdd7830d1990a0c2219eca8846ba8ae2dee55f6b,Relational Reasoning,0,postlinks posts,posts,1,ok,ok,0,0,1,0
+stats-RDB_FIN_095,stats,4dfea55baf0fdb2ed0134499fdd7830d1990a0c2219eca8846ba8ae2dee55f6b,Relational Reasoning,0,postlinks posts,posts,2,ok,ok,0,0,1,0
+stats-RDB_FIN_095,stats,4dfea55baf0fdb2ed0134499fdd7830d1990a0c2219eca8846ba8ae2dee55f6b,Relational Reasoning,0,postlinks posts,posts,3,ok,ok,0,0,1,0
+stats-RDB_FIN_095,stats,4dfea55baf0fdb2ed0134499fdd7830d1990a0c2219eca8846ba8ae2dee55f6b,Relational Reasoning,0,postlinks posts,posts,4,ok,ok,0,0,1,0
+stats-RDB_FIN_097,stats,4449b1f1a019760546e243a8463f51b5b411c9fcaf58e40dc5f7c04098c66611,Analytical,0,posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_097,stats,4449b1f1a019760546e243a8463f51b5b411c9fcaf58e40dc5f7c04098c66611,Analytical,0,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_097,stats,4449b1f1a019760546e243a8463f51b5b411c9fcaf58e40dc5f7c04098c66611,Analytical,0,posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_097,stats,4449b1f1a019760546e243a8463f51b5b411c9fcaf58e40dc5f7c04098c66611,Analytical,0,posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_097,stats,4449b1f1a019760546e243a8463f51b5b411c9fcaf58e40dc5f7c04098c66611,Analytical,0,posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_097,stats,4449b1f1a019760546e243a8463f51b5b411c9fcaf58e40dc5f7c04098c66611,Analytical,0,posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_099,stats,55b64d86c129764d734b28599e1b8f17c7f64cda5cd9b0eb419fa93a506110e1,Retrieval,1,posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_099,stats,55b64d86c129764d734b28599e1b8f17c7f64cda5cd9b0eb419fa93a506110e1,Retrieval,1,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_099,stats,55b64d86c129764d734b28599e1b8f17c7f64cda5cd9b0eb419fa93a506110e1,Retrieval,1,posts,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_099,stats,55b64d86c129764d734b28599e1b8f17c7f64cda5cd9b0eb419fa93a506110e1,Retrieval,1,posts,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_099,stats,55b64d86c129764d734b28599e1b8f17c7f64cda5cd9b0eb419fa93a506110e1,Retrieval,1,posts,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_099,stats,55b64d86c129764d734b28599e1b8f17c7f64cda5cd9b0eb419fa93a506110e1,Retrieval,1,posts,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_105,stats,108ec331be0015c874f08bede07b2e06764f9f86dd24c2dd2c7881955e93cec6,Analytical,0,posthistory,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_105,stats,108ec331be0015c874f08bede07b2e06764f9f86dd24c2dd2c7881955e93cec6,Analytical,0,posthistory,posthistory,0,ok,ok,1,1,0,0
+stats-RDB_FIN_105,stats,108ec331be0015c874f08bede07b2e06764f9f86dd24c2dd2c7881955e93cec6,Analytical,0,posthistory,posthistory,1,ok,ok,1,1,0,0
+stats-RDB_FIN_105,stats,108ec331be0015c874f08bede07b2e06764f9f86dd24c2dd2c7881955e93cec6,Analytical,0,posthistory,posthistory,2,ok,ok,1,1,0,0
+stats-RDB_FIN_105,stats,108ec331be0015c874f08bede07b2e06764f9f86dd24c2dd2c7881955e93cec6,Analytical,0,posthistory,posthistory,3,ok,ok,1,1,0,0
+stats-RDB_FIN_105,stats,108ec331be0015c874f08bede07b2e06764f9f86dd24c2dd2c7881955e93cec6,Analytical,0,posthistory,posthistory,4,ok,ok,1,1,0,0
+stats-RDB_FIN_108,stats,457a21870e541e0cef33c176f455441fcdba14e92085dcbeae857c4e15213922,Analytical,0,posts tags,posts,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_108,stats,457a21870e541e0cef33c176f455441fcdba14e92085dcbeae857c4e15213922,Analytical,0,posts tags,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_108,stats,457a21870e541e0cef33c176f455441fcdba14e92085dcbeae857c4e15213922,Analytical,0,posts tags,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_108,stats,457a21870e541e0cef33c176f455441fcdba14e92085dcbeae857c4e15213922,Analytical,0,posts tags,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_108,stats,457a21870e541e0cef33c176f455441fcdba14e92085dcbeae857c4e15213922,Analytical,0,posts tags,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_108,stats,457a21870e541e0cef33c176f455441fcdba14e92085dcbeae857c4e15213922,Analytical,0,posts tags,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_108,stats,457a21870e541e0cef33c176f455441fcdba14e92085dcbeae857c4e15213922,Analytical,0,posts tags,tags,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_108,stats,457a21870e541e0cef33c176f455441fcdba14e92085dcbeae857c4e15213922,Analytical,0,posts tags,tags,0,ok,ok,0,1,0,0
+stats-RDB_FIN_108,stats,457a21870e541e0cef33c176f455441fcdba14e92085dcbeae857c4e15213922,Analytical,0,posts tags,tags,1,ok,ok,0,1,0,0
+stats-RDB_FIN_108,stats,457a21870e541e0cef33c176f455441fcdba14e92085dcbeae857c4e15213922,Analytical,0,posts tags,tags,2,ok,ok,0,1,0,0
+stats-RDB_FIN_108,stats,457a21870e541e0cef33c176f455441fcdba14e92085dcbeae857c4e15213922,Analytical,0,posts tags,tags,3,ok,ok,0,1,0,0
+stats-RDB_FIN_108,stats,457a21870e541e0cef33c176f455441fcdba14e92085dcbeae857c4e15213922,Analytical,0,posts tags,tags,4,ok,ok,0,1,0,0
+stats-RDB_FIN_109,stats,86674dd1eefb3dbbb9d60080fffb66eb52ae379e8001d6705495c8d395ee2b79,Relational Reasoning,0,badges users,badges,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_109,stats,86674dd1eefb3dbbb9d60080fffb66eb52ae379e8001d6705495c8d395ee2b79,Relational Reasoning,0,badges users,badges,0,ok,ok,0,1,0,0
+stats-RDB_FIN_109,stats,86674dd1eefb3dbbb9d60080fffb66eb52ae379e8001d6705495c8d395ee2b79,Relational Reasoning,0,badges users,badges,1,ok,ok,1,0,0,0
+stats-RDB_FIN_109,stats,86674dd1eefb3dbbb9d60080fffb66eb52ae379e8001d6705495c8d395ee2b79,Relational Reasoning,0,badges users,badges,2,ok,ok,0,1,0,0
+stats-RDB_FIN_109,stats,86674dd1eefb3dbbb9d60080fffb66eb52ae379e8001d6705495c8d395ee2b79,Relational Reasoning,0,badges users,badges,3,ok,ok,0,1,0,0
+stats-RDB_FIN_109,stats,86674dd1eefb3dbbb9d60080fffb66eb52ae379e8001d6705495c8d395ee2b79,Relational Reasoning,0,badges users,badges,4,ok,ok,0,1,0,0
+stats-RDB_FIN_109,stats,86674dd1eefb3dbbb9d60080fffb66eb52ae379e8001d6705495c8d395ee2b79,Relational Reasoning,0,badges users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_109,stats,86674dd1eefb3dbbb9d60080fffb66eb52ae379e8001d6705495c8d395ee2b79,Relational Reasoning,0,badges users,users,0,ok,ok,1,0,1,0
+stats-RDB_FIN_109,stats,86674dd1eefb3dbbb9d60080fffb66eb52ae379e8001d6705495c8d395ee2b79,Relational Reasoning,0,badges users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_109,stats,86674dd1eefb3dbbb9d60080fffb66eb52ae379e8001d6705495c8d395ee2b79,Relational Reasoning,0,badges users,users,2,ok,ok,0,1,1,0
+stats-RDB_FIN_109,stats,86674dd1eefb3dbbb9d60080fffb66eb52ae379e8001d6705495c8d395ee2b79,Relational Reasoning,0,badges users,users,3,ok,ok,0,1,1,0
+stats-RDB_FIN_109,stats,86674dd1eefb3dbbb9d60080fffb66eb52ae379e8001d6705495c8d395ee2b79,Relational Reasoning,0,badges users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_111,stats,b95e8f5b8d6ce3075b97966a9684b92382dde6a5f4f6f779706d222b9f37fc9b,Analytical,0,posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_111,stats,b95e8f5b8d6ce3075b97966a9684b92382dde6a5f4f6f779706d222b9f37fc9b,Analytical,0,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_111,stats,b95e8f5b8d6ce3075b97966a9684b92382dde6a5f4f6f779706d222b9f37fc9b,Analytical,0,posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_111,stats,b95e8f5b8d6ce3075b97966a9684b92382dde6a5f4f6f779706d222b9f37fc9b,Analytical,0,posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_111,stats,b95e8f5b8d6ce3075b97966a9684b92382dde6a5f4f6f779706d222b9f37fc9b,Analytical,0,posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_111,stats,b95e8f5b8d6ce3075b97966a9684b92382dde6a5f4f6f779706d222b9f37fc9b,Analytical,0,posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_130,stats,4383d5b01f8d7b00b7f1f7e3213e736a76d1f2ccd3828a8b58e59bb57ca5b1ec,Retrieval,0,tags,tags,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_130,stats,4383d5b01f8d7b00b7f1f7e3213e736a76d1f2ccd3828a8b58e59bb57ca5b1ec,Retrieval,0,tags,tags,0,ok,ok,1,1,0,0
+stats-RDB_FIN_130,stats,4383d5b01f8d7b00b7f1f7e3213e736a76d1f2ccd3828a8b58e59bb57ca5b1ec,Retrieval,0,tags,tags,1,ok,ok,1,1,0,0
+stats-RDB_FIN_130,stats,4383d5b01f8d7b00b7f1f7e3213e736a76d1f2ccd3828a8b58e59bb57ca5b1ec,Retrieval,0,tags,tags,2,ok,ok,1,1,0,0
+stats-RDB_FIN_130,stats,4383d5b01f8d7b00b7f1f7e3213e736a76d1f2ccd3828a8b58e59bb57ca5b1ec,Retrieval,0,tags,tags,3,ok,ok,0,1,0,0
+stats-RDB_FIN_130,stats,4383d5b01f8d7b00b7f1f7e3213e736a76d1f2ccd3828a8b58e59bb57ca5b1ec,Retrieval,0,tags,tags,4,ok,ok,1,1,0,0
+stats-RDB_FIN_139,stats,8aff5033c32c043993760d7c239e3280f82a0d26ba1630d770446d25f756391f,Retrieval,0,posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_139,stats,8aff5033c32c043993760d7c239e3280f82a0d26ba1630d770446d25f756391f,Retrieval,0,posts,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_139,stats,8aff5033c32c043993760d7c239e3280f82a0d26ba1630d770446d25f756391f,Retrieval,0,posts,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_139,stats,8aff5033c32c043993760d7c239e3280f82a0d26ba1630d770446d25f756391f,Retrieval,0,posts,posts,2,ok,ok,1,0,1,0
+stats-RDB_FIN_139,stats,8aff5033c32c043993760d7c239e3280f82a0d26ba1630d770446d25f756391f,Retrieval,0,posts,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_139,stats,8aff5033c32c043993760d7c239e3280f82a0d26ba1630d770446d25f756391f,Retrieval,0,posts,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_142,stats,aa3caf6946dee80e087af90c0600e292031598949e6f6812757fb29fc8a2bec3,Analytical,0,comments,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_142,stats,aa3caf6946dee80e087af90c0600e292031598949e6f6812757fb29fc8a2bec3,Analytical,0,comments,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_142,stats,aa3caf6946dee80e087af90c0600e292031598949e6f6812757fb29fc8a2bec3,Analytical,0,comments,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_142,stats,aa3caf6946dee80e087af90c0600e292031598949e6f6812757fb29fc8a2bec3,Analytical,0,comments,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_142,stats,aa3caf6946dee80e087af90c0600e292031598949e6f6812757fb29fc8a2bec3,Analytical,0,comments,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_142,stats,aa3caf6946dee80e087af90c0600e292031598949e6f6812757fb29fc8a2bec3,Analytical,0,comments,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_144,stats,feb77ec29c739264273bf0a93c71cc1a33180dd253e72bd73aa84eb5ac0cfd24,Retrieval,0,posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_144,stats,feb77ec29c739264273bf0a93c71cc1a33180dd253e72bd73aa84eb5ac0cfd24,Retrieval,0,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_144,stats,feb77ec29c739264273bf0a93c71cc1a33180dd253e72bd73aa84eb5ac0cfd24,Retrieval,0,posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_144,stats,feb77ec29c739264273bf0a93c71cc1a33180dd253e72bd73aa84eb5ac0cfd24,Retrieval,0,posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_144,stats,feb77ec29c739264273bf0a93c71cc1a33180dd253e72bd73aa84eb5ac0cfd24,Retrieval,0,posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_144,stats,feb77ec29c739264273bf0a93c71cc1a33180dd253e72bd73aa84eb5ac0cfd24,Retrieval,0,posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_147,stats,9889103e743ef5f01b3c6ce689e9524b27cb144e61393fef907778e2c39fed41,Retrieval,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_147,stats,9889103e743ef5f01b3c6ce689e9524b27cb144e61393fef907778e2c39fed41,Retrieval,0,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_147,stats,9889103e743ef5f01b3c6ce689e9524b27cb144e61393fef907778e2c39fed41,Retrieval,0,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_147,stats,9889103e743ef5f01b3c6ce689e9524b27cb144e61393fef907778e2c39fed41,Retrieval,0,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_147,stats,9889103e743ef5f01b3c6ce689e9524b27cb144e61393fef907778e2c39fed41,Retrieval,0,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_147,stats,9889103e743ef5f01b3c6ce689e9524b27cb144e61393fef907778e2c39fed41,Retrieval,0,users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_151,stats,da05ae4ffe626a01d0d384445b4ec192061bb0ca64c29cc1a0fc87b3a44b1bcc,Analytical,0,posts users,posts,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_151,stats,da05ae4ffe626a01d0d384445b4ec192061bb0ca64c29cc1a0fc87b3a44b1bcc,Analytical,0,posts users,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_151,stats,da05ae4ffe626a01d0d384445b4ec192061bb0ca64c29cc1a0fc87b3a44b1bcc,Analytical,0,posts users,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_151,stats,da05ae4ffe626a01d0d384445b4ec192061bb0ca64c29cc1a0fc87b3a44b1bcc,Analytical,0,posts users,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_151,stats,da05ae4ffe626a01d0d384445b4ec192061bb0ca64c29cc1a0fc87b3a44b1bcc,Analytical,0,posts users,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_151,stats,da05ae4ffe626a01d0d384445b4ec192061bb0ca64c29cc1a0fc87b3a44b1bcc,Analytical,0,posts users,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_151,stats,da05ae4ffe626a01d0d384445b4ec192061bb0ca64c29cc1a0fc87b3a44b1bcc,Analytical,0,posts users,users,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_151,stats,da05ae4ffe626a01d0d384445b4ec192061bb0ca64c29cc1a0fc87b3a44b1bcc,Analytical,0,posts users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_151,stats,da05ae4ffe626a01d0d384445b4ec192061bb0ca64c29cc1a0fc87b3a44b1bcc,Analytical,0,posts users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_151,stats,da05ae4ffe626a01d0d384445b4ec192061bb0ca64c29cc1a0fc87b3a44b1bcc,Analytical,0,posts users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_151,stats,da05ae4ffe626a01d0d384445b4ec192061bb0ca64c29cc1a0fc87b3a44b1bcc,Analytical,0,posts users,users,3,ok,ok,0,1,1,0
+stats-RDB_FIN_151,stats,da05ae4ffe626a01d0d384445b4ec192061bb0ca64c29cc1a0fc87b3a44b1bcc,Analytical,0,posts users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,comments,2,ok,ok,0,1,0,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,posthistory,0,ok,ok,1,1,0,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,posthistory,1,ok,ok,1,1,0,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,posthistory,2,ok,ok,1,1,0,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,posthistory,3,ok,ok,1,1,0,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,posthistory,4,ok,ok,1,1,0,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_152,stats,cf4840acbc1d7ff47670b2ae3982e73f365ce15bd2ee305f27cb0f6b65714fda,Relational Reasoning,0,comments posthistory users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_155,stats,7cde93351885064c44373230266c35e302ec085ba8caf18a98939823e36831e7,Relational Reasoning,0,posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_155,stats,7cde93351885064c44373230266c35e302ec085ba8caf18a98939823e36831e7,Relational Reasoning,0,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_155,stats,7cde93351885064c44373230266c35e302ec085ba8caf18a98939823e36831e7,Relational Reasoning,0,posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_155,stats,7cde93351885064c44373230266c35e302ec085ba8caf18a98939823e36831e7,Relational Reasoning,0,posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_155,stats,7cde93351885064c44373230266c35e302ec085ba8caf18a98939823e36831e7,Relational Reasoning,0,posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_155,stats,7cde93351885064c44373230266c35e302ec085ba8caf18a98939823e36831e7,Relational Reasoning,0,posts,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_156,stats,847ce8b17c55b55865beffaf2251d012d2e8f648d99c0121536f23b0034a4ed9,Retrieval,0,users,users,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_156,stats,847ce8b17c55b55865beffaf2251d012d2e8f648d99c0121536f23b0034a4ed9,Retrieval,0,users,users,0,ok,ok,0,0,1,0
+stats-RDB_FIN_156,stats,847ce8b17c55b55865beffaf2251d012d2e8f648d99c0121536f23b0034a4ed9,Retrieval,0,users,users,1,ok,ok,0,0,1,0
+stats-RDB_FIN_156,stats,847ce8b17c55b55865beffaf2251d012d2e8f648d99c0121536f23b0034a4ed9,Retrieval,0,users,users,2,ok,ok,0,0,1,0
+stats-RDB_FIN_156,stats,847ce8b17c55b55865beffaf2251d012d2e8f648d99c0121536f23b0034a4ed9,Retrieval,0,users,users,3,ok,ok,0,0,1,0
+stats-RDB_FIN_156,stats,847ce8b17c55b55865beffaf2251d012d2e8f648d99c0121536f23b0034a4ed9,Retrieval,0,users,users,4,ok,ok,0,0,1,0
+stats-RDB_FIN_157,stats,efbe6194d6fa8d658002f593478109c0602361803bc8165092a5b7a3874fc028,Analytical,1,posts users,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_157,stats,efbe6194d6fa8d658002f593478109c0602361803bc8165092a5b7a3874fc028,Analytical,1,posts users,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_157,stats,efbe6194d6fa8d658002f593478109c0602361803bc8165092a5b7a3874fc028,Analytical,1,posts users,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_157,stats,efbe6194d6fa8d658002f593478109c0602361803bc8165092a5b7a3874fc028,Analytical,1,posts users,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_157,stats,efbe6194d6fa8d658002f593478109c0602361803bc8165092a5b7a3874fc028,Analytical,1,posts users,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_157,stats,efbe6194d6fa8d658002f593478109c0602361803bc8165092a5b7a3874fc028,Analytical,1,posts users,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_157,stats,efbe6194d6fa8d658002f593478109c0602361803bc8165092a5b7a3874fc028,Analytical,1,posts users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_157,stats,efbe6194d6fa8d658002f593478109c0602361803bc8165092a5b7a3874fc028,Analytical,1,posts users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_157,stats,efbe6194d6fa8d658002f593478109c0602361803bc8165092a5b7a3874fc028,Analytical,1,posts users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_157,stats,efbe6194d6fa8d658002f593478109c0602361803bc8165092a5b7a3874fc028,Analytical,1,posts users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_157,stats,efbe6194d6fa8d658002f593478109c0602361803bc8165092a5b7a3874fc028,Analytical,1,posts users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_157,stats,efbe6194d6fa8d658002f593478109c0602361803bc8165092a5b7a3874fc028,Analytical,1,posts users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_162,stats,b804006cd1e3bdedcf56044d5a3b1bac4241b22ee687981a6aa99e064b019976,Analytical,0,comments posts,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_162,stats,b804006cd1e3bdedcf56044d5a3b1bac4241b22ee687981a6aa99e064b019976,Analytical,0,comments posts,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_162,stats,b804006cd1e3bdedcf56044d5a3b1bac4241b22ee687981a6aa99e064b019976,Analytical,0,comments posts,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_162,stats,b804006cd1e3bdedcf56044d5a3b1bac4241b22ee687981a6aa99e064b019976,Analytical,0,comments posts,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_162,stats,b804006cd1e3bdedcf56044d5a3b1bac4241b22ee687981a6aa99e064b019976,Analytical,0,comments posts,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_162,stats,b804006cd1e3bdedcf56044d5a3b1bac4241b22ee687981a6aa99e064b019976,Analytical,0,comments posts,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_162,stats,b804006cd1e3bdedcf56044d5a3b1bac4241b22ee687981a6aa99e064b019976,Analytical,0,comments posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_162,stats,b804006cd1e3bdedcf56044d5a3b1bac4241b22ee687981a6aa99e064b019976,Analytical,0,comments posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_162,stats,b804006cd1e3bdedcf56044d5a3b1bac4241b22ee687981a6aa99e064b019976,Analytical,0,comments posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_162,stats,b804006cd1e3bdedcf56044d5a3b1bac4241b22ee687981a6aa99e064b019976,Analytical,0,comments posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_162,stats,b804006cd1e3bdedcf56044d5a3b1bac4241b22ee687981a6aa99e064b019976,Analytical,0,comments posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_162,stats,b804006cd1e3bdedcf56044d5a3b1bac4241b22ee687981a6aa99e064b019976,Analytical,0,comments posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_164,stats,bbc14a19f6727f816bd59c8b35ac3ac44cbd854e1e8dbb52efa4b42d9a2deaea,Retrieval,0,badges,badges,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_164,stats,bbc14a19f6727f816bd59c8b35ac3ac44cbd854e1e8dbb52efa4b42d9a2deaea,Retrieval,0,badges,badges,0,ok,ok,1,1,0,0
+stats-RDB_FIN_164,stats,bbc14a19f6727f816bd59c8b35ac3ac44cbd854e1e8dbb52efa4b42d9a2deaea,Retrieval,0,badges,badges,1,ok,ok,0,1,0,0
+stats-RDB_FIN_164,stats,bbc14a19f6727f816bd59c8b35ac3ac44cbd854e1e8dbb52efa4b42d9a2deaea,Retrieval,0,badges,badges,2,ok,ok,1,1,0,0
+stats-RDB_FIN_164,stats,bbc14a19f6727f816bd59c8b35ac3ac44cbd854e1e8dbb52efa4b42d9a2deaea,Retrieval,0,badges,badges,3,ok,ok,1,1,0,0
+stats-RDB_FIN_164,stats,bbc14a19f6727f816bd59c8b35ac3ac44cbd854e1e8dbb52efa4b42d9a2deaea,Retrieval,0,badges,badges,4,ok,ok,1,1,0,0
+stats-RDB_FIN_168,stats,e8ecc7f3d38da80f42797ab611bac2a2899fd9a0c6547811e20db8043d6e9ba1,Analytical,0,posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_168,stats,e8ecc7f3d38da80f42797ab611bac2a2899fd9a0c6547811e20db8043d6e9ba1,Analytical,0,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_168,stats,e8ecc7f3d38da80f42797ab611bac2a2899fd9a0c6547811e20db8043d6e9ba1,Analytical,0,posts,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_168,stats,e8ecc7f3d38da80f42797ab611bac2a2899fd9a0c6547811e20db8043d6e9ba1,Analytical,0,posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_168,stats,e8ecc7f3d38da80f42797ab611bac2a2899fd9a0c6547811e20db8043d6e9ba1,Analytical,0,posts,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_168,stats,e8ecc7f3d38da80f42797ab611bac2a2899fd9a0c6547811e20db8043d6e9ba1,Analytical,0,posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,votes,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,votes,0,ok,ok,1,1,0,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,votes,1,ok,ok,1,1,0,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,votes,2,ok,ok,1,1,0,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,votes,3,ok,ok,1,1,0,0
+stats-RDB_FIN_171,stats,a2a81114aa84be0439aba845d3706adf449d0beca55780318e1670553e0d4176,Analytical,1,posts users votes,votes,4,ok,ok,1,1,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,postlinks,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,postlinks,0,ok,ok,0,1,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,postlinks,1,ok,ok,1,1,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,postlinks,2,ok,ok,1,1,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,postlinks,3,ok,ok,1,1,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,postlinks,4,ok,ok,1,1,0,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_172,stats,99b0f12703f7018aeafd81b9036f634054ceb83ca786f4ccda0e5b7bdbddc568,Relational Reasoning,0,comments postlinks users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_174,stats,6911313cd1344053a357714d3ae17be6fc92b02dbe697a78d2b14f24b56cee1d,Analytical,0,posthistory,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_174,stats,6911313cd1344053a357714d3ae17be6fc92b02dbe697a78d2b14f24b56cee1d,Analytical,0,posthistory,posthistory,0,ok,ok,1,1,0,0
+stats-RDB_FIN_174,stats,6911313cd1344053a357714d3ae17be6fc92b02dbe697a78d2b14f24b56cee1d,Analytical,0,posthistory,posthistory,1,ok,ok,1,1,0,0
+stats-RDB_FIN_174,stats,6911313cd1344053a357714d3ae17be6fc92b02dbe697a78d2b14f24b56cee1d,Analytical,0,posthistory,posthistory,2,ok,ok,1,1,0,0
+stats-RDB_FIN_174,stats,6911313cd1344053a357714d3ae17be6fc92b02dbe697a78d2b14f24b56cee1d,Analytical,0,posthistory,posthistory,3,ok,ok,1,1,0,0
+stats-RDB_FIN_174,stats,6911313cd1344053a357714d3ae17be6fc92b02dbe697a78d2b14f24b56cee1d,Analytical,0,posthistory,posthistory,4,ok,ok,1,1,0,0
+stats-RDB_FIN_175,stats,ec01d2fcf2e98fdb2faf54128ded8a3a2656b208de44d976a199f67f3cd5eb21,Relational Reasoning,0,posts votes,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_175,stats,ec01d2fcf2e98fdb2faf54128ded8a3a2656b208de44d976a199f67f3cd5eb21,Relational Reasoning,0,posts votes,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_175,stats,ec01d2fcf2e98fdb2faf54128ded8a3a2656b208de44d976a199f67f3cd5eb21,Relational Reasoning,0,posts votes,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_175,stats,ec01d2fcf2e98fdb2faf54128ded8a3a2656b208de44d976a199f67f3cd5eb21,Relational Reasoning,0,posts votes,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_175,stats,ec01d2fcf2e98fdb2faf54128ded8a3a2656b208de44d976a199f67f3cd5eb21,Relational Reasoning,0,posts votes,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_175,stats,ec01d2fcf2e98fdb2faf54128ded8a3a2656b208de44d976a199f67f3cd5eb21,Relational Reasoning,0,posts votes,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_175,stats,ec01d2fcf2e98fdb2faf54128ded8a3a2656b208de44d976a199f67f3cd5eb21,Relational Reasoning,0,posts votes,votes,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_175,stats,ec01d2fcf2e98fdb2faf54128ded8a3a2656b208de44d976a199f67f3cd5eb21,Relational Reasoning,0,posts votes,votes,0,ok,ok,1,1,0,0
+stats-RDB_FIN_175,stats,ec01d2fcf2e98fdb2faf54128ded8a3a2656b208de44d976a199f67f3cd5eb21,Relational Reasoning,0,posts votes,votes,1,ok,ok,1,1,0,0
+stats-RDB_FIN_175,stats,ec01d2fcf2e98fdb2faf54128ded8a3a2656b208de44d976a199f67f3cd5eb21,Relational Reasoning,0,posts votes,votes,2,ok,ok,1,1,0,0
+stats-RDB_FIN_175,stats,ec01d2fcf2e98fdb2faf54128ded8a3a2656b208de44d976a199f67f3cd5eb21,Relational Reasoning,0,posts votes,votes,3,ok,ok,1,1,0,0
+stats-RDB_FIN_175,stats,ec01d2fcf2e98fdb2faf54128ded8a3a2656b208de44d976a199f67f3cd5eb21,Relational Reasoning,0,posts votes,votes,4,ok,ok,1,1,0,0
+stats-RDB_FIN_176,stats,684b2540f64efca1083cd33de8b1bc107deff46ae921c576415522ca886e275b,Retrieval,0,votes,votes,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_176,stats,684b2540f64efca1083cd33de8b1bc107deff46ae921c576415522ca886e275b,Retrieval,0,votes,votes,0,ok,ok,1,1,0,0
+stats-RDB_FIN_176,stats,684b2540f64efca1083cd33de8b1bc107deff46ae921c576415522ca886e275b,Retrieval,0,votes,votes,1,ok,ok,1,1,0,0
+stats-RDB_FIN_176,stats,684b2540f64efca1083cd33de8b1bc107deff46ae921c576415522ca886e275b,Retrieval,0,votes,votes,2,ok,ok,1,1,0,0
+stats-RDB_FIN_176,stats,684b2540f64efca1083cd33de8b1bc107deff46ae921c576415522ca886e275b,Retrieval,0,votes,votes,3,ok,ok,1,1,0,0
+stats-RDB_FIN_176,stats,684b2540f64efca1083cd33de8b1bc107deff46ae921c576415522ca886e275b,Retrieval,0,votes,votes,4,ok,ok,1,1,0,0
+stats-RDB_FIN_177,stats,4929b6d8077d763053cdcab4be054a680bbcbe4a4685a0aae041cae42d0c7d4b,Analytical,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_177,stats,4929b6d8077d763053cdcab4be054a680bbcbe4a4685a0aae041cae42d0c7d4b,Analytical,0,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_177,stats,4929b6d8077d763053cdcab4be054a680bbcbe4a4685a0aae041cae42d0c7d4b,Analytical,0,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_177,stats,4929b6d8077d763053cdcab4be054a680bbcbe4a4685a0aae041cae42d0c7d4b,Analytical,0,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_177,stats,4929b6d8077d763053cdcab4be054a680bbcbe4a4685a0aae041cae42d0c7d4b,Analytical,0,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_177,stats,4929b6d8077d763053cdcab4be054a680bbcbe4a4685a0aae041cae42d0c7d4b,Analytical,0,users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,badges,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,badges,0,ok,ok,0,0,0,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,badges,1,ok,ok,0,0,0,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,badges,2,ok,ok,0,0,0,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,badges,3,ok,ok,0,0,0,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,badges,4,ok,ok,0,0,0,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,comments,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,comments,0,ok,ok,0,0,0,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,comments,1,ok,ok,0,0,0,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,comments,2,ok,ok,0,0,0,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,comments,3,ok,ok,0,0,0,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,comments,4,ok,ok,0,0,0,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,users,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,users,0,ok,ok,0,0,1,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,users,1,ok,ok,0,0,1,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,users,2,ok,ok,0,0,1,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,users,3,ok,ok,0,0,1,0
+stats-RDB_FIN_183,stats,d40d31bdbaedfe5932d99d1c952c1e4670e8c1db988fbf7af0758cd7dfaae188,Relational Reasoning,0,badges comments users,users,4,ok,ok,0,0,1,0
+stats-RDB_FIN_195,stats,d0d12f8973ad567ec348c2954bd8e725f247da5d668408dbf6af50b0c58c28fe,Analytical,0,comments,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_195,stats,d0d12f8973ad567ec348c2954bd8e725f247da5d668408dbf6af50b0c58c28fe,Analytical,0,comments,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_195,stats,d0d12f8973ad567ec348c2954bd8e725f247da5d668408dbf6af50b0c58c28fe,Analytical,0,comments,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_195,stats,d0d12f8973ad567ec348c2954bd8e725f247da5d668408dbf6af50b0c58c28fe,Analytical,0,comments,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_195,stats,d0d12f8973ad567ec348c2954bd8e725f247da5d668408dbf6af50b0c58c28fe,Analytical,0,comments,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_195,stats,d0d12f8973ad567ec348c2954bd8e725f247da5d668408dbf6af50b0c58c28fe,Analytical,0,comments,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_197,stats,ecc42f909201f409becb6f3e7f20d78a11cc7f62094d34645f96ff95ef4366d3,Retrieval,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_197,stats,ecc42f909201f409becb6f3e7f20d78a11cc7f62094d34645f96ff95ef4366d3,Retrieval,0,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_197,stats,ecc42f909201f409becb6f3e7f20d78a11cc7f62094d34645f96ff95ef4366d3,Retrieval,0,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_197,stats,ecc42f909201f409becb6f3e7f20d78a11cc7f62094d34645f96ff95ef4366d3,Retrieval,0,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_197,stats,ecc42f909201f409becb6f3e7f20d78a11cc7f62094d34645f96ff95ef4366d3,Retrieval,0,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_197,stats,ecc42f909201f409becb6f3e7f20d78a11cc7f62094d34645f96ff95ef4366d3,Retrieval,0,users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_203,stats,51e37dcd324b8fa465ca084be15ff3dc9b86016871b9fe5172220e211f87d9e4,Analytical,1,badges,badges,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_203,stats,51e37dcd324b8fa465ca084be15ff3dc9b86016871b9fe5172220e211f87d9e4,Analytical,1,badges,badges,0,ok,ok,0,1,0,0
+stats-RDB_FIN_203,stats,51e37dcd324b8fa465ca084be15ff3dc9b86016871b9fe5172220e211f87d9e4,Analytical,1,badges,badges,1,ok,ok,0,1,0,0
+stats-RDB_FIN_203,stats,51e37dcd324b8fa465ca084be15ff3dc9b86016871b9fe5172220e211f87d9e4,Analytical,1,badges,badges,2,ok,ok,0,1,0,0
+stats-RDB_FIN_203,stats,51e37dcd324b8fa465ca084be15ff3dc9b86016871b9fe5172220e211f87d9e4,Analytical,1,badges,badges,3,ok,ok,0,1,0,0
+stats-RDB_FIN_203,stats,51e37dcd324b8fa465ca084be15ff3dc9b86016871b9fe5172220e211f87d9e4,Analytical,1,badges,badges,4,ok,ok,0,1,0,0
+stats-RDB_FIN_220,stats,bb8bbb7b8faca7595f475fcd9a8614bae4ae1dbb4437190a0606c8c8304843ff,Retrieval,0,posthistory,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_220,stats,bb8bbb7b8faca7595f475fcd9a8614bae4ae1dbb4437190a0606c8c8304843ff,Retrieval,0,posthistory,posthistory,0,ok,ok,1,1,0,0
+stats-RDB_FIN_220,stats,bb8bbb7b8faca7595f475fcd9a8614bae4ae1dbb4437190a0606c8c8304843ff,Retrieval,0,posthistory,posthistory,1,ok,ok,1,1,0,0
+stats-RDB_FIN_220,stats,bb8bbb7b8faca7595f475fcd9a8614bae4ae1dbb4437190a0606c8c8304843ff,Retrieval,0,posthistory,posthistory,2,ok,ok,1,1,0,0
+stats-RDB_FIN_220,stats,bb8bbb7b8faca7595f475fcd9a8614bae4ae1dbb4437190a0606c8c8304843ff,Retrieval,0,posthistory,posthistory,3,ok,ok,1,1,0,0
+stats-RDB_FIN_220,stats,bb8bbb7b8faca7595f475fcd9a8614bae4ae1dbb4437190a0606c8c8304843ff,Retrieval,0,posthistory,posthistory,4,ok,ok,1,1,0,0
+stats-RDB_FIN_221,stats,144749579d3cc26555bf7459a8d3fac4d45fbb5032353ebd7aa408275cf9bbc3,Analytical,1,badges,badges,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_221,stats,144749579d3cc26555bf7459a8d3fac4d45fbb5032353ebd7aa408275cf9bbc3,Analytical,1,badges,badges,0,ok,ok,1,1,0,0
+stats-RDB_FIN_221,stats,144749579d3cc26555bf7459a8d3fac4d45fbb5032353ebd7aa408275cf9bbc3,Analytical,1,badges,badges,1,ok,ok,1,1,0,0
+stats-RDB_FIN_221,stats,144749579d3cc26555bf7459a8d3fac4d45fbb5032353ebd7aa408275cf9bbc3,Analytical,1,badges,badges,2,ok,ok,1,1,0,0
+stats-RDB_FIN_221,stats,144749579d3cc26555bf7459a8d3fac4d45fbb5032353ebd7aa408275cf9bbc3,Analytical,1,badges,badges,3,ok,ok,1,1,0,0
+stats-RDB_FIN_221,stats,144749579d3cc26555bf7459a8d3fac4d45fbb5032353ebd7aa408275cf9bbc3,Analytical,1,badges,badges,4,ok,ok,1,1,0,0
+stats-RDB_FIN_223,stats,5c47649e84eba5337ebace00f527471c4631e5c81f81248cae2a446ba1d590f2,Analytical,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_223,stats,5c47649e84eba5337ebace00f527471c4631e5c81f81248cae2a446ba1d590f2,Analytical,0,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_223,stats,5c47649e84eba5337ebace00f527471c4631e5c81f81248cae2a446ba1d590f2,Analytical,0,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_223,stats,5c47649e84eba5337ebace00f527471c4631e5c81f81248cae2a446ba1d590f2,Analytical,0,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_223,stats,5c47649e84eba5337ebace00f527471c4631e5c81f81248cae2a446ba1d590f2,Analytical,0,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_223,stats,5c47649e84eba5337ebace00f527471c4631e5c81f81248cae2a446ba1d590f2,Analytical,0,users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_226,stats,32f430329168a935f44fd2f57f36c97965bc6afaea76cce4c7453ef2ad1e7173,Analytical,0,votes,votes,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_226,stats,32f430329168a935f44fd2f57f36c97965bc6afaea76cce4c7453ef2ad1e7173,Analytical,0,votes,votes,0,ok,ok,1,1,0,0
+stats-RDB_FIN_226,stats,32f430329168a935f44fd2f57f36c97965bc6afaea76cce4c7453ef2ad1e7173,Analytical,0,votes,votes,1,ok,ok,1,1,0,0
+stats-RDB_FIN_226,stats,32f430329168a935f44fd2f57f36c97965bc6afaea76cce4c7453ef2ad1e7173,Analytical,0,votes,votes,2,ok,ok,1,1,0,0
+stats-RDB_FIN_226,stats,32f430329168a935f44fd2f57f36c97965bc6afaea76cce4c7453ef2ad1e7173,Analytical,0,votes,votes,3,ok,ok,1,1,0,0
+stats-RDB_FIN_226,stats,32f430329168a935f44fd2f57f36c97965bc6afaea76cce4c7453ef2ad1e7173,Analytical,0,votes,votes,4,ok,ok,1,1,0,0
+stats-RDB_FIN_231,stats,30a1e9dfc027b9d13bdd85613518bdd0f995a41df34ce5b80e07d578c2f7df00,Relational Reasoning,0,badges users,badges,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_231,stats,30a1e9dfc027b9d13bdd85613518bdd0f995a41df34ce5b80e07d578c2f7df00,Relational Reasoning,0,badges users,badges,0,ok,ok,1,1,0,0
+stats-RDB_FIN_231,stats,30a1e9dfc027b9d13bdd85613518bdd0f995a41df34ce5b80e07d578c2f7df00,Relational Reasoning,0,badges users,badges,1,ok,ok,1,1,0,0
+stats-RDB_FIN_231,stats,30a1e9dfc027b9d13bdd85613518bdd0f995a41df34ce5b80e07d578c2f7df00,Relational Reasoning,0,badges users,badges,2,ok,ok,1,1,0,0
+stats-RDB_FIN_231,stats,30a1e9dfc027b9d13bdd85613518bdd0f995a41df34ce5b80e07d578c2f7df00,Relational Reasoning,0,badges users,badges,3,ok,ok,1,1,0,0
+stats-RDB_FIN_231,stats,30a1e9dfc027b9d13bdd85613518bdd0f995a41df34ce5b80e07d578c2f7df00,Relational Reasoning,0,badges users,badges,4,ok,ok,1,1,0,0
+stats-RDB_FIN_231,stats,30a1e9dfc027b9d13bdd85613518bdd0f995a41df34ce5b80e07d578c2f7df00,Relational Reasoning,0,badges users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_231,stats,30a1e9dfc027b9d13bdd85613518bdd0f995a41df34ce5b80e07d578c2f7df00,Relational Reasoning,0,badges users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_231,stats,30a1e9dfc027b9d13bdd85613518bdd0f995a41df34ce5b80e07d578c2f7df00,Relational Reasoning,0,badges users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_231,stats,30a1e9dfc027b9d13bdd85613518bdd0f995a41df34ce5b80e07d578c2f7df00,Relational Reasoning,0,badges users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_231,stats,30a1e9dfc027b9d13bdd85613518bdd0f995a41df34ce5b80e07d578c2f7df00,Relational Reasoning,0,badges users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_231,stats,30a1e9dfc027b9d13bdd85613518bdd0f995a41df34ce5b80e07d578c2f7df00,Relational Reasoning,0,badges users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_239,stats,809020c4a7109816b7403129c890d0c54445069cee656a56774bef2e6ba4d6bc,Analytical,0,posthistory,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_239,stats,809020c4a7109816b7403129c890d0c54445069cee656a56774bef2e6ba4d6bc,Analytical,0,posthistory,posthistory,0,ok,ok,1,1,0,0
+stats-RDB_FIN_239,stats,809020c4a7109816b7403129c890d0c54445069cee656a56774bef2e6ba4d6bc,Analytical,0,posthistory,posthistory,1,ok,ok,1,1,0,0
+stats-RDB_FIN_239,stats,809020c4a7109816b7403129c890d0c54445069cee656a56774bef2e6ba4d6bc,Analytical,0,posthistory,posthistory,2,ok,ok,1,1,0,0
+stats-RDB_FIN_239,stats,809020c4a7109816b7403129c890d0c54445069cee656a56774bef2e6ba4d6bc,Analytical,0,posthistory,posthistory,3,ok,ok,1,1,0,0
+stats-RDB_FIN_239,stats,809020c4a7109816b7403129c890d0c54445069cee656a56774bef2e6ba4d6bc,Analytical,0,posthistory,posthistory,4,ok,ok,1,1,0,0
+stats-RDB_FIN_240,stats,d590746bbd470096c9fd09a35b22468eb6eeea9018f441eef223599ac69b41a3,Retrieval,0,users,users,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_240,stats,d590746bbd470096c9fd09a35b22468eb6eeea9018f441eef223599ac69b41a3,Retrieval,0,users,users,0,ok,ok,0,0,1,0
+stats-RDB_FIN_240,stats,d590746bbd470096c9fd09a35b22468eb6eeea9018f441eef223599ac69b41a3,Retrieval,0,users,users,1,ok,ok,0,0,1,0
+stats-RDB_FIN_240,stats,d590746bbd470096c9fd09a35b22468eb6eeea9018f441eef223599ac69b41a3,Retrieval,0,users,users,2,ok,ok,0,0,1,0
+stats-RDB_FIN_240,stats,d590746bbd470096c9fd09a35b22468eb6eeea9018f441eef223599ac69b41a3,Retrieval,0,users,users,3,ok,ok,0,0,1,0
+stats-RDB_FIN_240,stats,d590746bbd470096c9fd09a35b22468eb6eeea9018f441eef223599ac69b41a3,Retrieval,0,users,users,4,ok,ok,0,0,1,0
+stats-RDB_FIN_250,stats,052f6d2a93505ca3b99f33344e637f8bb484356f5aa613e672979fae38600eb1,Analytical,0,votes,votes,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_250,stats,052f6d2a93505ca3b99f33344e637f8bb484356f5aa613e672979fae38600eb1,Analytical,0,votes,votes,0,ok,ok,1,1,0,0
+stats-RDB_FIN_250,stats,052f6d2a93505ca3b99f33344e637f8bb484356f5aa613e672979fae38600eb1,Analytical,0,votes,votes,1,ok,ok,1,1,0,0
+stats-RDB_FIN_250,stats,052f6d2a93505ca3b99f33344e637f8bb484356f5aa613e672979fae38600eb1,Analytical,0,votes,votes,2,ok,ok,1,1,0,0
+stats-RDB_FIN_250,stats,052f6d2a93505ca3b99f33344e637f8bb484356f5aa613e672979fae38600eb1,Analytical,0,votes,votes,3,ok,ok,1,1,0,0
+stats-RDB_FIN_250,stats,052f6d2a93505ca3b99f33344e637f8bb484356f5aa613e672979fae38600eb1,Analytical,0,votes,votes,4,ok,ok,1,1,0,0
+stats-RDB_FIN_253,stats,8e7f2f0512f4654ba919e47861d83b055436dbfc029fea56dc4bb6ebc709e832,Retrieval,0,posthistory,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_253,stats,8e7f2f0512f4654ba919e47861d83b055436dbfc029fea56dc4bb6ebc709e832,Retrieval,0,posthistory,posthistory,0,ok,ok,1,1,0,0
+stats-RDB_FIN_253,stats,8e7f2f0512f4654ba919e47861d83b055436dbfc029fea56dc4bb6ebc709e832,Retrieval,0,posthistory,posthistory,1,ok,ok,1,1,0,0
+stats-RDB_FIN_253,stats,8e7f2f0512f4654ba919e47861d83b055436dbfc029fea56dc4bb6ebc709e832,Retrieval,0,posthistory,posthistory,2,ok,ok,1,1,0,0
+stats-RDB_FIN_253,stats,8e7f2f0512f4654ba919e47861d83b055436dbfc029fea56dc4bb6ebc709e832,Retrieval,0,posthistory,posthistory,3,ok,ok,1,1,0,0
+stats-RDB_FIN_253,stats,8e7f2f0512f4654ba919e47861d83b055436dbfc029fea56dc4bb6ebc709e832,Retrieval,0,posthistory,posthistory,4,ok,ok,1,1,0,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_255,stats,5eacfb5885067de664ea93a1e91868453ec7103e32eff010d344ae0e0b8d1a53,Relational Reasoning,0,comments posts users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_262,stats,1252e416b56107b17574cb3473c6d82f6d67217a8356ac759a949b2f858861d0,Retrieval,0,posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_262,stats,1252e416b56107b17574cb3473c6d82f6d67217a8356ac759a949b2f858861d0,Retrieval,0,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_262,stats,1252e416b56107b17574cb3473c6d82f6d67217a8356ac759a949b2f858861d0,Retrieval,0,posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_262,stats,1252e416b56107b17574cb3473c6d82f6d67217a8356ac759a949b2f858861d0,Retrieval,0,posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_262,stats,1252e416b56107b17574cb3473c6d82f6d67217a8356ac759a949b2f858861d0,Retrieval,0,posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_262,stats,1252e416b56107b17574cb3473c6d82f6d67217a8356ac759a949b2f858861d0,Retrieval,0,posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_264,stats,b9f7df433f37b19a6da7cec84878a45de6169a1997372908bfa8e80a1cc5201d,Retrieval,0,comments,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_264,stats,b9f7df433f37b19a6da7cec84878a45de6169a1997372908bfa8e80a1cc5201d,Retrieval,0,comments,comments,0,ok,ok,0,1,0,0
+stats-RDB_FIN_264,stats,b9f7df433f37b19a6da7cec84878a45de6169a1997372908bfa8e80a1cc5201d,Retrieval,0,comments,comments,1,ok,ok,0,1,0,0
+stats-RDB_FIN_264,stats,b9f7df433f37b19a6da7cec84878a45de6169a1997372908bfa8e80a1cc5201d,Retrieval,0,comments,comments,2,ok,ok,0,1,0,0
+stats-RDB_FIN_264,stats,b9f7df433f37b19a6da7cec84878a45de6169a1997372908bfa8e80a1cc5201d,Retrieval,0,comments,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_264,stats,b9f7df433f37b19a6da7cec84878a45de6169a1997372908bfa8e80a1cc5201d,Retrieval,0,comments,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,badges,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,badges,0,ok,ok,0,0,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,badges,1,ok,ok,0,0,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,badges,2,ok,ok,0,0,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,badges,3,ok,ok,0,0,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,badges,4,ok,ok,0,0,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,posthistory,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,posthistory,0,ok,ok,0,0,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,posthistory,1,ok,ok,0,0,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,posthistory,2,ok,ok,0,0,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,posthistory,3,ok,ok,0,0,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,posthistory,4,ok,ok,0,0,0,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,posts,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,posts,0,ok,ok,0,0,1,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,posts,1,ok,ok,0,0,1,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,posts,2,ok,ok,0,0,1,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,posts,3,ok,ok,0,0,1,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,posts,4,ok,ok,0,0,1,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,users,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,users,0,ok,ok,0,0,1,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,users,1,ok,ok,0,0,1,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,users,2,ok,ok,0,0,1,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,users,3,ok,ok,0,0,1,0
+stats-RDB_FIN_285,stats,a4896e67d108de0ac940a883b05f45fd7c30018e46ae3c812a44cb4d618622ec,Relational Reasoning,0,badges posthistory posts users,users,4,ok,ok,0,0,1,0
+stats-RDB_FIN_286,stats,7e48ba785951a22b512c6585e1a7bf74a9c2428b49345a5d2349d19a119b3eab,Retrieval,0,postlinks,postlinks,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_286,stats,7e48ba785951a22b512c6585e1a7bf74a9c2428b49345a5d2349d19a119b3eab,Retrieval,0,postlinks,postlinks,0,ok,ok,1,1,0,0
+stats-RDB_FIN_286,stats,7e48ba785951a22b512c6585e1a7bf74a9c2428b49345a5d2349d19a119b3eab,Retrieval,0,postlinks,postlinks,1,ok,ok,1,1,0,0
+stats-RDB_FIN_286,stats,7e48ba785951a22b512c6585e1a7bf74a9c2428b49345a5d2349d19a119b3eab,Retrieval,0,postlinks,postlinks,2,ok,ok,1,1,0,0
+stats-RDB_FIN_286,stats,7e48ba785951a22b512c6585e1a7bf74a9c2428b49345a5d2349d19a119b3eab,Retrieval,0,postlinks,postlinks,3,ok,ok,1,1,0,0
+stats-RDB_FIN_286,stats,7e48ba785951a22b512c6585e1a7bf74a9c2428b49345a5d2349d19a119b3eab,Retrieval,0,postlinks,postlinks,4,ok,ok,1,1,0,0
+stats-RDB_FIN_287,stats,ef0b8d904360fcd2f92d066299b44709fbc8b051c30c01ced4382d4e39a66d8c,Analytical,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_287,stats,ef0b8d904360fcd2f92d066299b44709fbc8b051c30c01ced4382d4e39a66d8c,Analytical,0,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_287,stats,ef0b8d904360fcd2f92d066299b44709fbc8b051c30c01ced4382d4e39a66d8c,Analytical,0,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_287,stats,ef0b8d904360fcd2f92d066299b44709fbc8b051c30c01ced4382d4e39a66d8c,Analytical,0,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_287,stats,ef0b8d904360fcd2f92d066299b44709fbc8b051c30c01ced4382d4e39a66d8c,Analytical,0,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_287,stats,ef0b8d904360fcd2f92d066299b44709fbc8b051c30c01ced4382d4e39a66d8c,Analytical,0,users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_288,stats,b846f405c4cd390fa50a974d5d44bdae7f36eaec0580def409cfd6dd96af0a82,Retrieval,0,users,users,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_288,stats,b846f405c4cd390fa50a974d5d44bdae7f36eaec0580def409cfd6dd96af0a82,Retrieval,0,users,users,0,ok,ok,0,0,1,0
+stats-RDB_FIN_288,stats,b846f405c4cd390fa50a974d5d44bdae7f36eaec0580def409cfd6dd96af0a82,Retrieval,0,users,users,1,ok,ok,0,0,1,0
+stats-RDB_FIN_288,stats,b846f405c4cd390fa50a974d5d44bdae7f36eaec0580def409cfd6dd96af0a82,Retrieval,0,users,users,2,ok,ok,0,0,1,0
+stats-RDB_FIN_288,stats,b846f405c4cd390fa50a974d5d44bdae7f36eaec0580def409cfd6dd96af0a82,Retrieval,0,users,users,3,ok,ok,0,0,1,0
+stats-RDB_FIN_288,stats,b846f405c4cd390fa50a974d5d44bdae7f36eaec0580def409cfd6dd96af0a82,Retrieval,0,users,users,4,ok,ok,0,0,1,0
+stats-RDB_FIN_292,stats,fa2ca6114442b47657d45283e901552ee201df2f1611291aa4549965dff78362,Retrieval,0,badges,badges,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_292,stats,fa2ca6114442b47657d45283e901552ee201df2f1611291aa4549965dff78362,Retrieval,0,badges,badges,0,ok,ok,1,1,0,0
+stats-RDB_FIN_292,stats,fa2ca6114442b47657d45283e901552ee201df2f1611291aa4549965dff78362,Retrieval,0,badges,badges,1,ok,ok,1,1,0,0
+stats-RDB_FIN_292,stats,fa2ca6114442b47657d45283e901552ee201df2f1611291aa4549965dff78362,Retrieval,0,badges,badges,2,ok,ok,1,1,0,0
+stats-RDB_FIN_292,stats,fa2ca6114442b47657d45283e901552ee201df2f1611291aa4549965dff78362,Retrieval,0,badges,badges,3,ok,ok,1,1,0,0
+stats-RDB_FIN_292,stats,fa2ca6114442b47657d45283e901552ee201df2f1611291aa4549965dff78362,Retrieval,0,badges,badges,4,ok,ok,1,1,0,0
+stats-RDB_FIN_313,stats,41ad95ae151ea3122a4c819221dc7d6cc601c36f5036dbb557ed52b43ea78d28,Retrieval,0,posthistory,posthistory,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_313,stats,41ad95ae151ea3122a4c819221dc7d6cc601c36f5036dbb557ed52b43ea78d28,Retrieval,0,posthistory,posthistory,0,ok,ok,0,0,0,0
+stats-RDB_FIN_313,stats,41ad95ae151ea3122a4c819221dc7d6cc601c36f5036dbb557ed52b43ea78d28,Retrieval,0,posthistory,posthistory,1,ok,ok,0,0,0,0
+stats-RDB_FIN_313,stats,41ad95ae151ea3122a4c819221dc7d6cc601c36f5036dbb557ed52b43ea78d28,Retrieval,0,posthistory,posthistory,2,ok,ok,0,0,0,0
+stats-RDB_FIN_313,stats,41ad95ae151ea3122a4c819221dc7d6cc601c36f5036dbb557ed52b43ea78d28,Retrieval,0,posthistory,posthistory,3,ok,ok,0,0,0,0
+stats-RDB_FIN_313,stats,41ad95ae151ea3122a4c819221dc7d6cc601c36f5036dbb557ed52b43ea78d28,Retrieval,0,posthistory,posthistory,4,ok,ok,0,0,0,0
+stats-RDB_FIN_317,stats,424cf0de6dc3b0e001258b73135b8e261b2a12bb877ab3c070f21217e0661f29,Analytical,0,posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_317,stats,424cf0de6dc3b0e001258b73135b8e261b2a12bb877ab3c070f21217e0661f29,Analytical,0,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_317,stats,424cf0de6dc3b0e001258b73135b8e261b2a12bb877ab3c070f21217e0661f29,Analytical,0,posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_317,stats,424cf0de6dc3b0e001258b73135b8e261b2a12bb877ab3c070f21217e0661f29,Analytical,0,posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_317,stats,424cf0de6dc3b0e001258b73135b8e261b2a12bb877ab3c070f21217e0661f29,Analytical,0,posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_317,stats,424cf0de6dc3b0e001258b73135b8e261b2a12bb877ab3c070f21217e0661f29,Analytical,0,posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_321,stats,056a156ed98f9dae4217ecb47e608baea9fdef64d280f1fad70e75239605510d,Retrieval,1,users,users,empty,unstable,skip,,,1,0
+stats-RDB_FIN_321,stats,056a156ed98f9dae4217ecb47e608baea9fdef64d280f1fad70e75239605510d,Retrieval,1,users,users,0,unstable,skip,,,1,0
+stats-RDB_FIN_321,stats,056a156ed98f9dae4217ecb47e608baea9fdef64d280f1fad70e75239605510d,Retrieval,1,users,users,1,unstable,skip,,,1,0
+stats-RDB_FIN_321,stats,056a156ed98f9dae4217ecb47e608baea9fdef64d280f1fad70e75239605510d,Retrieval,1,users,users,2,unstable,skip,,,1,0
+stats-RDB_FIN_321,stats,056a156ed98f9dae4217ecb47e608baea9fdef64d280f1fad70e75239605510d,Retrieval,1,users,users,3,unstable,skip,,,1,0
+stats-RDB_FIN_321,stats,056a156ed98f9dae4217ecb47e608baea9fdef64d280f1fad70e75239605510d,Retrieval,1,users,users,4,unstable,skip,,,1,0
+stats-RDB_FIN_328,stats,7ec3328e933b42b45f43a6078d0db4d67fae0a99e8e4c6213bb1ea2609ebf329,Analytical,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_328,stats,7ec3328e933b42b45f43a6078d0db4d67fae0a99e8e4c6213bb1ea2609ebf329,Analytical,0,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_328,stats,7ec3328e933b42b45f43a6078d0db4d67fae0a99e8e4c6213bb1ea2609ebf329,Analytical,0,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_328,stats,7ec3328e933b42b45f43a6078d0db4d67fae0a99e8e4c6213bb1ea2609ebf329,Analytical,0,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_328,stats,7ec3328e933b42b45f43a6078d0db4d67fae0a99e8e4c6213bb1ea2609ebf329,Analytical,0,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_328,stats,7ec3328e933b42b45f43a6078d0db4d67fae0a99e8e4c6213bb1ea2609ebf329,Analytical,0,users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_330,stats,2e7abcbebc397c6f86a108be95a9dc630183f67788d5e0d864d4d07ffc71041b,Retrieval,0,tags,tags,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_330,stats,2e7abcbebc397c6f86a108be95a9dc630183f67788d5e0d864d4d07ffc71041b,Retrieval,0,tags,tags,0,ok,ok,0,0,0,0
+stats-RDB_FIN_330,stats,2e7abcbebc397c6f86a108be95a9dc630183f67788d5e0d864d4d07ffc71041b,Retrieval,0,tags,tags,1,ok,ok,0,0,0,0
+stats-RDB_FIN_330,stats,2e7abcbebc397c6f86a108be95a9dc630183f67788d5e0d864d4d07ffc71041b,Retrieval,0,tags,tags,2,ok,ok,0,0,0,0
+stats-RDB_FIN_330,stats,2e7abcbebc397c6f86a108be95a9dc630183f67788d5e0d864d4d07ffc71041b,Retrieval,0,tags,tags,3,ok,ok,0,0,0,0
+stats-RDB_FIN_330,stats,2e7abcbebc397c6f86a108be95a9dc630183f67788d5e0d864d4d07ffc71041b,Retrieval,0,tags,tags,4,ok,ok,0,0,0,0
+stats-RDB_FIN_341,stats,09d75325615a2b4851f05fa86da026bbc233bdf2b5d85865c8ef4ca7e4cf510a,Retrieval,0,users,users,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_341,stats,09d75325615a2b4851f05fa86da026bbc233bdf2b5d85865c8ef4ca7e4cf510a,Retrieval,0,users,users,0,ok,ok,0,0,1,0
+stats-RDB_FIN_341,stats,09d75325615a2b4851f05fa86da026bbc233bdf2b5d85865c8ef4ca7e4cf510a,Retrieval,0,users,users,1,ok,ok,0,0,1,0
+stats-RDB_FIN_341,stats,09d75325615a2b4851f05fa86da026bbc233bdf2b5d85865c8ef4ca7e4cf510a,Retrieval,0,users,users,2,ok,ok,0,0,1,0
+stats-RDB_FIN_341,stats,09d75325615a2b4851f05fa86da026bbc233bdf2b5d85865c8ef4ca7e4cf510a,Retrieval,0,users,users,3,ok,ok,0,0,1,0
+stats-RDB_FIN_341,stats,09d75325615a2b4851f05fa86da026bbc233bdf2b5d85865c8ef4ca7e4cf510a,Retrieval,0,users,users,4,ok,ok,0,0,1,0
+stats-RDB_FIN_365,stats,8075e0e7c2a2754211745f589242acf0b263575ce4382e35a14c428ed3004681,Retrieval,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_365,stats,8075e0e7c2a2754211745f589242acf0b263575ce4382e35a14c428ed3004681,Retrieval,0,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_365,stats,8075e0e7c2a2754211745f589242acf0b263575ce4382e35a14c428ed3004681,Retrieval,0,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_365,stats,8075e0e7c2a2754211745f589242acf0b263575ce4382e35a14c428ed3004681,Retrieval,0,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_365,stats,8075e0e7c2a2754211745f589242acf0b263575ce4382e35a14c428ed3004681,Retrieval,0,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_365,stats,8075e0e7c2a2754211745f589242acf0b263575ce4382e35a14c428ed3004681,Retrieval,0,users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_371,stats,4066bf6b392acaa71c3b47afdc7373e8bb2d98c0f4e202efa33569ccba918548,Analytical,0,postlinks,postlinks,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_371,stats,4066bf6b392acaa71c3b47afdc7373e8bb2d98c0f4e202efa33569ccba918548,Analytical,0,postlinks,postlinks,0,ok,ok,1,1,0,0
+stats-RDB_FIN_371,stats,4066bf6b392acaa71c3b47afdc7373e8bb2d98c0f4e202efa33569ccba918548,Analytical,0,postlinks,postlinks,1,ok,ok,1,1,0,0
+stats-RDB_FIN_371,stats,4066bf6b392acaa71c3b47afdc7373e8bb2d98c0f4e202efa33569ccba918548,Analytical,0,postlinks,postlinks,2,ok,ok,1,1,0,0
+stats-RDB_FIN_371,stats,4066bf6b392acaa71c3b47afdc7373e8bb2d98c0f4e202efa33569ccba918548,Analytical,0,postlinks,postlinks,3,ok,ok,1,1,0,0
+stats-RDB_FIN_371,stats,4066bf6b392acaa71c3b47afdc7373e8bb2d98c0f4e202efa33569ccba918548,Analytical,0,postlinks,postlinks,4,ok,ok,1,1,0,0
+stats-RDB_FIN_374,stats,d6b0be90ce457ae7035d287eb8cb25a3354518fefd6fe28646b7e824156eed71,Retrieval,0,badges,badges,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_374,stats,d6b0be90ce457ae7035d287eb8cb25a3354518fefd6fe28646b7e824156eed71,Retrieval,0,badges,badges,0,ok,ok,1,1,0,0
+stats-RDB_FIN_374,stats,d6b0be90ce457ae7035d287eb8cb25a3354518fefd6fe28646b7e824156eed71,Retrieval,0,badges,badges,1,ok,ok,1,1,0,0
+stats-RDB_FIN_374,stats,d6b0be90ce457ae7035d287eb8cb25a3354518fefd6fe28646b7e824156eed71,Retrieval,0,badges,badges,2,ok,ok,1,1,0,0
+stats-RDB_FIN_374,stats,d6b0be90ce457ae7035d287eb8cb25a3354518fefd6fe28646b7e824156eed71,Retrieval,0,badges,badges,3,ok,ok,1,1,0,0
+stats-RDB_FIN_374,stats,d6b0be90ce457ae7035d287eb8cb25a3354518fefd6fe28646b7e824156eed71,Retrieval,0,badges,badges,4,ok,ok,0,1,0,0
+stats-RDB_FIN_379,stats,61826961276a495a4cb10bff173dd0a83c84dcb6d30d3f6f5201df36e2db0c7e,Analytical,0,posthistory,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_379,stats,61826961276a495a4cb10bff173dd0a83c84dcb6d30d3f6f5201df36e2db0c7e,Analytical,0,posthistory,posthistory,0,ok,ok,1,1,0,0
+stats-RDB_FIN_379,stats,61826961276a495a4cb10bff173dd0a83c84dcb6d30d3f6f5201df36e2db0c7e,Analytical,0,posthistory,posthistory,1,ok,ok,1,1,0,0
+stats-RDB_FIN_379,stats,61826961276a495a4cb10bff173dd0a83c84dcb6d30d3f6f5201df36e2db0c7e,Analytical,0,posthistory,posthistory,2,ok,ok,1,1,0,0
+stats-RDB_FIN_379,stats,61826961276a495a4cb10bff173dd0a83c84dcb6d30d3f6f5201df36e2db0c7e,Analytical,0,posthistory,posthistory,3,ok,ok,1,1,0,0
+stats-RDB_FIN_379,stats,61826961276a495a4cb10bff173dd0a83c84dcb6d30d3f6f5201df36e2db0c7e,Analytical,0,posthistory,posthistory,4,ok,ok,1,1,0,0
+stats-RDB_FIN_385,stats,d9853155928fc8804e084475d70cd5ce9e011188562ef75d99b99fa87a9eb331,Retrieval,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_385,stats,d9853155928fc8804e084475d70cd5ce9e011188562ef75d99b99fa87a9eb331,Retrieval,0,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_385,stats,d9853155928fc8804e084475d70cd5ce9e011188562ef75d99b99fa87a9eb331,Retrieval,0,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_385,stats,d9853155928fc8804e084475d70cd5ce9e011188562ef75d99b99fa87a9eb331,Retrieval,0,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_385,stats,d9853155928fc8804e084475d70cd5ce9e011188562ef75d99b99fa87a9eb331,Retrieval,0,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_385,stats,d9853155928fc8804e084475d70cd5ce9e011188562ef75d99b99fa87a9eb331,Retrieval,0,users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_406,stats,4bd1b617d61485e1ab60c412b8e352424b269a39399769e3dfa6a78e2ab1ebda,Retrieval,0,comments,comments,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_406,stats,4bd1b617d61485e1ab60c412b8e352424b269a39399769e3dfa6a78e2ab1ebda,Retrieval,0,comments,comments,0,ok,ok,0,0,0,0
+stats-RDB_FIN_406,stats,4bd1b617d61485e1ab60c412b8e352424b269a39399769e3dfa6a78e2ab1ebda,Retrieval,0,comments,comments,1,ok,ok,0,0,0,0
+stats-RDB_FIN_406,stats,4bd1b617d61485e1ab60c412b8e352424b269a39399769e3dfa6a78e2ab1ebda,Retrieval,0,comments,comments,2,ok,ok,0,0,0,0
+stats-RDB_FIN_406,stats,4bd1b617d61485e1ab60c412b8e352424b269a39399769e3dfa6a78e2ab1ebda,Retrieval,0,comments,comments,3,ok,ok,0,0,0,0
+stats-RDB_FIN_406,stats,4bd1b617d61485e1ab60c412b8e352424b269a39399769e3dfa6a78e2ab1ebda,Retrieval,0,comments,comments,4,ok,ok,0,0,0,0
+stats-RDB_FIN_417,stats,10832a96a2328ed6a04abdf08442f5b27ec36f2400ccc6c1efb5b29a0461f30e,Retrieval,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_417,stats,10832a96a2328ed6a04abdf08442f5b27ec36f2400ccc6c1efb5b29a0461f30e,Retrieval,0,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_417,stats,10832a96a2328ed6a04abdf08442f5b27ec36f2400ccc6c1efb5b29a0461f30e,Retrieval,0,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_417,stats,10832a96a2328ed6a04abdf08442f5b27ec36f2400ccc6c1efb5b29a0461f30e,Retrieval,0,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_417,stats,10832a96a2328ed6a04abdf08442f5b27ec36f2400ccc6c1efb5b29a0461f30e,Retrieval,0,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_417,stats,10832a96a2328ed6a04abdf08442f5b27ec36f2400ccc6c1efb5b29a0461f30e,Retrieval,0,users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_424,stats,71dabc53fe8e4baf05e876207a6e97513d9f00005df4c4ef76ec7758ab596fe1,Analytical,0,comments,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_424,stats,71dabc53fe8e4baf05e876207a6e97513d9f00005df4c4ef76ec7758ab596fe1,Analytical,0,comments,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_424,stats,71dabc53fe8e4baf05e876207a6e97513d9f00005df4c4ef76ec7758ab596fe1,Analytical,0,comments,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_424,stats,71dabc53fe8e4baf05e876207a6e97513d9f00005df4c4ef76ec7758ab596fe1,Analytical,0,comments,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_424,stats,71dabc53fe8e4baf05e876207a6e97513d9f00005df4c4ef76ec7758ab596fe1,Analytical,0,comments,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_424,stats,71dabc53fe8e4baf05e876207a6e97513d9f00005df4c4ef76ec7758ab596fe1,Analytical,0,comments,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_430,stats,30823190f8afa80fe8d03b3aa55057a1195f62ebd28b25583a0f329b88a4670b,Retrieval,0,users,users,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_430,stats,30823190f8afa80fe8d03b3aa55057a1195f62ebd28b25583a0f329b88a4670b,Retrieval,0,users,users,0,ok,ok,0,0,1,0
+stats-RDB_FIN_430,stats,30823190f8afa80fe8d03b3aa55057a1195f62ebd28b25583a0f329b88a4670b,Retrieval,0,users,users,1,ok,ok,0,0,1,0
+stats-RDB_FIN_430,stats,30823190f8afa80fe8d03b3aa55057a1195f62ebd28b25583a0f329b88a4670b,Retrieval,0,users,users,2,ok,ok,0,0,1,0
+stats-RDB_FIN_430,stats,30823190f8afa80fe8d03b3aa55057a1195f62ebd28b25583a0f329b88a4670b,Retrieval,0,users,users,3,ok,ok,0,0,1,0
+stats-RDB_FIN_430,stats,30823190f8afa80fe8d03b3aa55057a1195f62ebd28b25583a0f329b88a4670b,Retrieval,0,users,users,4,ok,ok,0,0,1,0
+stats-RDB_FIN_431,stats,cd26d56f71b18bcee73a3df4457c8d9e53db79dc3093f70c86405086fd8022f5,Analytical,1,comments users,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_431,stats,cd26d56f71b18bcee73a3df4457c8d9e53db79dc3093f70c86405086fd8022f5,Analytical,1,comments users,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_431,stats,cd26d56f71b18bcee73a3df4457c8d9e53db79dc3093f70c86405086fd8022f5,Analytical,1,comments users,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_431,stats,cd26d56f71b18bcee73a3df4457c8d9e53db79dc3093f70c86405086fd8022f5,Analytical,1,comments users,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_431,stats,cd26d56f71b18bcee73a3df4457c8d9e53db79dc3093f70c86405086fd8022f5,Analytical,1,comments users,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_431,stats,cd26d56f71b18bcee73a3df4457c8d9e53db79dc3093f70c86405086fd8022f5,Analytical,1,comments users,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_431,stats,cd26d56f71b18bcee73a3df4457c8d9e53db79dc3093f70c86405086fd8022f5,Analytical,1,comments users,users,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_431,stats,cd26d56f71b18bcee73a3df4457c8d9e53db79dc3093f70c86405086fd8022f5,Analytical,1,comments users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_431,stats,cd26d56f71b18bcee73a3df4457c8d9e53db79dc3093f70c86405086fd8022f5,Analytical,1,comments users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_431,stats,cd26d56f71b18bcee73a3df4457c8d9e53db79dc3093f70c86405086fd8022f5,Analytical,1,comments users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_431,stats,cd26d56f71b18bcee73a3df4457c8d9e53db79dc3093f70c86405086fd8022f5,Analytical,1,comments users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_431,stats,cd26d56f71b18bcee73a3df4457c8d9e53db79dc3093f70c86405086fd8022f5,Analytical,1,comments users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_436,stats,47069c24262d90157d124b84cdb44c3119f1cc5ad19315810b64cc7b39c5162c,Retrieval,0,votes,votes,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_436,stats,47069c24262d90157d124b84cdb44c3119f1cc5ad19315810b64cc7b39c5162c,Retrieval,0,votes,votes,0,ok,ok,1,1,0,0
+stats-RDB_FIN_436,stats,47069c24262d90157d124b84cdb44c3119f1cc5ad19315810b64cc7b39c5162c,Retrieval,0,votes,votes,1,ok,ok,1,1,0,0
+stats-RDB_FIN_436,stats,47069c24262d90157d124b84cdb44c3119f1cc5ad19315810b64cc7b39c5162c,Retrieval,0,votes,votes,2,ok,ok,1,1,0,0
+stats-RDB_FIN_436,stats,47069c24262d90157d124b84cdb44c3119f1cc5ad19315810b64cc7b39c5162c,Retrieval,0,votes,votes,3,ok,ok,1,1,0,0
+stats-RDB_FIN_436,stats,47069c24262d90157d124b84cdb44c3119f1cc5ad19315810b64cc7b39c5162c,Retrieval,0,votes,votes,4,ok,ok,1,1,0,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,postlinks,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,postlinks,0,ok,ok,0,0,0,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,postlinks,1,ok,ok,0,0,0,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,postlinks,2,ok,ok,0,0,0,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,postlinks,3,ok,ok,0,0,0,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,postlinks,4,ok,ok,0,0,0,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,posts,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,posts,0,ok,ok,0,0,1,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,posts,1,ok,ok,0,0,1,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,posts,2,ok,ok,0,0,1,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,posts,3,ok,ok,0,0,1,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,posts,4,ok,ok,0,0,1,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,votes,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,votes,0,ok,ok,0,0,0,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,votes,1,ok,ok,0,0,0,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,votes,2,ok,ok,0,0,0,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,votes,3,ok,ok,0,0,0,0
+stats-RDB_FIN_438,stats,9e1e7de7bc3d81dcdfc7de35b4bfeb85328357d37f8d81475c93afee6ed60125,Relational Reasoning,0,postlinks posts votes,votes,4,ok,ok,0,0,0,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,posthistory,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,posthistory,0,ok,ok,0,0,0,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,posthistory,1,ok,ok,0,0,0,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,posthistory,2,ok,ok,0,0,0,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,posthistory,3,ok,ok,0,0,0,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,posthistory,4,ok,ok,0,0,0,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,posts,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,posts,0,ok,ok,0,0,1,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,posts,1,ok,ok,0,0,1,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,posts,2,ok,ok,0,0,1,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,posts,3,ok,ok,0,0,1,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,posts,4,ok,ok,0,0,1,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,users,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,users,0,ok,ok,0,0,1,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,users,1,ok,ok,0,0,1,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,users,2,ok,ok,0,0,1,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,users,3,ok,ok,0,0,1,0
+stats-RDB_FIN_441,stats,a3332ab8364810b0522946473d2fc79993f3674d67970b437bc42452f61d69e1,Relational Reasoning,0,posthistory posts users,users,4,ok,ok,0,0,1,0
+stats-RDB_FIN_450,stats,f934d58b0cfd6e7734bba9c70904b13fb0048d20dff92d6adf379a616c3451b9,Retrieval,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_450,stats,f934d58b0cfd6e7734bba9c70904b13fb0048d20dff92d6adf379a616c3451b9,Retrieval,0,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_450,stats,f934d58b0cfd6e7734bba9c70904b13fb0048d20dff92d6adf379a616c3451b9,Retrieval,0,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_450,stats,f934d58b0cfd6e7734bba9c70904b13fb0048d20dff92d6adf379a616c3451b9,Retrieval,0,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_450,stats,f934d58b0cfd6e7734bba9c70904b13fb0048d20dff92d6adf379a616c3451b9,Retrieval,0,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_450,stats,f934d58b0cfd6e7734bba9c70904b13fb0048d20dff92d6adf379a616c3451b9,Retrieval,0,users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_452,stats,8c37426b7be09f9fb0299a50bcb9278a76a67ba167c6429ed267ace5ad255e58,Relational Reasoning,0,comments posts users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,posthistory,0,ok,ok,1,1,0,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,posthistory,1,ok,ok,1,1,0,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,posthistory,2,ok,ok,1,1,0,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,posthistory,3,ok,ok,1,1,0,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,posthistory,4,ok,ok,0,1,0,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_461,stats,5d124d5cc7b334e5af75d3c0ffcadbbd42b1f6f99e46821a505db902265e0c21,Relational Reasoning,0,posthistory posts users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_470,stats,c74ba3a6f447d44c43ed9615ca02321d223f3b94d6bbff5cd5ce1e3464f2c9bb,Retrieval,0,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_470,stats,c74ba3a6f447d44c43ed9615ca02321d223f3b94d6bbff5cd5ce1e3464f2c9bb,Retrieval,0,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_470,stats,c74ba3a6f447d44c43ed9615ca02321d223f3b94d6bbff5cd5ce1e3464f2c9bb,Retrieval,0,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_470,stats,c74ba3a6f447d44c43ed9615ca02321d223f3b94d6bbff5cd5ce1e3464f2c9bb,Retrieval,0,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_470,stats,c74ba3a6f447d44c43ed9615ca02321d223f3b94d6bbff5cd5ce1e3464f2c9bb,Retrieval,0,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_470,stats,c74ba3a6f447d44c43ed9615ca02321d223f3b94d6bbff5cd5ce1e3464f2c9bb,Retrieval,0,users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_471,stats,33afdf79900094b3968051fd6971fd13a930a8fb5f9c00d48d88873d4fb4acb7,Analytical,1,comments,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_471,stats,33afdf79900094b3968051fd6971fd13a930a8fb5f9c00d48d88873d4fb4acb7,Analytical,1,comments,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_471,stats,33afdf79900094b3968051fd6971fd13a930a8fb5f9c00d48d88873d4fb4acb7,Analytical,1,comments,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_471,stats,33afdf79900094b3968051fd6971fd13a930a8fb5f9c00d48d88873d4fb4acb7,Analytical,1,comments,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_471,stats,33afdf79900094b3968051fd6971fd13a930a8fb5f9c00d48d88873d4fb4acb7,Analytical,1,comments,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_471,stats,33afdf79900094b3968051fd6971fd13a930a8fb5f9c00d48d88873d4fb4acb7,Analytical,1,comments,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,posts,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,posts,0,ok,ok,0,0,1,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,posts,1,ok,ok,0,0,1,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,posts,2,ok,ok,0,0,1,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,posts,3,ok,ok,0,0,1,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,posts,4,ok,ok,0,0,1,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,users,empty,ok,ok,0,0,1,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,users,0,ok,ok,0,0,1,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,users,1,ok,ok,0,0,1,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,users,2,ok,ok,0,0,1,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,users,3,ok,ok,0,0,1,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,users,4,ok,ok,0,0,1,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,votes,empty,ok,ok,0,0,0,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,votes,0,ok,ok,0,0,0,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,votes,1,ok,ok,0,0,0,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,votes,2,ok,ok,0,0,0,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,votes,3,ok,ok,0,0,0,0
+stats-RDB_FIN_472,stats,e7b5cc26ac526f2c4dfba6a6b783e454971c933c219b2ae5a2ea1fd61c885e99,Relational Reasoning,0,posts users votes,votes,4,ok,ok,0,0,0,0
+stats-RDB_FIN_473,stats,a53a38be458bd9f09a0aa60875467a3b54b87094f265f61bb4af9e3f3346aa00,Retrieval,0,votes,votes,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_473,stats,a53a38be458bd9f09a0aa60875467a3b54b87094f265f61bb4af9e3f3346aa00,Retrieval,0,votes,votes,0,ok,ok,1,1,0,0
+stats-RDB_FIN_473,stats,a53a38be458bd9f09a0aa60875467a3b54b87094f265f61bb4af9e3f3346aa00,Retrieval,0,votes,votes,1,ok,ok,1,1,0,0
+stats-RDB_FIN_473,stats,a53a38be458bd9f09a0aa60875467a3b54b87094f265f61bb4af9e3f3346aa00,Retrieval,0,votes,votes,2,ok,ok,0,1,0,0
+stats-RDB_FIN_473,stats,a53a38be458bd9f09a0aa60875467a3b54b87094f265f61bb4af9e3f3346aa00,Retrieval,0,votes,votes,3,ok,ok,1,1,0,0
+stats-RDB_FIN_473,stats,a53a38be458bd9f09a0aa60875467a3b54b87094f265f61bb4af9e3f3346aa00,Retrieval,0,votes,votes,4,ok,ok,1,1,0,0
+stats-RDB_FIN_483,stats,a957c036c2d9069716a649aebacb92f0bcccd939ad03f1e7d4688ef84d14045f,Analytical,0,votes,votes,empty,ok,ok,0,1,0,0
+stats-RDB_FIN_483,stats,a957c036c2d9069716a649aebacb92f0bcccd939ad03f1e7d4688ef84d14045f,Analytical,0,votes,votes,0,ok,ok,0,1,0,0
+stats-RDB_FIN_483,stats,a957c036c2d9069716a649aebacb92f0bcccd939ad03f1e7d4688ef84d14045f,Analytical,0,votes,votes,1,ok,ok,0,1,0,0
+stats-RDB_FIN_483,stats,a957c036c2d9069716a649aebacb92f0bcccd939ad03f1e7d4688ef84d14045f,Analytical,0,votes,votes,2,ok,ok,0,1,0,0
+stats-RDB_FIN_483,stats,a957c036c2d9069716a649aebacb92f0bcccd939ad03f1e7d4688ef84d14045f,Analytical,0,votes,votes,3,ok,ok,0,1,0,0
+stats-RDB_FIN_483,stats,a957c036c2d9069716a649aebacb92f0bcccd939ad03f1e7d4688ef84d14045f,Analytical,0,votes,votes,4,ok,ok,0,1,0,0
+stats-RDB_FIN_488,stats,7be83f4f855cdfe523444faaecc5df4728571be60f370dce43ea6af709b91082,Analytical,1,posthistory,posthistory,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_488,stats,7be83f4f855cdfe523444faaecc5df4728571be60f370dce43ea6af709b91082,Analytical,1,posthistory,posthistory,0,ok,ok,1,1,0,0
+stats-RDB_FIN_488,stats,7be83f4f855cdfe523444faaecc5df4728571be60f370dce43ea6af709b91082,Analytical,1,posthistory,posthistory,1,ok,ok,1,1,0,0
+stats-RDB_FIN_488,stats,7be83f4f855cdfe523444faaecc5df4728571be60f370dce43ea6af709b91082,Analytical,1,posthistory,posthistory,2,ok,ok,1,1,0,0
+stats-RDB_FIN_488,stats,7be83f4f855cdfe523444faaecc5df4728571be60f370dce43ea6af709b91082,Analytical,1,posthistory,posthistory,3,ok,ok,1,1,0,0
+stats-RDB_FIN_488,stats,7be83f4f855cdfe523444faaecc5df4728571be60f370dce43ea6af709b91082,Analytical,1,posthistory,posthistory,4,ok,ok,1,1,0,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,comments,1,ok,ok,0,1,0,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,comments,3,ok,ok,0,1,0,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,comments,4,ok,ok,0,1,0,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,users,2,ok,ok,1,0,1,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,users,3,ok,ok,0,1,1,0
+stats-RDB_FIN_489,stats,369233e8a3cfbcf6f9d0699ebd2aeb350f8ef636dba2df3984537608776252f9,Relational Reasoning,0,comments posts users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_490,stats,800b606a44fae6c1b3bb06d86bf169eb8afc25345229a4f0c9fbacc5c0a2072f,Retrieval,0,posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_490,stats,800b606a44fae6c1b3bb06d86bf169eb8afc25345229a4f0c9fbacc5c0a2072f,Retrieval,0,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_490,stats,800b606a44fae6c1b3bb06d86bf169eb8afc25345229a4f0c9fbacc5c0a2072f,Retrieval,0,posts,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_490,stats,800b606a44fae6c1b3bb06d86bf169eb8afc25345229a4f0c9fbacc5c0a2072f,Retrieval,0,posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_490,stats,800b606a44fae6c1b3bb06d86bf169eb8afc25345229a4f0c9fbacc5c0a2072f,Retrieval,0,posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_490,stats,800b606a44fae6c1b3bb06d86bf169eb8afc25345229a4f0c9fbacc5c0a2072f,Retrieval,0,posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_496,stats,328e5dd7916e6b34e0f57d9164872a4b31f9b7e05987f33a8ebeb4c0c5eb25fd,Analytical,1,users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_496,stats,328e5dd7916e6b34e0f57d9164872a4b31f9b7e05987f33a8ebeb4c0c5eb25fd,Analytical,1,users,users,0,ok,ok,1,1,1,0
+stats-RDB_FIN_496,stats,328e5dd7916e6b34e0f57d9164872a4b31f9b7e05987f33a8ebeb4c0c5eb25fd,Analytical,1,users,users,1,ok,ok,1,1,1,0
+stats-RDB_FIN_496,stats,328e5dd7916e6b34e0f57d9164872a4b31f9b7e05987f33a8ebeb4c0c5eb25fd,Analytical,1,users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_496,stats,328e5dd7916e6b34e0f57d9164872a4b31f9b7e05987f33a8ebeb4c0c5eb25fd,Analytical,1,users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_496,stats,328e5dd7916e6b34e0f57d9164872a4b31f9b7e05987f33a8ebeb4c0c5eb25fd,Analytical,1,users,users,4,ok,ok,1,1,1,0
+stats-RDB_FIN_501,stats,e5812013e6be90fde3be47fd0a2aa7687a4374848869dbd6b2796c0b14f04065,Retrieval,0,posts,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_501,stats,e5812013e6be90fde3be47fd0a2aa7687a4374848869dbd6b2796c0b14f04065,Retrieval,0,posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_501,stats,e5812013e6be90fde3be47fd0a2aa7687a4374848869dbd6b2796c0b14f04065,Retrieval,0,posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_501,stats,e5812013e6be90fde3be47fd0a2aa7687a4374848869dbd6b2796c0b14f04065,Retrieval,0,posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_501,stats,e5812013e6be90fde3be47fd0a2aa7687a4374848869dbd6b2796c0b14f04065,Retrieval,0,posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_501,stats,e5812013e6be90fde3be47fd0a2aa7687a4374848869dbd6b2796c0b14f04065,Retrieval,0,posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,comments,empty,ok,ok,1,0,0,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,posts,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,users,empty,ok,ok,1,0,1,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_503,stats,cf9752730e9460f9f139e9b0508908d937b94ddfd1686dede50b80ecb7720cbf,Relational Reasoning,1,comments posts users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_508,stats,8c7b2e009ca8b71e1de76a56704ea0d2f3ebc659146bb9cfe9203f84f43cbfcd,Analytical,0,comments users,comments,empty,ok,ok,0,1,0,0
+stats-RDB_FIN_508,stats,8c7b2e009ca8b71e1de76a56704ea0d2f3ebc659146bb9cfe9203f84f43cbfcd,Analytical,0,comments users,comments,0,ok,ok,0,1,0,0
+stats-RDB_FIN_508,stats,8c7b2e009ca8b71e1de76a56704ea0d2f3ebc659146bb9cfe9203f84f43cbfcd,Analytical,0,comments users,comments,1,ok,ok,0,1,0,0
+stats-RDB_FIN_508,stats,8c7b2e009ca8b71e1de76a56704ea0d2f3ebc659146bb9cfe9203f84f43cbfcd,Analytical,0,comments users,comments,2,ok,ok,0,1,0,0
+stats-RDB_FIN_508,stats,8c7b2e009ca8b71e1de76a56704ea0d2f3ebc659146bb9cfe9203f84f43cbfcd,Analytical,0,comments users,comments,3,ok,ok,0,1,0,0
+stats-RDB_FIN_508,stats,8c7b2e009ca8b71e1de76a56704ea0d2f3ebc659146bb9cfe9203f84f43cbfcd,Analytical,0,comments users,comments,4,ok,ok,0,1,0,0
+stats-RDB_FIN_508,stats,8c7b2e009ca8b71e1de76a56704ea0d2f3ebc659146bb9cfe9203f84f43cbfcd,Analytical,0,comments users,users,empty,ok,ok,0,1,1,0
+stats-RDB_FIN_508,stats,8c7b2e009ca8b71e1de76a56704ea0d2f3ebc659146bb9cfe9203f84f43cbfcd,Analytical,0,comments users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_508,stats,8c7b2e009ca8b71e1de76a56704ea0d2f3ebc659146bb9cfe9203f84f43cbfcd,Analytical,0,comments users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_508,stats,8c7b2e009ca8b71e1de76a56704ea0d2f3ebc659146bb9cfe9203f84f43cbfcd,Analytical,0,comments users,users,2,ok,ok,0,1,1,0
+stats-RDB_FIN_508,stats,8c7b2e009ca8b71e1de76a56704ea0d2f3ebc659146bb9cfe9203f84f43cbfcd,Analytical,0,comments users,users,3,ok,ok,0,1,1,0
+stats-RDB_FIN_508,stats,8c7b2e009ca8b71e1de76a56704ea0d2f3ebc659146bb9cfe9203f84f43cbfcd,Analytical,0,comments users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_518,stats,710f7a2c3defd018b96d4347202581bd5a62d9107967457d5cc67233b0de204d,Analytical,0,posthistory users,posthistory,empty,ok,ok,0,1,0,0
+stats-RDB_FIN_518,stats,710f7a2c3defd018b96d4347202581bd5a62d9107967457d5cc67233b0de204d,Analytical,0,posthistory users,posthistory,0,ok,ok,0,1,0,0
+stats-RDB_FIN_518,stats,710f7a2c3defd018b96d4347202581bd5a62d9107967457d5cc67233b0de204d,Analytical,0,posthistory users,posthistory,1,ok,ok,0,1,0,0
+stats-RDB_FIN_518,stats,710f7a2c3defd018b96d4347202581bd5a62d9107967457d5cc67233b0de204d,Analytical,0,posthistory users,posthistory,2,ok,ok,0,1,0,0
+stats-RDB_FIN_518,stats,710f7a2c3defd018b96d4347202581bd5a62d9107967457d5cc67233b0de204d,Analytical,0,posthistory users,posthistory,3,ok,ok,0,1,0,0
+stats-RDB_FIN_518,stats,710f7a2c3defd018b96d4347202581bd5a62d9107967457d5cc67233b0de204d,Analytical,0,posthistory users,posthistory,4,ok,ok,0,1,0,0
+stats-RDB_FIN_518,stats,710f7a2c3defd018b96d4347202581bd5a62d9107967457d5cc67233b0de204d,Analytical,0,posthistory users,users,empty,ok,ok,0,1,1,0
+stats-RDB_FIN_518,stats,710f7a2c3defd018b96d4347202581bd5a62d9107967457d5cc67233b0de204d,Analytical,0,posthistory users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_518,stats,710f7a2c3defd018b96d4347202581bd5a62d9107967457d5cc67233b0de204d,Analytical,0,posthistory users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_518,stats,710f7a2c3defd018b96d4347202581bd5a62d9107967457d5cc67233b0de204d,Analytical,0,posthistory users,users,2,ok,ok,0,1,1,0
+stats-RDB_FIN_518,stats,710f7a2c3defd018b96d4347202581bd5a62d9107967457d5cc67233b0de204d,Analytical,0,posthistory users,users,3,ok,ok,0,1,1,0
+stats-RDB_FIN_518,stats,710f7a2c3defd018b96d4347202581bd5a62d9107967457d5cc67233b0de204d,Analytical,0,posthistory users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_524,stats,5c7c85dab04c91d8bbb6a43028a25559baa51b9dffe20251781be3eb72b432c2,Analytical,0,posts users,posts,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_524,stats,5c7c85dab04c91d8bbb6a43028a25559baa51b9dffe20251781be3eb72b432c2,Analytical,0,posts users,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_524,stats,5c7c85dab04c91d8bbb6a43028a25559baa51b9dffe20251781be3eb72b432c2,Analytical,0,posts users,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_524,stats,5c7c85dab04c91d8bbb6a43028a25559baa51b9dffe20251781be3eb72b432c2,Analytical,0,posts users,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_524,stats,5c7c85dab04c91d8bbb6a43028a25559baa51b9dffe20251781be3eb72b432c2,Analytical,0,posts users,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_524,stats,5c7c85dab04c91d8bbb6a43028a25559baa51b9dffe20251781be3eb72b432c2,Analytical,0,posts users,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_524,stats,5c7c85dab04c91d8bbb6a43028a25559baa51b9dffe20251781be3eb72b432c2,Analytical,0,posts users,users,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_524,stats,5c7c85dab04c91d8bbb6a43028a25559baa51b9dffe20251781be3eb72b432c2,Analytical,0,posts users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_524,stats,5c7c85dab04c91d8bbb6a43028a25559baa51b9dffe20251781be3eb72b432c2,Analytical,0,posts users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_524,stats,5c7c85dab04c91d8bbb6a43028a25559baa51b9dffe20251781be3eb72b432c2,Analytical,0,posts users,users,2,ok,ok,0,1,1,0
+stats-RDB_FIN_524,stats,5c7c85dab04c91d8bbb6a43028a25559baa51b9dffe20251781be3eb72b432c2,Analytical,0,posts users,users,3,ok,ok,1,1,1,0
+stats-RDB_FIN_524,stats,5c7c85dab04c91d8bbb6a43028a25559baa51b9dffe20251781be3eb72b432c2,Analytical,0,posts users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_533,stats,a5a2f31d44ee19b5a66990a588854141b564f2592d609183a9ea2e6fbfe3d264,Analytical,0,posts,posts,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_533,stats,a5a2f31d44ee19b5a66990a588854141b564f2592d609183a9ea2e6fbfe3d264,Analytical,0,posts,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_533,stats,a5a2f31d44ee19b5a66990a588854141b564f2592d609183a9ea2e6fbfe3d264,Analytical,0,posts,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_533,stats,a5a2f31d44ee19b5a66990a588854141b564f2592d609183a9ea2e6fbfe3d264,Analytical,0,posts,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_533,stats,a5a2f31d44ee19b5a66990a588854141b564f2592d609183a9ea2e6fbfe3d264,Analytical,0,posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_533,stats,a5a2f31d44ee19b5a66990a588854141b564f2592d609183a9ea2e6fbfe3d264,Analytical,0,posts,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_537,stats,4494fc210e488739cb10e0703ef570323cf625bc2af22be37ebdc1c9b21546c1,Analytical,0,badges users,badges,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_537,stats,4494fc210e488739cb10e0703ef570323cf625bc2af22be37ebdc1c9b21546c1,Analytical,0,badges users,badges,0,ok,ok,0,1,0,0
+stats-RDB_FIN_537,stats,4494fc210e488739cb10e0703ef570323cf625bc2af22be37ebdc1c9b21546c1,Analytical,0,badges users,badges,1,ok,ok,0,1,0,0
+stats-RDB_FIN_537,stats,4494fc210e488739cb10e0703ef570323cf625bc2af22be37ebdc1c9b21546c1,Analytical,0,badges users,badges,2,ok,ok,0,1,0,0
+stats-RDB_FIN_537,stats,4494fc210e488739cb10e0703ef570323cf625bc2af22be37ebdc1c9b21546c1,Analytical,0,badges users,badges,3,ok,ok,0,1,0,0
+stats-RDB_FIN_537,stats,4494fc210e488739cb10e0703ef570323cf625bc2af22be37ebdc1c9b21546c1,Analytical,0,badges users,badges,4,ok,ok,1,1,0,0
+stats-RDB_FIN_537,stats,4494fc210e488739cb10e0703ef570323cf625bc2af22be37ebdc1c9b21546c1,Analytical,0,badges users,users,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_537,stats,4494fc210e488739cb10e0703ef570323cf625bc2af22be37ebdc1c9b21546c1,Analytical,0,badges users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_537,stats,4494fc210e488739cb10e0703ef570323cf625bc2af22be37ebdc1c9b21546c1,Analytical,0,badges users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_537,stats,4494fc210e488739cb10e0703ef570323cf625bc2af22be37ebdc1c9b21546c1,Analytical,0,badges users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_537,stats,4494fc210e488739cb10e0703ef570323cf625bc2af22be37ebdc1c9b21546c1,Analytical,0,badges users,users,3,ok,ok,0,1,1,0
+stats-RDB_FIN_537,stats,4494fc210e488739cb10e0703ef570323cf625bc2af22be37ebdc1c9b21546c1,Analytical,0,badges users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_538,stats,48414daf8f6a0db0ea723e4e412236eec4febe4968437df40979298e2223e157,Analytical,0,badges posts,badges,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_538,stats,48414daf8f6a0db0ea723e4e412236eec4febe4968437df40979298e2223e157,Analytical,0,badges posts,badges,0,ok,ok,1,1,0,0
+stats-RDB_FIN_538,stats,48414daf8f6a0db0ea723e4e412236eec4febe4968437df40979298e2223e157,Analytical,0,badges posts,badges,1,ok,ok,0,1,0,0
+stats-RDB_FIN_538,stats,48414daf8f6a0db0ea723e4e412236eec4febe4968437df40979298e2223e157,Analytical,0,badges posts,badges,2,ok,ok,1,1,0,0
+stats-RDB_FIN_538,stats,48414daf8f6a0db0ea723e4e412236eec4febe4968437df40979298e2223e157,Analytical,0,badges posts,badges,3,ok,ok,0,1,0,0
+stats-RDB_FIN_538,stats,48414daf8f6a0db0ea723e4e412236eec4febe4968437df40979298e2223e157,Analytical,0,badges posts,badges,4,ok,ok,0,1,0,0
+stats-RDB_FIN_538,stats,48414daf8f6a0db0ea723e4e412236eec4febe4968437df40979298e2223e157,Analytical,0,badges posts,posts,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_538,stats,48414daf8f6a0db0ea723e4e412236eec4febe4968437df40979298e2223e157,Analytical,0,badges posts,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_538,stats,48414daf8f6a0db0ea723e4e412236eec4febe4968437df40979298e2223e157,Analytical,0,badges posts,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_538,stats,48414daf8f6a0db0ea723e4e412236eec4febe4968437df40979298e2223e157,Analytical,0,badges posts,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_538,stats,48414daf8f6a0db0ea723e4e412236eec4febe4968437df40979298e2223e157,Analytical,0,badges posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_538,stats,48414daf8f6a0db0ea723e4e412236eec4febe4968437df40979298e2223e157,Analytical,0,badges posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_540,stats,e8e3e4bd6bce730214ea02761c4d9f4038bd486d9c8efd1d95bb2b21549a07e5,Analytical,0,badges,badges,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_540,stats,e8e3e4bd6bce730214ea02761c4d9f4038bd486d9c8efd1d95bb2b21549a07e5,Analytical,0,badges,badges,0,ok,ok,1,1,0,0
+stats-RDB_FIN_540,stats,e8e3e4bd6bce730214ea02761c4d9f4038bd486d9c8efd1d95bb2b21549a07e5,Analytical,0,badges,badges,1,ok,ok,1,1,0,0
+stats-RDB_FIN_540,stats,e8e3e4bd6bce730214ea02761c4d9f4038bd486d9c8efd1d95bb2b21549a07e5,Analytical,0,badges,badges,2,ok,ok,1,1,0,0
+stats-RDB_FIN_540,stats,e8e3e4bd6bce730214ea02761c4d9f4038bd486d9c8efd1d95bb2b21549a07e5,Analytical,0,badges,badges,3,ok,ok,1,1,0,0
+stats-RDB_FIN_540,stats,e8e3e4bd6bce730214ea02761c4d9f4038bd486d9c8efd1d95bb2b21549a07e5,Analytical,0,badges,badges,4,ok,ok,1,1,0,0
+stats-RDB_FIN_545,stats,24a96428b8b9a01651d0b14df5dc80d9517464f968073a23c029d3d74de2d38d,Analytical,0,posts,posts,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_545,stats,24a96428b8b9a01651d0b14df5dc80d9517464f968073a23c029d3d74de2d38d,Analytical,0,posts,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_545,stats,24a96428b8b9a01651d0b14df5dc80d9517464f968073a23c029d3d74de2d38d,Analytical,0,posts,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_545,stats,24a96428b8b9a01651d0b14df5dc80d9517464f968073a23c029d3d74de2d38d,Analytical,0,posts,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_545,stats,24a96428b8b9a01651d0b14df5dc80d9517464f968073a23c029d3d74de2d38d,Analytical,0,posts,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_545,stats,24a96428b8b9a01651d0b14df5dc80d9517464f968073a23c029d3d74de2d38d,Analytical,0,posts,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_547,stats,a4b157f15b8e59be90dbc0c0b57a7c1cc9714dc2d9f99e93647645cc1a702c98,Analytical,0,posts votes,posts,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_547,stats,a4b157f15b8e59be90dbc0c0b57a7c1cc9714dc2d9f99e93647645cc1a702c98,Analytical,0,posts votes,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_547,stats,a4b157f15b8e59be90dbc0c0b57a7c1cc9714dc2d9f99e93647645cc1a702c98,Analytical,0,posts votes,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_547,stats,a4b157f15b8e59be90dbc0c0b57a7c1cc9714dc2d9f99e93647645cc1a702c98,Analytical,0,posts votes,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_547,stats,a4b157f15b8e59be90dbc0c0b57a7c1cc9714dc2d9f99e93647645cc1a702c98,Analytical,0,posts votes,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_547,stats,a4b157f15b8e59be90dbc0c0b57a7c1cc9714dc2d9f99e93647645cc1a702c98,Analytical,0,posts votes,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_547,stats,a4b157f15b8e59be90dbc0c0b57a7c1cc9714dc2d9f99e93647645cc1a702c98,Analytical,0,posts votes,votes,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_547,stats,a4b157f15b8e59be90dbc0c0b57a7c1cc9714dc2d9f99e93647645cc1a702c98,Analytical,0,posts votes,votes,0,ok,ok,0,1,0,0
+stats-RDB_FIN_547,stats,a4b157f15b8e59be90dbc0c0b57a7c1cc9714dc2d9f99e93647645cc1a702c98,Analytical,0,posts votes,votes,1,ok,ok,1,1,0,0
+stats-RDB_FIN_547,stats,a4b157f15b8e59be90dbc0c0b57a7c1cc9714dc2d9f99e93647645cc1a702c98,Analytical,0,posts votes,votes,2,ok,ok,1,1,0,0
+stats-RDB_FIN_547,stats,a4b157f15b8e59be90dbc0c0b57a7c1cc9714dc2d9f99e93647645cc1a702c98,Analytical,0,posts votes,votes,3,ok,ok,1,1,0,0
+stats-RDB_FIN_547,stats,a4b157f15b8e59be90dbc0c0b57a7c1cc9714dc2d9f99e93647645cc1a702c98,Analytical,0,posts votes,votes,4,ok,ok,1,1,0,0
+stats-RDB_FIN_549,stats,d744495e335878ad49729bf2e2c0d8e28132f70217bcae8beebb77d14aa462ad,Analytical,0,comments posts,comments,empty,ok,ok,0,1,0,0
+stats-RDB_FIN_549,stats,d744495e335878ad49729bf2e2c0d8e28132f70217bcae8beebb77d14aa462ad,Analytical,0,comments posts,comments,0,ok,ok,0,1,0,0
+stats-RDB_FIN_549,stats,d744495e335878ad49729bf2e2c0d8e28132f70217bcae8beebb77d14aa462ad,Analytical,0,comments posts,comments,1,ok,ok,0,1,0,0
+stats-RDB_FIN_549,stats,d744495e335878ad49729bf2e2c0d8e28132f70217bcae8beebb77d14aa462ad,Analytical,0,comments posts,comments,2,ok,ok,0,1,0,0
+stats-RDB_FIN_549,stats,d744495e335878ad49729bf2e2c0d8e28132f70217bcae8beebb77d14aa462ad,Analytical,0,comments posts,comments,3,ok,ok,0,1,0,0
+stats-RDB_FIN_549,stats,d744495e335878ad49729bf2e2c0d8e28132f70217bcae8beebb77d14aa462ad,Analytical,0,comments posts,comments,4,ok,ok,0,1,0,0
+stats-RDB_FIN_549,stats,d744495e335878ad49729bf2e2c0d8e28132f70217bcae8beebb77d14aa462ad,Analytical,0,comments posts,posts,empty,ok,ok,0,1,1,0
+stats-RDB_FIN_549,stats,d744495e335878ad49729bf2e2c0d8e28132f70217bcae8beebb77d14aa462ad,Analytical,0,comments posts,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_549,stats,d744495e335878ad49729bf2e2c0d8e28132f70217bcae8beebb77d14aa462ad,Analytical,0,comments posts,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_549,stats,d744495e335878ad49729bf2e2c0d8e28132f70217bcae8beebb77d14aa462ad,Analytical,0,comments posts,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_549,stats,d744495e335878ad49729bf2e2c0d8e28132f70217bcae8beebb77d14aa462ad,Analytical,0,comments posts,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_549,stats,d744495e335878ad49729bf2e2c0d8e28132f70217bcae8beebb77d14aa462ad,Analytical,0,comments posts,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_550,stats,b07592c0a0e529d05980f3797176301c8b17573b2a4fcab249e17f74d2a70930,Analytical,0,postlinks posts,postlinks,empty,ok,ok,0,1,0,0
+stats-RDB_FIN_550,stats,b07592c0a0e529d05980f3797176301c8b17573b2a4fcab249e17f74d2a70930,Analytical,0,postlinks posts,postlinks,0,ok,ok,0,1,0,0
+stats-RDB_FIN_550,stats,b07592c0a0e529d05980f3797176301c8b17573b2a4fcab249e17f74d2a70930,Analytical,0,postlinks posts,postlinks,1,ok,ok,0,1,0,0
+stats-RDB_FIN_550,stats,b07592c0a0e529d05980f3797176301c8b17573b2a4fcab249e17f74d2a70930,Analytical,0,postlinks posts,postlinks,2,ok,ok,0,1,0,0
+stats-RDB_FIN_550,stats,b07592c0a0e529d05980f3797176301c8b17573b2a4fcab249e17f74d2a70930,Analytical,0,postlinks posts,postlinks,3,ok,ok,0,1,0,0
+stats-RDB_FIN_550,stats,b07592c0a0e529d05980f3797176301c8b17573b2a4fcab249e17f74d2a70930,Analytical,0,postlinks posts,postlinks,4,ok,ok,0,1,0,0
+stats-RDB_FIN_550,stats,b07592c0a0e529d05980f3797176301c8b17573b2a4fcab249e17f74d2a70930,Analytical,0,postlinks posts,posts,empty,ok,ok,0,1,1,0
+stats-RDB_FIN_550,stats,b07592c0a0e529d05980f3797176301c8b17573b2a4fcab249e17f74d2a70930,Analytical,0,postlinks posts,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_550,stats,b07592c0a0e529d05980f3797176301c8b17573b2a4fcab249e17f74d2a70930,Analytical,0,postlinks posts,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_550,stats,b07592c0a0e529d05980f3797176301c8b17573b2a4fcab249e17f74d2a70930,Analytical,0,postlinks posts,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_550,stats,b07592c0a0e529d05980f3797176301c8b17573b2a4fcab249e17f74d2a70930,Analytical,0,postlinks posts,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_550,stats,b07592c0a0e529d05980f3797176301c8b17573b2a4fcab249e17f74d2a70930,Analytical,0,postlinks posts,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_558,stats,5c910bf64e942808cb4299e5030b3b6f8b0dcbfd8353e954877842db4c4d562a,Analytical,0,comments posts,comments,empty,ok,ok,0,1,0,0
+stats-RDB_FIN_558,stats,5c910bf64e942808cb4299e5030b3b6f8b0dcbfd8353e954877842db4c4d562a,Analytical,0,comments posts,comments,0,ok,ok,0,1,0,0
+stats-RDB_FIN_558,stats,5c910bf64e942808cb4299e5030b3b6f8b0dcbfd8353e954877842db4c4d562a,Analytical,0,comments posts,comments,1,ok,ok,0,1,0,0
+stats-RDB_FIN_558,stats,5c910bf64e942808cb4299e5030b3b6f8b0dcbfd8353e954877842db4c4d562a,Analytical,0,comments posts,comments,2,ok,ok,0,1,0,0
+stats-RDB_FIN_558,stats,5c910bf64e942808cb4299e5030b3b6f8b0dcbfd8353e954877842db4c4d562a,Analytical,0,comments posts,comments,3,ok,ok,0,1,0,0
+stats-RDB_FIN_558,stats,5c910bf64e942808cb4299e5030b3b6f8b0dcbfd8353e954877842db4c4d562a,Analytical,0,comments posts,comments,4,ok,ok,0,1,0,0
+stats-RDB_FIN_558,stats,5c910bf64e942808cb4299e5030b3b6f8b0dcbfd8353e954877842db4c4d562a,Analytical,0,comments posts,posts,empty,ok,ok,0,1,1,0
+stats-RDB_FIN_558,stats,5c910bf64e942808cb4299e5030b3b6f8b0dcbfd8353e954877842db4c4d562a,Analytical,0,comments posts,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_558,stats,5c910bf64e942808cb4299e5030b3b6f8b0dcbfd8353e954877842db4c4d562a,Analytical,0,comments posts,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_558,stats,5c910bf64e942808cb4299e5030b3b6f8b0dcbfd8353e954877842db4c4d562a,Analytical,0,comments posts,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_558,stats,5c910bf64e942808cb4299e5030b3b6f8b0dcbfd8353e954877842db4c4d562a,Analytical,0,comments posts,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_558,stats,5c910bf64e942808cb4299e5030b3b6f8b0dcbfd8353e954877842db4c4d562a,Analytical,0,comments posts,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_559,stats,e46b5e66dab6620d8c9c341c19ccbb57e9ea6bd2897e927a55797c8159f83425,Analytical,0,posts votes,posts,empty,ok,ok,0,1,1,0
+stats-RDB_FIN_559,stats,e46b5e66dab6620d8c9c341c19ccbb57e9ea6bd2897e927a55797c8159f83425,Analytical,0,posts votes,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_559,stats,e46b5e66dab6620d8c9c341c19ccbb57e9ea6bd2897e927a55797c8159f83425,Analytical,0,posts votes,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_559,stats,e46b5e66dab6620d8c9c341c19ccbb57e9ea6bd2897e927a55797c8159f83425,Analytical,0,posts votes,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_559,stats,e46b5e66dab6620d8c9c341c19ccbb57e9ea6bd2897e927a55797c8159f83425,Analytical,0,posts votes,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_559,stats,e46b5e66dab6620d8c9c341c19ccbb57e9ea6bd2897e927a55797c8159f83425,Analytical,0,posts votes,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_559,stats,e46b5e66dab6620d8c9c341c19ccbb57e9ea6bd2897e927a55797c8159f83425,Analytical,0,posts votes,votes,empty,ok,ok,0,1,0,0
+stats-RDB_FIN_559,stats,e46b5e66dab6620d8c9c341c19ccbb57e9ea6bd2897e927a55797c8159f83425,Analytical,0,posts votes,votes,0,ok,ok,0,1,0,0
+stats-RDB_FIN_559,stats,e46b5e66dab6620d8c9c341c19ccbb57e9ea6bd2897e927a55797c8159f83425,Analytical,0,posts votes,votes,1,ok,ok,0,1,0,0
+stats-RDB_FIN_559,stats,e46b5e66dab6620d8c9c341c19ccbb57e9ea6bd2897e927a55797c8159f83425,Analytical,0,posts votes,votes,2,ok,ok,0,1,0,0
+stats-RDB_FIN_559,stats,e46b5e66dab6620d8c9c341c19ccbb57e9ea6bd2897e927a55797c8159f83425,Analytical,0,posts votes,votes,3,ok,ok,0,1,0,0
+stats-RDB_FIN_559,stats,e46b5e66dab6620d8c9c341c19ccbb57e9ea6bd2897e927a55797c8159f83425,Analytical,0,posts votes,votes,4,ok,ok,0,1,0,0
+stats-RDB_FIN_561,stats,0beb97cd699d2d82e70188c21292fee65c0b60f9cf30f96502cff6d844b3ef18,Analytical,0,posts votes,posts,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_561,stats,0beb97cd699d2d82e70188c21292fee65c0b60f9cf30f96502cff6d844b3ef18,Analytical,0,posts votes,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_561,stats,0beb97cd699d2d82e70188c21292fee65c0b60f9cf30f96502cff6d844b3ef18,Analytical,0,posts votes,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_561,stats,0beb97cd699d2d82e70188c21292fee65c0b60f9cf30f96502cff6d844b3ef18,Analytical,0,posts votes,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_561,stats,0beb97cd699d2d82e70188c21292fee65c0b60f9cf30f96502cff6d844b3ef18,Analytical,0,posts votes,posts,3,ok,ok,0,1,1,0
+stats-RDB_FIN_561,stats,0beb97cd699d2d82e70188c21292fee65c0b60f9cf30f96502cff6d844b3ef18,Analytical,0,posts votes,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_561,stats,0beb97cd699d2d82e70188c21292fee65c0b60f9cf30f96502cff6d844b3ef18,Analytical,0,posts votes,votes,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_561,stats,0beb97cd699d2d82e70188c21292fee65c0b60f9cf30f96502cff6d844b3ef18,Analytical,0,posts votes,votes,0,ok,ok,0,1,0,0
+stats-RDB_FIN_561,stats,0beb97cd699d2d82e70188c21292fee65c0b60f9cf30f96502cff6d844b3ef18,Analytical,0,posts votes,votes,1,ok,ok,1,1,0,0
+stats-RDB_FIN_561,stats,0beb97cd699d2d82e70188c21292fee65c0b60f9cf30f96502cff6d844b3ef18,Analytical,0,posts votes,votes,2,ok,ok,0,1,0,0
+stats-RDB_FIN_561,stats,0beb97cd699d2d82e70188c21292fee65c0b60f9cf30f96502cff6d844b3ef18,Analytical,0,posts votes,votes,3,ok,ok,0,1,0,0
+stats-RDB_FIN_561,stats,0beb97cd699d2d82e70188c21292fee65c0b60f9cf30f96502cff6d844b3ef18,Analytical,0,posts votes,votes,4,ok,ok,1,1,0,0
+stats-RDB_FIN_562,stats,33e9dc191603aee701b2428e62b6742fdfaea24c5552e5778e26f549bcd2124b,Analytical,0,comments posts,comments,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_562,stats,33e9dc191603aee701b2428e62b6742fdfaea24c5552e5778e26f549bcd2124b,Analytical,0,comments posts,comments,0,ok,ok,0,1,0,0
+stats-RDB_FIN_562,stats,33e9dc191603aee701b2428e62b6742fdfaea24c5552e5778e26f549bcd2124b,Analytical,0,comments posts,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_562,stats,33e9dc191603aee701b2428e62b6742fdfaea24c5552e5778e26f549bcd2124b,Analytical,0,comments posts,comments,2,ok,ok,0,1,0,0
+stats-RDB_FIN_562,stats,33e9dc191603aee701b2428e62b6742fdfaea24c5552e5778e26f549bcd2124b,Analytical,0,comments posts,comments,3,ok,ok,0,1,0,0
+stats-RDB_FIN_562,stats,33e9dc191603aee701b2428e62b6742fdfaea24c5552e5778e26f549bcd2124b,Analytical,0,comments posts,comments,4,ok,ok,0,1,0,0
+stats-RDB_FIN_562,stats,33e9dc191603aee701b2428e62b6742fdfaea24c5552e5778e26f549bcd2124b,Analytical,0,comments posts,posts,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_562,stats,33e9dc191603aee701b2428e62b6742fdfaea24c5552e5778e26f549bcd2124b,Analytical,0,comments posts,posts,0,ok,ok,0,1,1,0
+stats-RDB_FIN_562,stats,33e9dc191603aee701b2428e62b6742fdfaea24c5552e5778e26f549bcd2124b,Analytical,0,comments posts,posts,1,ok,ok,0,1,1,0
+stats-RDB_FIN_562,stats,33e9dc191603aee701b2428e62b6742fdfaea24c5552e5778e26f549bcd2124b,Analytical,0,comments posts,posts,2,ok,ok,0,1,1,0
+stats-RDB_FIN_562,stats,33e9dc191603aee701b2428e62b6742fdfaea24c5552e5778e26f549bcd2124b,Analytical,0,comments posts,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_562,stats,33e9dc191603aee701b2428e62b6742fdfaea24c5552e5778e26f549bcd2124b,Analytical,0,comments posts,posts,4,ok,ok,0,1,1,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,comments,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,posts,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,posts,0,ok,ok,1,1,1,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,posts,1,ok,ok,1,1,1,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,posts,2,ok,ok,1,1,1,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,posts,3,ok,ok,1,1,1,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,posts,4,ok,ok,1,1,1,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,votes,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,votes,0,ok,ok,1,1,0,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,votes,1,ok,ok,1,1,0,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,votes,2,ok,ok,1,1,0,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,votes,3,ok,ok,1,1,0,0
+stats-RDB_FIN_572,stats,242bbcc0aacdb996de274e57902a30fbc9867a4c3bf612e7cd2a82ff1ed753ec,Analytical,0,comments posts votes,votes,4,ok,ok,1,1,0,0
+stats-RDB_FIN_573,stats,179d4995ceae00bef83726887770dc85ddef4c789e716eeb984e7bbaffd912b5,Analytical,0,posthistory users,posthistory,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_573,stats,179d4995ceae00bef83726887770dc85ddef4c789e716eeb984e7bbaffd912b5,Analytical,0,posthistory users,posthistory,0,ok,ok,0,1,0,0
+stats-RDB_FIN_573,stats,179d4995ceae00bef83726887770dc85ddef4c789e716eeb984e7bbaffd912b5,Analytical,0,posthistory users,posthistory,1,ok,ok,0,1,0,0
+stats-RDB_FIN_573,stats,179d4995ceae00bef83726887770dc85ddef4c789e716eeb984e7bbaffd912b5,Analytical,0,posthistory users,posthistory,2,ok,ok,0,1,0,0
+stats-RDB_FIN_573,stats,179d4995ceae00bef83726887770dc85ddef4c789e716eeb984e7bbaffd912b5,Analytical,0,posthistory users,posthistory,3,ok,ok,0,1,0,0
+stats-RDB_FIN_573,stats,179d4995ceae00bef83726887770dc85ddef4c789e716eeb984e7bbaffd912b5,Analytical,0,posthistory users,posthistory,4,ok,ok,0,1,0,0
+stats-RDB_FIN_573,stats,179d4995ceae00bef83726887770dc85ddef4c789e716eeb984e7bbaffd912b5,Analytical,0,posthistory users,users,empty,ok,ok,1,1,1,0
+stats-RDB_FIN_573,stats,179d4995ceae00bef83726887770dc85ddef4c789e716eeb984e7bbaffd912b5,Analytical,0,posthistory users,users,0,ok,ok,0,1,1,0
+stats-RDB_FIN_573,stats,179d4995ceae00bef83726887770dc85ddef4c789e716eeb984e7bbaffd912b5,Analytical,0,posthistory users,users,1,ok,ok,0,1,1,0
+stats-RDB_FIN_573,stats,179d4995ceae00bef83726887770dc85ddef4c789e716eeb984e7bbaffd912b5,Analytical,0,posthistory users,users,2,ok,ok,1,1,1,0
+stats-RDB_FIN_573,stats,179d4995ceae00bef83726887770dc85ddef4c789e716eeb984e7bbaffd912b5,Analytical,0,posthistory users,users,3,ok,ok,0,1,1,0
+stats-RDB_FIN_573,stats,179d4995ceae00bef83726887770dc85ddef4c789e716eeb984e7bbaffd912b5,Analytical,0,posthistory users,users,4,ok,ok,0,1,1,0
+stats-RDB_FIN_595,stats,1a10a348d2c63ab4a7c441e211e53b997971d93ecfc3b8b3b35f0b534c7a1075,Analytical,0,comments,comments,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_595,stats,1a10a348d2c63ab4a7c441e211e53b997971d93ecfc3b8b3b35f0b534c7a1075,Analytical,0,comments,comments,0,ok,ok,1,1,0,0
+stats-RDB_FIN_595,stats,1a10a348d2c63ab4a7c441e211e53b997971d93ecfc3b8b3b35f0b534c7a1075,Analytical,0,comments,comments,1,ok,ok,1,1,0,0
+stats-RDB_FIN_595,stats,1a10a348d2c63ab4a7c441e211e53b997971d93ecfc3b8b3b35f0b534c7a1075,Analytical,0,comments,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_595,stats,1a10a348d2c63ab4a7c441e211e53b997971d93ecfc3b8b3b35f0b534c7a1075,Analytical,0,comments,comments,3,ok,ok,1,1,0,0
+stats-RDB_FIN_595,stats,1a10a348d2c63ab4a7c441e211e53b997971d93ecfc3b8b3b35f0b534c7a1075,Analytical,0,comments,comments,4,ok,ok,1,1,0,0
+stats-RDB_FIN_596,stats,64f15ae4786f8c3a87780d38152682a9da6c9f71edd71889c906a980225b1d70,Analytical,0,badges comments,badges,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_596,stats,64f15ae4786f8c3a87780d38152682a9da6c9f71edd71889c906a980225b1d70,Analytical,0,badges comments,badges,0,ok,ok,0,1,0,0
+stats-RDB_FIN_596,stats,64f15ae4786f8c3a87780d38152682a9da6c9f71edd71889c906a980225b1d70,Analytical,0,badges comments,badges,1,ok,ok,0,1,0,0
+stats-RDB_FIN_596,stats,64f15ae4786f8c3a87780d38152682a9da6c9f71edd71889c906a980225b1d70,Analytical,0,badges comments,badges,2,ok,ok,0,1,0,0
+stats-RDB_FIN_596,stats,64f15ae4786f8c3a87780d38152682a9da6c9f71edd71889c906a980225b1d70,Analytical,0,badges comments,badges,3,ok,ok,0,1,0,0
+stats-RDB_FIN_596,stats,64f15ae4786f8c3a87780d38152682a9da6c9f71edd71889c906a980225b1d70,Analytical,0,badges comments,badges,4,ok,ok,1,1,0,0
+stats-RDB_FIN_596,stats,64f15ae4786f8c3a87780d38152682a9da6c9f71edd71889c906a980225b1d70,Analytical,0,badges comments,comments,empty,ok,ok,1,1,0,0
+stats-RDB_FIN_596,stats,64f15ae4786f8c3a87780d38152682a9da6c9f71edd71889c906a980225b1d70,Analytical,0,badges comments,comments,0,ok,ok,0,1,0,0
+stats-RDB_FIN_596,stats,64f15ae4786f8c3a87780d38152682a9da6c9f71edd71889c906a980225b1d70,Analytical,0,badges comments,comments,1,ok,ok,0,1,0,0
+stats-RDB_FIN_596,stats,64f15ae4786f8c3a87780d38152682a9da6c9f71edd71889c906a980225b1d70,Analytical,0,badges comments,comments,2,ok,ok,1,1,0,0
+stats-RDB_FIN_596,stats,64f15ae4786f8c3a87780d38152682a9da6c9f71edd71889c906a980225b1d70,Analytical,0,badges comments,comments,3,ok,ok,0,1,0,0
+stats-RDB_FIN_596,stats,64f15ae4786f8c3a87780d38152682a9da6c9f71edd71889c906a980225b1d70,Analytical,0,badges comments,comments,4,ok,ok,0,1,0,0
+stats-RDB_FIN_602,stats,40e8bae32fd78d4682cebcce0eb0746e1fe7b015a2e7d6bf2684e3499fa5e11a,Analytical,0,comments votes,comments,empty,ok,ok,0,1,0,0
+stats-RDB_FIN_602,stats,40e8bae32fd78d4682cebcce0eb0746e1fe7b015a2e7d6bf2684e3499fa5e11a,Analytical,0,comments votes,comments,0,ok,ok,0,1,0,0
+stats-RDB_FIN_602,stats,40e8bae32fd78d4682cebcce0eb0746e1fe7b015a2e7d6bf2684e3499fa5e11a,Analytical,0,comments votes,comments,1,ok,ok,0,1,0,0
+stats-RDB_FIN_602,stats,40e8bae32fd78d4682cebcce0eb0746e1fe7b015a2e7d6bf2684e3499fa5e11a,Analytical,0,comments votes,comments,2,ok,ok,0,1,0,0
+stats-RDB_FIN_602,stats,40e8bae32fd78d4682cebcce0eb0746e1fe7b015a2e7d6bf2684e3499fa5e11a,Analytical,0,comments votes,comments,3,ok,ok,0,1,0,0
+stats-RDB_FIN_602,stats,40e8bae32fd78d4682cebcce0eb0746e1fe7b015a2e7d6bf2684e3499fa5e11a,Analytical,0,comments votes,comments,4,ok,ok,0,1,0,0
+stats-RDB_FIN_602,stats,40e8bae32fd78d4682cebcce0eb0746e1fe7b015a2e7d6bf2684e3499fa5e11a,Analytical,0,comments votes,votes,empty,ok,ok,0,1,0,0
+stats-RDB_FIN_602,stats,40e8bae32fd78d4682cebcce0eb0746e1fe7b015a2e7d6bf2684e3499fa5e11a,Analytical,0,comments votes,votes,0,ok,ok,0,1,0,0
+stats-RDB_FIN_602,stats,40e8bae32fd78d4682cebcce0eb0746e1fe7b015a2e7d6bf2684e3499fa5e11a,Analytical,0,comments votes,votes,1,ok,ok,0,1,0,0
+stats-RDB_FIN_602,stats,40e8bae32fd78d4682cebcce0eb0746e1fe7b015a2e7d6bf2684e3499fa5e11a,Analytical,0,comments votes,votes,2,ok,ok,0,1,0,0
+stats-RDB_FIN_602,stats,40e8bae32fd78d4682cebcce0eb0746e1fe7b015a2e7d6bf2684e3499fa5e11a,Analytical,0,comments votes,votes,3,ok,ok,0,1,0,0
+stats-RDB_FIN_602,stats,40e8bae32fd78d4682cebcce0eb0746e1fe7b015a2e7d6bf2684e3499fa5e11a,Analytical,0,comments votes,votes,4,ok,ok,0,1,0,0

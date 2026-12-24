@@ -1,0 +1,10 @@
+db,table,n,nkeys,badkey,nfields,moved
+olist,olist_customers_dataset,99441,1,0,5,4
+olist,olist_geolocation_dataset,1000163,0,0,5,3
+olist,olist_orders_dataset,99441,1,0,8,7
+olist,olist_order_items_dataset,112650,0,0,7,4
+olist,olist_order_payments_dataset,103886,0,0,5,3
+olist,olist_order_reviews_dataset,99224,0,0,7,4
+olist,olist_products_dataset,32951,1,0,9,8
+olist,olist_sellers_dataset,3095,1,0,4,3
+olist,product_category_name_translation,71,1,0,2,1

@@ -1,0 +1,68 @@
+{
+  "alien.sqlite": {
+    "spec_sha1": "0b185bca3897a292b72b33b286f12e36974b95ee",
+    "size": 2371584
+  },
+  "archeology.sqlite": {
+    "spec_sha1": "6e456762321ad7d0bc189f3a1a45eb64c1e17ed8",
+    "size": 2547712
+  },
+  "baseball_1.sqlite": {
+    "spec_sha1": "c9153d3886df6dd7e741374c885452b8668ff9b4",
+    "size": 29794304
+  },
+  "chinook_1.sqlite": {
+    "spec_sha1": "f54cf649badec1535e84409e5e626ee90ed0c6b1",
+    "size": 901120
+  },
+  "codebase_community.sqlite": {
+    "arcs_sha256": "92101be6d2a9f6adceea59d38f6d1c556087f9eea1432432a21268cb1348036d",
+    "size": 481419264
+  },
+  "crypto.sqlite": {
+    "spec_sha1": "51ba786a3c7c73e781d823f7500674ae1964e6a0",
+    "size": 2969600
+  },
+  "customers_and_invoices.sqlite": {
+    "spec_sha1": "630da62dc20b170de1e77ffde7c8e37f2fec2ed1",
+    "size": 45056
+  },
+  "financial.sqlite": {
+    "spec_sha1": "ea1081cd8c5a28c44df06b21a68588679f773b50",
+    "size": 71294976,
+    "arcs_sha256": "d15d89cdb068a202b6f2b99342af44dffc1d52545b39ceaf62efdc0ba570101e"
+  },
+  "formula_1.sqlite": {
+    "spec_sha1": "971963469ff6d6f9ce3f14d6b4321f01b51cc319",
+    "size": 2940928
+  },
+  "github_repos.sqlite": {
+    "arcs_sha256": "08081d0b4a529571ec6d01dc398ca475081bb193f819b99706e1800305decc09",
+    "size": 7239413760
+  },
+  "insider.sqlite": {
+    "spec_sha1": "52fc8fbf89c78e54bb1a8f75b75450fc42113a2d",
+    "size": 1486848
+  },
+  "professional_basketball.sqlite": {
+    "arcs_sha256": "11bc18807f9209e4fae852695907c77961a208639e25b59def05802c9f0b8839",
+    "size": 6668288
+  },
+  "retails.sqlite": {
+    "arcs_sha256": "2021fa97598a34216fbdbe604817c7d5bfdb15819da55aabdbd68ab04e4e3d78",
+    "size": 1027735552
+  },
+  "sakila_1.sqlite": {
+    "spec_sha1": "f396e09bcac54bfe3a0834e6be9e2bd6f4ab32ee",
+    "size": 3706880
+  },
+  "student_club.sqlite": {
+    "spec_sha1": "c28e8f43eefdbe00de6a01ef2a015bee5c614cac",
+    "size": 2641920,
+    "arcs_sha256": "eb89bcfe97eefa386a27904ec5aa15159811a7eac894ec659a36e48fa9f76b77"
+  },
+  "thrombosis_prediction.sqlite": {
+    "spec_sha1": "9a032f2df853c6dd1fef0f882b136c95127e50c9",
+    "size": 7327744
+  }
+}

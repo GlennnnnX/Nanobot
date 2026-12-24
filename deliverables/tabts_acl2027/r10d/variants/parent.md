@@ -1,0 +1,5 @@
+# Additional zero-event control
+
+This is a follow-up to the initial deletion experiment. We noticed that all five accepted SpecBridge pairs with different physical tables change whether parents with zero events enter an average. Partial deletion of parent rows can strand child references.
+
+For each pair, create an extra parent and no child. Copy the non-key columns of the row with the first primary key and use a fresh larger integer or a fresh text key. Check all declared foreign-key violations before and after, and separately check the new key against the relevant child column. Read every result twice as in the deletion test. Report the effect of adding one parent, and of adding 10 or as many extra parents as in the release, each relative to the same unchanged release. Do not select the number of parents based on whether output changes. Also report whether the entire release was foreign-key clean to start with. This is a database intervention, with no assumption about business constraints beyond the checked schema. Keep all numeric and identifying source values local.

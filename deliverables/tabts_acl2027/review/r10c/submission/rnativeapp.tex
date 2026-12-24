@@ -1,0 +1,113 @@
+\section{Checking existing programs}
+\label{app:native}
+\paragraph{Source reconstruction.}
+We use Spider training in pinned parquet order and SQLite files from the AmbiQT distribution \citep{spider,ambiqt}. A zero-based row and a digest of its SQL identify each case. The source reconstruction instructions specify versions, inputs and checksums. Offline replay verifies stored decisions. Rebuilding the evidence requires access to the original files. The public training split could occur in model training.
+
+\paragraph{First screen.}
+Of 7,000 rows, 6,987 give stable results. Eight hit the execution budget, three fail SQL checks and two differ between scan directions. We look for a directory joined only on an equality to a declared unique parent and used nowhere else. We check database integrity, exclude limits and verify an actual reduction that tests non-nullness in place of the join. The screen gives 21 distinct program--parent pairs from 33 questions in 16 databases. Removing a fixed fifth of directory keys (seed 9403) changes 16 results, 15 with both results nonempty. Two programs can display a field varying within a group. Trying 2,193 individual key deletions yields at least one change for every pair. The mean fraction of effective deletions across the 21 pairs is 59.7\%, including keys with no incoming records.
+
+\paragraph{Full sets for a restricted interpretation.}
+Motivated by the display issue, we screen all 3,981 database--SQL pairs afresh. Require a single fact table with inner joins to distinct directories, one declared foreign key to a unique key per join, and typed equality without coercion. Allow projection, duplicate elimination, grouping and counts with simple thresholds. Reject nested queries, filters, limits, computed columns and ambiguous displays. Require database integrity and agreement with the original SQL in both scan directions. At first failure, 1,866 lack a join, 840 fail clause checks, 509 are nested, 427 fail integrity checks and 103 have other failures including 29 typed comparisons and two displays. This retains 236 programs and 372 questions. We compare output bags. After observing that a sort key can itself require a table, we also report the subset without ordering in \S\ref{sec:native}.
+
+Under complete coverage every non-null join key has a unique parent of equal value and type. Filter out null join keys in the fact and substitute needed directory keys with their fact values. Keep a directory whenever it contributes a non-key value. This preserves all projected values and counts. Under partial coverage test membership before aggregation. Unrelated constraints hold. The interpretation requires unambiguous output and plain binary comparisons. It does not characterize arbitrary SQLite semantics.
+
+To establish necessity we try removing facts, permuting key assignments, changing a non-key value and dropping keys under weakened coverage. We can empty unrelated tables identically on both sides before intervening. The first pass certifies 231 of 236 programs. Four more admit post hoc separating pairs, e.g., adding a fact to pass a count threshold in both worlds and then changing a directory label. The last program is constant. The grouping key is unique on the fact, so no group passes a requirement of more than one row. Including ordered programs, 24 of 274 program--directory pairs change least set. A lexical screen for dates and calendar terms matches 24 of the 324 order-free questions.
+
+\paragraph{Blind readings.}
+Three 5.6-Luna sessions saw the first wording for each order-free program in separately shuffled orders, with columns, candidate joins and unique keys. Blinding relied on instructions. Pairwise agreement is 195, 196 and 198 of 202. Most labels are predictable from structure. Only five of 155 distinct join descriptions correspond to more than one target. On those 12 programs any fixed choice per description can succeed at most seven times. The readers obtain ten, eleven and twelve. This slice is very small.
+
+At index 1390, student ID is unique in the advisor table. Index 1621 counts order lines. We substitute a distinct count of customer IDs and exchange two customer assignments across orders, preserving both customer frequencies and database constraints. Eight of 101 nontrivial swaps change this count. This post hoc contrast supports an alternative without adjudicating the writer's intent. Agreement can miss defects too. At index 6581, country and county can be confused without changing the tables.
+
+
+\subsection{Retrieval from the full schema}
+\label{app:catalog}
+Our complete-coverage test includes all 324 phrasings of the 202 order-free programs. The 96 databases have two to 18 candidate tables. We include every table in its own database, for 1,896 question--table pairs. The predictors see only the original question and catalog, including key directions. The label still refers to the supplied program. References name more tables than needed for 20 programs, covering 30 questions on 16 databases. This includes a constant program with an empty required set.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Train & Labels & Exact & Cover & Size & DB\\
+\midrule
+All tables & --- & 53 & 324 & 5.85 & 20.1\\
+\bench{} & Named & 53 & 324 & 5.84 & 20.1\\
+\bench{} & Least & 77 & 233 & 3.40 & 26.8\\
+Spider & Named & 102 & 215 & 2.56 & 29.9\\
+Spider & Least & 96 & 204 & 2.41 & 27.8\\
+\bottomrule
+\end{tabular*}
+\caption{Full Spider catalogs. Exact and Cover are counts out of 324. Size averages over questions. DB gives exact percentages with equal weights for databases, programs within each and phrasings within each program.}
+\label{tab:catalog}
+\end{table}
+
+We fit the same regression as in Section~\ref{sec:systems} with the threshold fixed at 0.5. Each distinct database--SQL pair has unit weight in training. For in-collection transfer we withhold the entire test database and refit. For cross-collection transfer we use no labels from the evaluation collection. Table~\ref{tab:catalog} shows that changing the labels does not consistently improve retrieval. The predictor trained on \bench{} with SQL names returns 1,892 of 1,896 possible tables. Its perfect coverage leaves little room to distinguish retrieval from fetching the entire catalog. In reverse transfer to the 400 \bench{} questions we obtain 74 exact sets after training on Spider SQL names and 68 after training on the least sets.
+
+\paragraph{What if a system knew how many tables to retrieve?}
+Giving a system the true number of required tables makes exactness and coverage equivalent. On Spider, this changes the \bench{} model trained with least sets from 77 to 245 exact predictions. Even a constant program is easy when told to fetch no tables. For the MiniLM cross-encoder alone, exact sets number 274, including 18 of the 30 cases with a redundant table. BM25 reaches 202. On \bench{} the ranking reverses. MiniLM recovers 162 sets and BM25 recovers 280. The advantage for BM25 is largest for meetup questions. It solves 66 compared to 14 for MiniLM. These are diagnostic rankings, since the cardinality is part of the original problem.
+
+
+\paragraph{Placement of an administrative note.}
+The unedited questions average 13.6 whitespace words in this Spider subset and 127.9 in \bench{}. After seeing the ranking reversal, we wrote a 114-word note about presentation and delivery. It asks for no new information and introduces no new selection rule. Place it before or after the unchanged Spider question. The longest MiniLM input then has 192 tokens under a 512-token limit.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+& Plain & Before & After & Gains & Losses\\
+\midrule
+BM25 & 202 & 177 & 177 & 0 & 0\\
+BGE & 244 & 167 & 170 & 12 & 9\\
+E5 & 238 & 167 & 198 & 33 & 2\\
+MiniLM & 274 & 133 & 256 & 130 & 7\\
+\bottomrule
+\end{tabular*}
+\caption{Exact selections out of 324 original questions. All selectors receive the required cardinality. Gains and losses move the note from before to after.}
+\label{tab:admin}
+\end{table}
+Changing only the location of this note changes 179 MiniLM selections. Exactness rises in 46 databases, falls in one and stays constant in 49. The same move changes no BM25 selections. Table~\ref{tab:admin} shows an effect of word order within this test. The two collections also differ in schema, request type and construction. We cannot attribute their difference in performance to length alone.
+
+\subsection{Calendar questions from BIRD}
+\label{app:calendar}
+The absence of calendar hits among the 21 Spider changes motivated a separate search. We had already used BIRD for other analyses. We use the November 2025 development split with the Mini-Dev database archive, and the filtered training file with pinned training databases no larger than 512 MiB apiece \citep{revision,minidev,filtered}. We keep the supplied questions, evidence and SQL. The coverage contracts and database edits are ours. Source reproduction requires separate access to both distributions. IDs below start at zero in the specified files.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+Screen & Dev & Train\\
+\midrule
+Questions & 1,534 & 6,601\\
+Calendar term & 364 & 1,468\\
+Stable reference & 332 & 1,233\\
+Eligible questions & 117 & 404\\
+Distinct programs & 117 & 402\\
+\midrule
+\multicolumn{3}{@{}l}{Among the eligible programs}\\
+Can rotate a date field & 76 & 219\\
+Answer changes & 66 & 191\\
+Join only checks membership & 1 & 11\\
+\quad Also date-sensitive & 0 & 3\\
+Reuses a joined key & 9 & 3\\
+\quad Also date-sensitive & 3 & 1\\
+\bottomrule
+\end{tabular*}
+\caption{The last two screens look for a directory that can be omitted under complete coverage and has a separating example under relaxed coverage. Count once per database and program. Calendar terms range from years and dates to month names, including ambiguous words like May.}
+\label{tab:date}
+\end{table}
+
+\paragraph{Two interventions.}
+We require stable output bags in two SQLite scan directions, a database passing integrity and foreign-key checks, no limit or offset and at least two accessed relations (Table~\ref{tab:date}). Of the 1,468 training hits, 201 lack an available database under our file restriction. For each date field actually read, exclude keys, tables over 200,000 rows and columns lacking multiple calendar values with a uniform representation. Use ISO-style dates or four-digit years from 1600 to 2099 in year fields. Move each non-null value forward by half the non-null population in row identifier order, rounding down and wrapping around. Verify integrity and a stable output difference even after rounding numbers to six places. A negative result leaves dependency unresolved.
+
+Separately, look for a flat inner equality join to a unique directory with a declared foreign key. Require a reduction preserving the answer and removing only this directory from the accessed tables. For membership alone, retain the non-null test. In the second screen we also replace references to the parent key with its child value, requiring a common type, identical typed values and plain comparison. These structural arguments concern the ordinary relational operations and assume well-defined displays and aggregates. Removing every row of the candidate directory while relaxing incoming coverage changes all 24 retained program results. Removing a seeded fifth changes eight of the 12 membership cases and nine of the 12 key substitutions. This broader screen supplies one-table tests. We reserve full claims for the computations examined explicitly.
+
+\paragraph{What intersects?}
+The seven intersections include two uses of birth dates (development 174 and 182), two sports questions (training 735 and 835), a shipment lookup (2253) and the two programs in Section~\ref{sec:native}. Only three of the seven react to the seeded fifth. The sports percentage uses all non-null winners in the stated year as its denominator. The customer count in 182 can count several payments by the same customer. We do not interpret every reference as the only reading of the question.
+
+\paragraph{A growth rate.}
+Development 169 computes the percentage change in summed loan amounts from 1996 to 1997. It counts an amount once per matching assignment to a male owner. Under complete keys, equating the two integer account IDs produces exactly the same matches as joining through a unique account. We consider the calculation on integer sums in range with a positive base total. We verify both reductions, one substituting each child key. A separate implementation combines account-level contributions from the three remaining relations. Each of a date rotation on loans, a role edit on assignments and an attribute edit on clients changes the result separately. The single-account deletions preserve all unrelated relationships. All 153 changes exceed the six-decimal comparison precision. Omitting the account table leaves every input to the reduced query fixed.
+
+\paragraph{A geographical restriction.}
+For training 5007 we compare the published program, the same count with the national constraint, and a distinct institution count with it. Ranking scores and criterion names separately affect all three. The foreign key guarantees the institution join in the original program. The condition needs two more tables. A swap of country codes in the institution table and a change to a country's name each yield a separating pair. To count the effective swaps, let $n_i$ count qualifying rankings of university $i$ and $b_i$ indicate membership in the target country. The change from swapping the codes of $i$ and $j$ is $(b_i-b_j)(n_j-n_i)$. Use $\mathbf{1}[n_i>0]$ for distinct counts. We enumerate these expressions and check an actual separating exchange in both scan directions. All six qualifying universities have one qualifying row each. The frequencies describe the space of hypothetical edits. They do not estimate the probability of an error.

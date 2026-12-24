@@ -1,0 +1,9 @@
+# Does changing the table target reverse an empirical comparison?
+
+Post hoc following the intervention study and after observing both retrieval and answer results. This is a diagnostic of scoring choices. We have seen exact-set, coverage and some F1 outcomes before. We do not use the new SQL reader outputs to choose arms. No new model calls. Keep v4.6 and v5.0 apart.
+
+Take the lexical learner under all three training lists (named, declared, least). Feed exactly the same proposed table sets to three different F1 calculations. Each uses the usual 2 times overlap divided by total set sizes. The reference is fixed to the named tables, the declared tables, or the least set respectively. This comparison is motivated by reference-list retrieval evaluation. We score pre-execution choices, without claiming to reproduce any given external system or evaluator.
+
+Primary comparison is least training versus named training at the common three-slot limit. Include least versus declared. Also report the usual 0.5 threshold and the diagnostic condition with the true cardinality supplied. Weight operations equally and give unweighted request results too. For mean F1 differences use 10,000 bootstrap draws of the 30 paired operation means with seed 71533. Use percentiles 2.5 and 97.5. We do not infer population effects. Show changes in ordering when present, including ties.
+
+For v4.6 link the same selections to both archived implementations on the new seeds and both orders. Use the primary fill adapter for the main comparison and show the headers-only alternative. Keep process failures as failures. Tabulate which proposal, if either, each score favors when exactly one selection led to passing all tests, plus inconclusive outcomes. Never infer that getting an answer right on two databases establishes universal sufficiency. Do not pool the two programs as new requests. The 5.0 data do not include that paired execution measurement.

@@ -1,0 +1,27 @@
+\begin{figure}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccr@{}}
+\toprule
+\multicolumn{4}{@{}l}{\textbf{Which model gained the most ranks in vibration?}}\\
+\midrule
+Daily record inputs & E5 & BGE & Required\\
+\midrule
+Machine directory & & $\checkmark$ & \textcolor{sea}{Yes}\\
+Telemetry & & $\checkmark$ & \textcolor{sea}{Yes}\\
+Maintenance & $\checkmark$ & $\checkmark$ & No\\
+Errors & $\checkmark$ & & No\\
+Failures & $\checkmark$ & & No\\
+\midrule
+F1 against SQL & .75 & .75 & \\
+F1 against required set & .00 & \textbf{.80} & \\
+\midrule
+\multicolumn{2}{@{}l}{Change one input} & \multicolumn{2}{r@{}}{Winners (ranks gained)}\\
+\multicolumn{2}{@{}l}{No change} & \multicolumn{2}{r@{}}{M4 (+3)}\\
+\multicolumn{2}{@{}l}{Directory only} & \multicolumn{2}{r@{}}{\textcolor{clay}{M3 and M4 (+3 each)}}\\
+\multicolumn{2}{@{}l}{Telemetry only} & \multicolumn{2}{r@{}}{\textcolor{clay}{M4 (+4)}}\\
+\bottomrule
+\end{tabular*}
+\caption{Two actual selections on request 9. The query also assembles daily incident counts, which the ranking never uses. The two changes are separate tests against the same generated records (seed 11). E5 sees identical inputs in all three cases.}
+\label{fig:factory}
+\end{figure}

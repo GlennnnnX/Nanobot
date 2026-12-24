@@ -1,0 +1,28 @@
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.043cm,y=0.51cm,every node/.style={font=\small}]
+\foreach \i in {0,25,50,75,100}{
+ \draw[linegray] (\i,0.2)--(\i,4.5);
+ \node[font=\footnotesize,anchor=south] at (\i,4.48){\i};
+}
+\node[anchor=east] at (-3,4.85){\% changed};
+\foreach \y/\k/\v/\colorbar in {4/Text A/73.4/clay,3/Text B/64.6/clay,1.6/Text A/17.7/sea,0.6/Text B/15.1/sea}{
+ \fill[\colorbar] (0,\y-.27) rectangle (\v,\y+.27);
+ \node[anchor=west] at (\v+1,\y){\v};
+ \node[anchor=east,font=\footnotesize] at (-2,\y){\k};
+}
+\node[anchor=east,align=right,font=\footnotesize] at (-34,3.5){Order\\only};
+\node[anchor=east,align=right,font=\footnotesize] at (-34,1.1){Active\\policy};
+\end{tikzpicture}
+\caption{How often does Qwen change its predicted directory? Moving paragraphs leaves the answer fixed. Reassigning the profiles to dates must change it. Each bar compares 384 pairs of conflicting profiles. Text B uses a different wording and calendar.}
+\label{fig:position}
+\end{figure}
+
+\paragraph{Following position or following a name?}
+This observation motivated an additional test. We cross the two paragraph orders, the two orders of the date clauses and two pairs of names. We repeat the design with new wording and cutoffs. Both tests have 768 conflicting documents. Only the document is supplied.
+
+Figure~\ref{fig:position} shows a larger response to an irrelevant edit than to the change in meaning. In text A, reversing the paragraphs changes 282 of 384 choices. Reassigning the active profile changes just 68. Text B gives 248 and 58 respectively. Qwen follows the first paragraph in 666 and 632 documents, and the first \emph{name} irrespective of position in 412 and 398. It solves no complete four-way assignment out of 192 in either version.
+
+The components are easier to elicit. In a separate call on each document we ask which profile is active. We then supply only its contents to the extraction step. This solves 129 and 114 complete assignments. Qwen also answers all 24 distinct isolated date comparisons and all eight distinct single-paragraph extractions correctly. A controller mapping these decisions to the written rules solves every case. This comparison changes the input and supplies the rule structure. It localizes a failure of the original task without identifying an internal algorithm.
+
+Phi also fails every four-way assignment in both versions. Of 471 valid choices in A it follows the first paragraph 470 times. In B it does so 602 times out of 662 valid choices. Unlike Qwen, Phi always answers false on the 24 isolated date comparisons. This happens to be correct 16 times.
